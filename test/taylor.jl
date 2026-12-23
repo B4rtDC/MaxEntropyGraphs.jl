@@ -192,7 +192,8 @@ end # module
         @test_logs (:warn, r"very rare") taylor_error(k, rare, n=20, rng=rng(13))
         # a network that is almost certain: all sampled matrices are equal, and a regression on their rounding errors gave σ = 8262
         G = M.Graphs.SimpleGraph(4); foreach(e -> M.Graphs.add_edge!(G, e...), ((1, 2), (2, 3), (3, 4), (2, 4)))
-        m = UBCM(G); solve_model!(m, method=:BFGS); set_Ĝ!(m); set_σ!(m)
+        # the parameters are fixed here, because they are infinite in theory: where the optimiser stops depends on its version
+        m = UBCM(G); m.θᵣ .= [28.63, -9.54, -47.57]; m.status[:params_computed] = true; M.set_xᵣ!(m); set_Ĝ!(m); set_σ!(m)
         res = @test_logs (:warn, r"almost certain") taylor_error(m, A -> exp(-sum(A * A) / 20) + A[1, 2], n=200, rng=rng(13))
         @test res.σ < 1e-3 && abs(res.bias) < 1e-3
         # the variation of L is missing from the sample, but the metric still varies

@@ -551,7 +551,8 @@ end
         star = zeros(Int, 6, 6); star[1, 2:6] .= star[2:6, 1] .= 1
         random = [(B = rand(Xoshiro(seed), 10, 10) .< 0.4; Int.((B .| B') .& (1:10 .!= (1:10)'))) for seed in 1:12]
         for W in [[star]; filter(W -> all(>(0), sum(W, dims = 1)), random)]
-            m = UECM(SWG.SimpleWeightedGraph(W)); solve_model!(m)
+            # analytical gradient: with automatic derivatives, Optim 1 reports a failure for one of these networks
+            m = UECM(SWG.SimpleWeightedGraph(W)); solve_model!(m, analytical_gradient = true)
             @test constraint_residual(m, relative = true) < 0.01
             @test vec(sum(M.Ĝ(m), dims = 2)) ≈ vec(sum(W, dims = 2)) rtol = 0.01
             @test vec(sum(M.Ŵ(m), dims = 2)) ≈ vec(sum(W, dims = 2)) rtol = 0.01
