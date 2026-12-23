@@ -59,11 +59,13 @@ AICc(model) < AICc(dmodel)            # true on this network
 ```
 
 ## Counting network motifs
-`motifs(model)` and the individual `M1(model)`, …, `M13(model)` return the **exact** expected occurrences of the 13 directed 3-node motifs under the RBCM, evaluated from the dyadic probabilities (Squartini & Garlaschelli (2011), Eq. C.16). Use sampling to obtain their z-scores (see the next section for the limits of `σₓ`):
+`motifs(model)` and the individual `M1(model)`, …, `M13(model)` return the **exact** expected occurrences of the 13 directed 3-node motifs under the RBCM, evaluated from the dyadic probabilities (Squartini & Garlaschelli (2011), Eq. C.16). [`metric_sigma`](@ref) gives their exact standard deviation (see the next section for the limits of `σₓ`):
 
 ```julia
-motifs(model)                  # exact ⟨M₁⟩, …, ⟨M₁₃⟩
-motif_zscores(model, n=500)    # sampling-based z-scores of the whole spectrum (NuMeTriS-style)
+motifs(model)                                   # exact ⟨M₁⟩, …, ⟨M₁₃⟩
+metric_sigma(model, motifs, method=:exact)      # exact standard deviations
+metric_zscore(model, motifs, method=:exact)     # z-scores of the whole spectrum
+motif_zscores(model, n=500)                     # the same from a sample (NuMeTriS-style)
 ```
 
 ## Expectation and variance
@@ -109,10 +111,10 @@ The reciprocated triangle count is consistent with the RBCM on this network, whe
     The delta-method `σₓ` includes the within-dyad covariance cross-term ``\mathrm{Cov}(a_{ij}, a_{ji}) \frac{\partial X}{\partial a_{ij}} \frac{\partial X}{\partial a_{ji}}`` in the error propagation (cf. the "Dyadic dependence" note above); distinct dyads remain independent.
 
 !!! warning "Motifs and reciprocated links"
-    `σₓ` evaluates the gradient at ``\langle A \rangle``, where a product ``a_{ij}a_{ji}`` takes the value ``\langle a_{ij} \rangle\langle a_{ji} \rangle`` instead of its expectation ``p^{↔}_{ij}``. For metrics that contain such products, the result can be too small or too large. In the example above it is too small: `σₓ` returns 56.3, whereas the exact standard deviation is 72.7 (so ``z = -0.22``). For other motifs on this network the ratio lies between 0.3 and 6. Use [`motif_zscores`](@ref) for motifs.
+    `σₓ` evaluates the gradient at ``\langle A \rangle``, where a product ``a_{ij}a_{ji}`` takes the value ``\langle a_{ij} \rangle\langle a_{ji} \rangle`` instead of its expectation ``p^{↔}_{ij}``. For metrics that contain such products, the result can be too small or too large. In the example above it is too small: `σₓ` returns 56.3, whereas the exact standard deviation is 72.7 (so ``z = -0.22``). For other motifs on this network the ratio lies between 0.3 and 6. Use `metric_sigma(model, M13, method=:exact)` for motifs, or [`motif_zscores`](@ref) for a sample.
 
 !!! warning "Memory footprint"
-    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``N \times N`` matrices, and `σₓ` requires both, so this analysis uses ``O(N^2)`` memory. For large networks, prefer the sampling route to estimate variances (see [Performance and scalability](../performance.md)).
+    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``N \times N`` matrices, and `σₓ` requires both, so this analysis uses ``O(N^2)`` memory. [`metric_sigma`](@ref) needs no matrices for the degrees, `ANND_in`, `ANND_out`, the reciprocity and the motifs, see [Without matrices](@ref matrix_free). For other metrics on large networks, use [sampling](../simulated.md).
 
 _References_
 

@@ -10,7 +10,9 @@ The analytical method can be computationally expensive for large graphs due to t
 - the complete adjacency matrix
 - the gradient of the metric with respect to the adjacency matrix. 
 
-The variance is a first-order estimate. It is a lower bound for metrics such as motif counts, and it can be inaccurate for others. For more details, see the [Analytical](./exact.md) section.
+For the built-in metrics of the binary models (degrees, `ANND`, reciprocity, wedges, triangles, squares and motifs), [`metric_mean`](@ref), [`metric_sigma`](@ref) and [`metric_zscore`](@ref) avoid both. They work from the parameters of the model and handle networks of 100,000 nodes. See [Without matrices](@ref matrix_free).
+
+The variance is a first-order estimate. It is a lower bound for metrics such as motif counts, and it can be inaccurate for others. For wedges, triangles and motifs, `metric_sigma` can also compute the exact value. For more details, see the [Analytical](./exact.md) section.
 
 ### Simulation
 The simulation approach involves generating a large number of random graphs from the ensemble and computing the value of the metric(s) for each graph. This method can be more efficient for large graphs where the analytical method becomes computationally expensive. For more details, see the [Simulation](./simulated.md) section.

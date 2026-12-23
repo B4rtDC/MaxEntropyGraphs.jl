@@ -94,7 +94,7 @@ true
 ```
 
 !!! warning "Memory footprint"
-    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``n_{\bot} \times n_{\top}`` matrices, and `σₓ` requires both, so this analysis uses ``O(n_{\bot} n_{\top})`` memory. For large networks, prefer the sampling route to estimate variances (see [Performance and scalability](../performance.md)).
+    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``n_{\bot} \times n_{\top}`` matrices, and `σₓ` requires both, so this analysis uses ``O(n_{\bot} n_{\top})`` memory. [`metric_sigma`](@ref) needs no matrices for the degrees and the number of links, and neither does [`Vn_sigma`](@ref) for the co-occurrence motifs. For other metrics on large networks, supply the gradient to `metric_sigma` or use [sampling](../simulated.md).
 
 ## Counting network motifs
 

@@ -118,8 +118,9 @@ comparison as undecided if they disagree.
 Once a model is chosen and solved, the typical pattern-detection workflow is:
 
 - **Binary triadic motifs**: observed [`motifs`](@ref)`(G)` vs the model expectation `motifs(model)`
-  (exact for DBCM and RBCM) with sampling-based z-scores via [`motif_zscores`](@ref). For the DBCM,
-  [`σₓ`](@ref MaxEntropyGraphs.σₓ(::DBCM, ::Function)) gives a lower bound of the standard deviation. Do not use it
+  (exact for DBCM and RBCM) with the exact standard deviation from
+  [`metric_sigma`](@ref)`(model, motifs, method=:exact)`, or with sampling-based z-scores via [`motif_zscores`](@ref). For the
+  DBCM, [`σₓ`](@ref MaxEntropyGraphs.σₓ(::DBCM, ::Function)) gives a lower bound of the standard deviation. Do not use it
   for motifs under the RBCM.
 - **Triadic fluxes** (weight circulating on motifs): observed [`motif_fluxes`](@ref)`(G)` vs the exact
   expectation `motif_fluxes(model)` (DCReM/CRWCM), with sampling z-scores via [`flux_zscores`](@ref).
