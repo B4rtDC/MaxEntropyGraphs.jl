@@ -51,9 +51,9 @@ mutable struct CRWCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstra
     const dᵣ_rec::Vector{Int}
     "Frequency of each (k→, k←, k↔) triple in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequences from the reduced degree sequences"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequences from the degree sequences"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Non-reciprocated out-strength sequence of the graph (s→, continuous, positive)"
     const s_out::Vector{N}
@@ -71,13 +71,13 @@ mutable struct CRWCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstra
     const s_rec_nz::Vector{Int}
     "Expected (binary) adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected (binary) adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the (binary) adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
 end
 
@@ -859,8 +859,18 @@ method of Squartini & Garlaschelli (2011), Eq. B.16, including the within-dyad c
       `set_Ĝ!` and `set_σ!`).
     - `:weighted`: `X` is a function of the weight matrix; the gradient is evaluated at `m.Ŵ`, weighted by
       `m.σʷ`, plus the weighted within-dyad covariance `Cov(wᵢⱼ, wⱼᵢ)` cross-term (requires `set_Ŵ!` and
-      `set_σʷ!`). This is the layer to use for weighted metrics such as the triadic fluxes.
+      `set_σʷ!`). Do not use it for the triadic fluxes or for
+      [`weighted_reciprocity`](@ref): these depend on which weights are zero, and the entries of `m.Ŵ` are
+      positive also where links are absent, so their gradient there is meaningless. Use sampling instead ([`flux_zscores`](@ref),
+      [`ensemble_zscores`](@ref)).
 - `gradient_method::Symbol`: `:ForwardDiff`, `:ReverseDiff` (default) or `:Zygote`.
+
+!!! warning "Metrics that contain ``a_{ij}a_{ji}``"
+    On the binary layer, `σₓ` expands `X` around the entries of ``⟨A⟩``, where the product ``a_{ij}a_{ji}`` takes the value
+    ``⟨a_{ij}⟩⟨a_{ji}⟩`` instead of its expectation ``p^{↔}_{ij}``. For the number of reciprocated links, the
+    reciprocated degrees and the motifs, the result can therefore be several times too small **or** too large,
+    also when the covariance term is included. Use sampling for those metrics (see
+    [`ensemble_zscores`](@ref) and [`motif_zscores`](@ref)).
 """
 function σₓ(m::CRWCM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
     if layer == :binary
@@ -1239,7 +1249,7 @@ infinite rate, i.e. an exactly zero weight — consistent with the dyadic probab
 # Common settings
 - `maxiters::Int`: maximum number of iterations (defaults to 1000).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it bounds the fixed-point increment in parameter space.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it is, to first order, a relative tolerance on the degrees.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of the weighted layer *is* its constraint residual in strength units, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 

@@ -5,7 +5,7 @@
 Maximum entropy model for the Undirected Enhanced Configuration Model (UECM).
 
 The object holds the maximum likelihood parameters of the model (θ = [α; β]), the expected adjacency matrix (Ĝ),
-and the variance for the elements of the adjacency matrix (σ).
+and the standard deviation of the elements of the adjacency matrix (σ).
 
 The UECM constrains both the degree sequence and the (integer) strength sequence of an undirected weighted network.
 
@@ -30,21 +30,21 @@ mutable struct UECM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const sᵣ::Vector{Int}
     "Frequency of each (degree, strength) pair in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Non-zero constraints"
     const nz::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the expected weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -520,8 +520,8 @@ end
 This — not the sweep-to-sweep increment — is what the `:fixedpoint` driver converges on. A constraint at
 the edge of its feasible range (a saturated degree, or `sᵢ = dᵢ`) has its optimum at an **infinite**
 parameter, so the iterate travels along a ridge for as long as it is refined and the increment never
-settles, while the residual it is chasing falls monotonically to zero. Testing the increment there asks
-for a finite fixed point that does not exist.
+settles, while the residual it is chasing tends to zero. (The likelihood increases with every sweep; the
+residual can rise temporarily.) Testing the increment there asks for a finite fixed point that does not exist.
 """
 function _uecm_constraint_residual(x::AbstractVector{N}, y::AbstractVector{N}, d::Vector, s::Vector,
                                    F::Vector, live::AbstractVector{Int}) where {N<:Real}
@@ -617,11 +617,11 @@ end
 
 Compute an initial guess `θ₀ = [α₀; β₀]` for the maximum likelihood parameters of the UECM model `m`.
 
-The methods available are:
-- `:strengths` (default): degrees/strengths normalised by the number of edges / total strength.
-- `:strengths_minor`: `1/(dᵣ+1)` and `1/(sᵣ+1)`.
-- `:random`: random values drawn from ``U(0,1)``.
-- `:uniform`: uniformly set to `-log(0.001)`.
+The methods are described by the fitness values `x₀` and `y₀`, from which `α₀ = -log(x₀)` and `β₀ = -log(y₀)`:
+- `:strengths` (default): `x₀ = dᵣ/(E+1)` with `E` the number of edges, `y₀ = sᵣ/(Σsᵣ+1)` with `Σsᵣ` the sum over the unique classes.
+- `:strengths_minor`: `x₀ = 1/(dᵣ+1)` and `y₀ = 1/(sᵣ+1)`.
+- `:random`: `x₀` and `y₀` drawn from ``U(0,1)``.
+- `:uniform`: `x₀ = y₀ = 0.001`.
 """
 function initial_guess(m::UECM; method::Symbol=:strengths)
     N = precision(m)
@@ -1201,7 +1201,7 @@ By default the parameters are computed using the BFGS method with the strength s
 - `initial::Symbol`: initial guess, `:strengths` (default), `:strengths_minor`, `:random`, or `:uniform`.
 - `maxiters::Int`: maximum number of iterations (defaults to 1000).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch between an expected and an observed reduced degree or strength — rather than the parameter-space increment used by the binary models. (The `CReM`/`DCReM`/`CRWCM` layers already use `ftol` this way.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to check any solve.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch between an expected and an observed reduced degree or strength — rather than the parameter-space increment used by the binary models. (The weighted layers of the `CReM`, `DCReM` and `CRWCM` use `ftol` as a bound on the *relative* residual instead.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to check any solve.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of this model *is* its constraint residual (up to the multiplicities), and it is the tolerance to reach for on the default path, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 - `AD_method::Symbol`: autodiff method, any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")) (defaults to `:AutoZygote`).
@@ -1221,9 +1221,10 @@ By default the parameters are computed using the BFGS method with the strength s
   solve runs the full `maxiters` before giving up, so lower it if you want the answer sooner.
   The legacy map is still exported as [`UECM_reduced_iter!`](@ref).
 - the L-BFGS method is known to be unstable for this model and should not be used.
-- **`:Newton` requires the default `initial = :strengths`.** The UECM likelihood lives on the open box
-  `βᵢ > 0`; the first-order methods carry that box explicitly (via `Fminbox`), but `Fminbox` does not
-  accept `Newton`, so `:Newton` solves the box-constrained problem without box protection. From
+- **`:Newton` requires the default `initial = :strengths`.** The UECM likelihood lives where
+  `βᵢ + βⱼ > 0` for every existing pair (see "The feasible set" below). The first-order methods protect the
+  part of that condition that is a box (via `Fminbox`), but `Fminbox` does not accept `Newton`, so `:Newton`
+  solves the constrained problem without that protection. From
   `:strengths` that is fine (residuals `1e-9`–`1e-14` on every network tested), but from a far start —
   `:uniform` sets `β = 6.9`, i.e. `y ≈ 1e-3`, against an optimum near `β ≈ 8e-3` — the Newton step
   overshoots past `β = 0`, where the objective is `NaN`, and the solve aborts with a `ConvergenceError`.
@@ -1247,7 +1248,12 @@ Unlike the `DECM`, the UECM has **no gauge freedom**: its pair terms couple `α�
 so a shift adds `2c` rather than cancelling, and the Hessian has no null directions. On clean data it is
 well conditioned (`κ ≈ 250`–`7000`). It does share the `DECM`'s runaway constraints, though: a saturated
 degree (`k = n-1`) drives `α → -∞`, and a node all of whose links carry weight `1` (`s = k`) drives
-`β → +∞`. In the extreme where *every* weight is `1`, `s = k` holds for every node, the whole `β` block
+`β → +∞`. These are the conditions at a single node. The general one is that the constraints must lie strictly
+inside the set of sequences that networks can realise. A group of nodes can also sit on its boundary, for example a
+clique that holds all the links its members can have (a tight Erdős–Gallai inequality), and then several parameters
+diverge together.
+
+In the extreme where *every* weight is `1`, `s = k` holds for every node, the whole `β` block
 is unidentifiable and the model degenerates to a [`UBCM`](@ref) — the strength sequence then carries no
 information beyond the degree sequence.
 """

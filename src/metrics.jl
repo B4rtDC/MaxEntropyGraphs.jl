@@ -87,7 +87,8 @@ end
 #   - reciprocated (both present):                          a⭤ᵢⱼ = aᵢⱼaⱼᵢ
 #   - absent (neither present).
 # The *degree* matrix methods are purely algebraic (no binarisation): on a 0/1 adjacency matrix they count
-# dyads, on a probability matrix under dyadic independence (e.g. a DBCM's Ĝ) they yield expected values.
+# dyads, on a probability matrix with INDEPENDENT entries (e.g. a DBCM's or DCReM's Ĝ) they yield expected values.
+# Under the RBCM and CRWCM, aᵢⱼ and aⱼᵢ are correlated and ⟨aᵢⱼaⱼᵢ⟩ ≠ ⟨aᵢⱼ⟩⟨aⱼᵢ⟩: use the methods of those models.
 # The *strength* variants and `weighted_reciprocity` use presence indicators (`!iszero`) on the reverse
 # direction, so they are empirical quantities; model-expected counterparts are provided by the model methods.
 # All definitions exclude the diagonal (self-loops are not considered).
@@ -102,7 +103,8 @@ Compute the non-reciprocated outdegree of node `i` from the adjacency matrix `A`
 Without the node argument, the whole sequence is returned.
 
 The computation is purely algebraic: for a 0/1 adjacency matrix this counts dyads, for a probability matrix
-under dyadic independence it yields the expected value. Weighted adjacency matrices should be binarised first.
+it yields the expected value if ``a_{ij}`` and ``a_{ji}`` are independent ([`DBCM`](@ref), [`DCReM`](@ref)). Under the
+[`RBCM`](@ref) and the [`CRWCM`](@ref) they are not: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first.
 
 # Examples
 ```jldoctest
@@ -163,7 +165,8 @@ Compute the non-reciprocated indegree of node `i` from the adjacency matrix `A`,
 Without the node argument, the whole sequence is returned.
 
 The computation is purely algebraic: for a 0/1 adjacency matrix this counts dyads, for a probability matrix
-under dyadic independence it yields the expected value. Weighted adjacency matrices should be binarised first.
+it yields the expected value if ``a_{ij}`` and ``a_{ji}`` are independent ([`DBCM`](@ref), [`DCReM`](@ref)). Under the
+[`RBCM`](@ref) and the [`CRWCM`](@ref) they are not: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first.
 
 # Examples
 ```jldoctest
@@ -218,7 +221,8 @@ Compute the reciprocated degree of node `i` from the adjacency matrix `A`, defin
 Without the node argument, the whole sequence is returned.
 
 The computation is purely algebraic: for a 0/1 adjacency matrix this counts dyads, for a probability matrix
-under dyadic independence it yields the expected value. Weighted adjacency matrices should be binarised first.
+it yields the expected value if ``a_{ij}`` and ``a_{ji}`` are independent ([`DBCM`](@ref), [`DCReM`](@ref)). Under the
+[`RBCM`](@ref) and the [`CRWCM`](@ref) they are not: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first.
 
 # Examples
 ```jldoctest
@@ -516,8 +520,9 @@ the total number of links: ``r = L^{↔}/L = \\sum_{i≠j} a_{ij}a_{ji} / \\sum_
 (Di Vece et al. (2023), Eq. 1).
 
 The matrix method is purely algebraic: for a 0/1 adjacency matrix it returns the observed reciprocity, for a
-probability matrix under dyadic independence it returns the ratio-of-expectations approximation of the
-expected reciprocity. Weighted adjacency matrices should be binarised first (or use [`weighted_reciprocity`](@ref)).
+probability matrix with independent entries ([`DBCM`](@ref), [`DCReM`](@ref)) it returns the ratio of
+expectations, which approximates the expected reciprocity. Under the [`RBCM`](@ref) and the [`CRWCM`](@ref) the two
+directions of a dyad are correlated: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first (or use [`weighted_reciprocity`](@ref)).
 
 *Note*: `Graphs.jl` also exports a `reciprocity` function. When both packages are loaded with `using`,
 the function must be qualified (`MaxEntropyGraphs.reciprocity` / `Graphs.reciprocity`).
@@ -563,6 +568,11 @@ end
 Compute the weighted reciprocity of the directed network, defined as the share of the total weight that sits
 on reciprocated links: ``r_w = W^{↔}/W_{tot} = \\sum_{i≠j} w_{ij}\\mathbb{1}[a_{ij}a_{ji}] / \\sum_{i≠j} w_{ij}``
 (Di Vece et al. (2023), Eq. 2).
+
+This is an empirical quantity: it depends on which weights are zero. The entries of an expected weight matrix are
+positive, except in the row or column of a node with a zero strength. Evaluating the function on `m.Ŵ` therefore returns
+1 (or, with such nodes, another value that is not the expected one), and `σₓ` returns 0. Use
+`weighted_reciprocity(m)` for the expected value and [`ensemble_zscores`](@ref) for its significance.
 
 *Note*: this "share of total weight on reciprocated links" definition differs from the fully weighted
 reciprocity of Squartini et al. (2013) ("Reciprocity of weighted networks"), which is based on the mutual
@@ -747,6 +757,7 @@ where ``a_{ij}`` denotes the element of the adjacency matrix ``A`` at row ``i`` 
 - this function is intented for use with the expected adjacency matrix of a `::AbstractMaxEntropyModel` model. A separate method exists for `::AbstractGraph` objects.
 - if `A` is not symmetrical, you have a directed graph, and this will throw an error by default. This can be turned off by setting `check_directed=false`.
 - the adjacency matrix should be square, if not, this will throw an error by default. This can be turned off by setting `check_dimensions=false`.
+- on an expected adjacency matrix the result is an approximation. The ratio of two expectations is not the expectation of the ratio, and in the numerator the link back to node `i` counts with weight ``p_{ij}^2`` instead of ``p_{ij}``.
 
 # Examples
 ```jldoctest ANND_mat_node_docs
@@ -815,6 +826,7 @@ where ``a_{ij}`` denotes the element of the adjacency matrix ``A`` at row ``i`` 
 - this function is intented for use with the expected adjacency matrix of a `::AbstractMaxEntropyModel` model. A separate method exists for `::AbstractGraph` objects.
 - if `A` is not symmetrical, you have a directed graph, and this will throw an error by default. This can be turned off by setting `check_directed=false`.
 - the adjacency matrix should be square, if not, this will throw an error by default. This can be turned off by setting `check_dimensions=false`.
+- on an expected adjacency matrix the result is an approximation. The ratio of two expectations is not the expectation of the ratio, and in the numerator the link back to node `i` counts with weight ``p_{ij}^2`` instead of ``p_{ij}``.
 
 # Examples
 ```jldoctest ANND_mat_docs
@@ -1134,7 +1146,7 @@ end
 Compute the number of (expected) squares for an undirected graph. Can be done directly from the graph, based on the adjacency matrix or a UBCM model.
 
 # Notes:
-In this function, by ``square``, a \'pure\' square is understood, without any diagonals inside. This explains the difference with the induced subgraph count, which counts all squares, including those with triangles inside. 
+In this function, by ``square``, a \'pure\' square is understood, without any diagonals inside. This is the number of *induced* 4-cycles. The non-induced subgraph count is larger, because it also includes the squares that have one or both diagonals.
 
 # Arguments
 For the adjacency matrix `A`, the following arguments can be passed:
@@ -1847,8 +1859,9 @@ end
     motif_zscores(m::AbstractMaxEntropyModel; n::Int=500, rng=Random.default_rng())
 
 Sampling-based z-scores of the 13 binary triadic motif counts under the model `m`
-(`ensemble_zscores(m, motifs; ...)`). For the [`RBCM`](@ref), analytical z-scores are also available
-through the exact `motifs(m)` expectations and `σₓ(m, Mk)`.
+(`ensemble_zscores(m, motifs; ...)`). For the [`RBCM`](@ref) the expected counts `motifs(m)` are exact, but do not
+combine them with `σₓ(m, Mk)`: for motif counts, that first-order standard deviation can be wrong by a factor of
+several.
 """
 motif_zscores(m::AbstractMaxEntropyModel; n::Int=500, rng::AbstractRNG=default_rng()) = ensemble_zscores(m, motifs; n=n, rng=rng)
 
@@ -3566,10 +3579,10 @@ The reduced-class ingredients of the `Vn` machinery for one channel of a DBiCM, 
 aggregated over, i.e. the one opposite to `layer`.
 
 `Vn` counts `n` nodes of `layer` sharing a partner **in the same direction**, so it is a single-channel
-quantity and `kind` is restricted to `:out` and `:in`. There is no `:path` family: a mixed-direction
-higher-order motif needs the joint law of a shared node's in- and out-degree, which is a
-two-dimensional Poisson-multinomial over the four dyad states rather than the one-dimensional
-convolution used here.
+quantity and `kind` is restricted to `:out` and `:in`. There is no `:path` family. The in- and
+out-degree of a shared node are independent under the DBiCM, but a mixed-direction motif must not use the
+same node of `layer` twice, so it also needs the number of nodes linked in both directions, i.e. the joint
+law of three quantities rather than the one-dimensional convolution used here.
 """
 function _Vn_aggregation_classes(m::DBiCM, layer::Symbol, kind::Symbol)
     kind ∈ (:out, :in) || throw(ArgumentError("The Vn family is single-channel, so `kind` must be :out or :in; `:path` has no Vn analogue (see the docstring)."))

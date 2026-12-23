@@ -1,5 +1,9 @@
 # Simulation
-The analytical method can quickly become expensive to compute since each element in the adjacency matrix has a non-zero value. It is also possible to obtain an estimate of both the metric and its standard deviation by generating a large number of random graphs from the ensemble and by computing the value of the metric(s) for each graph. This can also allow you to compute the z-scores of the metric, but some caution is advised. Using the analytical method, we do consider the actual underlying distribution of the metric to combine the expected value and standard deviation. This contrasts with the sample, where we simply apply the mean and standard deviation to the vector of computed metrics. Also, considering the z-score and interpreting statistical significance if ``|z| \ge 3`` implies that the underlying distribution of the metric follows a standard normal distribution, which is not always the case.
+The analytical method can quickly become expensive to compute since each element in the adjacency matrix has a non-zero value. It is also possible to estimate a metric and its standard deviation by generating a large number of random graphs from the ensemble and computing the metric for each of them.
+
+The two approaches make different errors. The analytical method uses the means and the variances of the individual matrix entries and a linear approximation of the metric, so its error depends on the metric and does not shrink with more work (cf. [the accuracy of the first-order variance](@ref delta_accuracy)). The sample mean and the sample standard deviation converge to the true values for any metric. Their statistical error decreases as ``1/\sqrt{n}`` with the number of samples ``n``. For a metric with an approximately normal distribution, the relative error of the standard deviation is about ``1/\sqrt{2n}``: 7 % for 100 samples and 2 % for 1,000. It is larger for skewed distributions.
+
+A sample also provides the complete distribution of the metric. This matters for the interpretation: the rule that ``|z| \ge 3`` is significant assumes a normal distribution, which is not appropriate for rare patterns. An empirical p-value does not need this assumption. With ``n`` samples, of which ``m`` reach at least the observed value, it equals ``(m+1)/(n+1)``.
 
 ## Examples
 Some examples using built-in function of package are listed below:
@@ -32,10 +36,26 @@ nothing
 
 ```
 
+We generate a sample, compute the ANND of every node in every graph and determine the z-scores.
+```jldoctest UBCM_z_demo; output = false
+using Statistics
+# sample from the ensemble (seeded, so the result is reproducible)
+S = rand(model, 1000; rng=MaxEntropyGraphs.Xoshiro(161));
+# one row per node, one column per sampled graph
+ANND_S = reduce(hcat, [[ANND(g, i) for i in vertices(g)] for g in S]);
+# compute the z-score
+z_S = ([ANND(G, i) for i in vertices(G)] .- vec(mean(ANND_S, dims=2))) ./ vec(std(ANND_S, dims=2));
+length(z_S)
+
+# output
+
+34
+```
+
 ### [Motif significance in the DBCM](@id Motif_simulation)
 Let us consider the DBCM applied to the Chesapeake Bay foodweb. We want to analyze if any of the different network motifs is statistically significant of what one would expect under the null model. We want to know the values of `M1`, ..., `M13`. These are network-wide measures. 
 
-First, we define the network and the associated UBCM model.
+First, we define the network and the associated DBCM model. This food web contains one self-loop, which we remove because the null models describe networks without self-loops.
 ```jldoctest DBCM_simulation_demo; output = false
 using Graphs
 using MaxEntropyGraphs
@@ -43,9 +63,10 @@ import Statistics: mean, std
 
 # define the network
 G = chesapeakebay();
+rem_edge!(G, 19, 19);
 # extract its adjacency matrix
 A = adjacency_matrix(G);
-# generate a UBCM model from the karate club network
+# generate a DBCM model from the food web
 model = DBCM(G); 
 # compute the maximum likelihood parameters
 solve_model!(model); 
@@ -127,10 +148,14 @@ p = zeros(length(edges(G_persons)))
 for (i,e) in enumerate(edges(G_persons))
     e_w   = e.weight
     e_w_s = map(s -> s.weights[e.src, e.dst], S_persons)
-    p[i] = (sum(e_w_s .> e_w) + 1) / (length(e_w_s) + 1)
+    # probability of a weight at least as large as the observed one
+    p[i] = (sum(e_w_s .>= e_w) + 1) / (length(e_w_s) + 1)
 end
-# correct p-values for multiple testing
-p_corrected = adjust(p, BenjaminiHochberg())
+# correct the p-values for the number of tests: all pairs of persons, also those without an edge
+# (a pair without an edge has an observed weight of zero, hence a p-value of 1)
+n_pairs = binomial(nv(G_persons), 2)
+p_all = vcat(p, ones(n_pairs - length(p)))
+p_corrected = adjust(p_all, BenjaminiHochberg())[eachindex(p)]
 # get significant edges
 filter(x -> x[1] < α, collect(zip(p_corrected, edges(G_persons))))
 
@@ -138,4 +163,7 @@ filter(x -> x[1] < α, collect(zip(p_corrected, edges(G_persons))))
 Tuple{Float64, SimpleWeightedGraphs.SimpleWeightedEdge{Int64, Int64}}[]
 ```
 
-We come to the conclusion that there are no statistically significant edges in the projected network. This is the same conclusions that was obtained by using `project(model)` directly.
+We find no statistically significant edges in the projected network, as with `project(model)`.
+
+!!! warning "Number of samples"
+    An empirical p-value is never smaller than ``1/(n+1)``. To validate a single edge among 300 pairs at ``\alpha = 0.05``, its p-value must be below ``0.05/300``, which requires at least 6,000 samples. The 100 samples in this example illustrate the procedure, but they could not have validated an isolated edge. `project(model)` computes the p-values from the distribution of the co-occurrences and does not have this limitation.

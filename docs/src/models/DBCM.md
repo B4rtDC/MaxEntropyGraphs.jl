@@ -1,6 +1,6 @@
 # DBCM
 ## Model description
-The Directed Binary Configuration Model (DBCM) is a maximum-entropy null model for directed networks. It is based on the idea of fixing the in- and out-degree sequence of the network, i.e., the number of incoming and outgoing edges incident to each node, and then randomly rewiring the edges while preserving the degree sequence. The model assumes that the edges are unweighted and that the network is simple, i.e., it has no self-loops or multiple edges between the same pair of nodes [[1](#1),[2](#2)]. 
+The Directed Binary Configuration Model (DBCM) is a maximum-entropy null model for directed networks. It constrains the in- and out-degree sequence of the network, i.e., the number of incoming and outgoing edges incident to each node. The degrees are preserved *on average* over the ensemble: every edge is drawn independently, and the degrees of a single sampled network fluctuate around the observed values. The model assumes that the edges are unweighted and that the network is simple, i.e., it has no self-loops or multiple edges between the same pair of nodes [[1](#1),[2](#2)]. 
 
 We define the parameter vector as ``\theta = [\alpha ; \beta]``, where ``\alpha`` and ``\beta`` denote the parameters associated with the out- and in-degree respectively.
 
@@ -51,7 +51,7 @@ AIC(model)
 ```
 
 ## Counting network motifs
-The count of a specific network motif can be computed by using `M{motif_number}`. The motif numbers match the patterns shown on the image below. So for example if you want to compute the number of reciprocated triangles, you would use `M13(model)`.
+The count of a specific network motif can be computed by using `M{motif_number}`. The motif numbers match the patterns shown on the image below. So for example if you want to study reciprocated triangles, you would use `M13(model)`. The functions count ordered triples of nodes: each reciprocated triangle contributes 6 to `M13` (cf. [`motifs`](@ref) for the factor of every motif).
 
 ```@example
 HTML("""<object type="image/png" data=$(joinpath(Main.buildpath, "../assets/directed_motifs.png"))  alt="Motif image not found" style="width: 100%;" ></object> """) # hide
@@ -60,7 +60,9 @@ HTML("""<object type="image/png" data=$(joinpath(Main.buildpath, "../assets/dire
 
 
 ```julia
-# Compute the number of occurences of M13
+# the expected adjacency matrix is required
+set_Ĝ!(model)
+# compute the expected number of occurrences of M13
 M13(model)
 ```
 
@@ -92,7 +94,7 @@ nothing
 
 ```
 ```jldoctest DBCM_variance
-# metric: the number of fully reciprocated triangles (motif 13)
+# metric: motif 13, i.e. six times the number of fully reciprocated triangles
 A = Matrix(MaxEntropyGraphs.Graphs.adjacency_matrix(G))
 # z-score: (observed - expected) / σ
 z_M13 = (M13(A) - M13(model)) / σₓ(model, M13)

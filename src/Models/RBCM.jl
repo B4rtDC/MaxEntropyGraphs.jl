@@ -10,13 +10,14 @@ the *non-reciprocated in-degree* ``k^{←}_i = \\sum_{j≠i} a_{ji}(1-a_{ij})`` 
 configuration model RCM; also used in Di Vece et al. (2023) and the NuMeTriS package).
 
 The object holds the maximum likelihood parameters of the model (θᵣ = [α; β; γ]), and optionally the expected
-adjacency matrix (Ĝ) and the variance of its elements (σ). All settings and other metadata are stored in the
+adjacency matrix (Ĝ) and the standard deviation of its elements (σ). All settings and other metadata are stored in the
 `status` field.
 
 *Note*: within a dyad the entries ``a_{ij}`` and ``a_{ji}`` are **not** independent under the RBCM (unlike the
 DBCM): their covariance is ``p^{↔}_{ij} - ⟨a_{ij}⟩⟨a_{ji}⟩ ≠ 0``. Metrics that combine both directions of a
-dyad (e.g. motifs) must therefore be computed from the dyadic probabilities, not from Ĝ alone; the package's
-`σₓ` and motif methods for the RBCM take care of this.
+dyad (e.g. motifs) must therefore be computed from the dyadic probabilities, not from Ĝ alone. The motif methods
+for the RBCM do this, so their expected values are exact. `σₓ` includes the covariance, but it is not reliable for
+these metrics (see [`σₓ`](@ref)).
 """
 mutable struct RBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: AbstractMaxEntropyModel
     "Graph type, can be any subtype of AbstractGraph, but will be converted to SimpleDiGraph for the computation" # can also be empty
@@ -49,15 +50,15 @@ mutable struct RBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const dᵣ_rec_nz::Vector{Int}
     "Frequency of each (k→, k←, k↔) triple in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequences from the reduced degree sequences"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequences from the degree sequences"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Real}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -602,7 +603,7 @@ Compute the likelihood maximising parameters of the RBCM model `m`.
 - `initial::Symbol`: initial guess for the parameters ``\\Theta``, can be :degrees (default), :degrees_minor, :random, :uniform, or :chung_lu.
 - `maxiters::Int`: maximum number of iterations for the solver (defaults to 1000).
 - `verbose::Bool`: set to show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point *increment* ``\\|G(\\theta) - \\theta\\|_\\infty`` in **parameter** space; it is **not** the constraint residual, and it is ignored by every other method. Use [`constraint_residual`](@ref) to measure how well the expected degrees actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point increment ``\\|G(\\theta) - \\theta\\|_\\infty``, which on this model equals ``|\\log(⟨k_i⟩/k_i)|`` and is therefore a **relative** tolerance on the degrees. The absolute mismatch can be larger by up to a factor ``k_{max}``. It is ignored by every other method. Use [`constraint_residual`](@ref) to measure the mismatch.
 - `abstol::Union{Number, Nothing}`: absolute function tolerance for convergence with the other methods (defaults to `nothing`).
 - `reltol::Union{Number, Nothing}`: relative function tolerance for convergence with the other methods (defaults to `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`); set e.g. `1e-5` to stop before over-converging (defaults to `nothing`, i.e. Optim's tight default). The gradient of this model *is* its constraint residual (up to the degree multiplicities), but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
@@ -663,8 +664,8 @@ function solve_model!(m::RBCM;  # common settings
         # define fixed point function
         FP_model! = (θ::Vector) -> RBCM_reduced_iter!(θ, m.dᵣ_out, m.dᵣ_in, m.dᵣ_rec, m.f, m.dᵣ_out_nz, m.dᵣ_in_nz, m.dᵣ_rec_nz, x_buffer, y_buffer, z_buffer, G_buffer, m.status[:d_unique])
         # obtain solution
-        # Anderson's least-squares breaks on denser inputs even though this model has no gauge
-        # freedom; the ladder keeps less history until it stops breaking. See
+        # Anderson's least-squares breaks on denser inputs (the α/β gauge freedom of this model makes it
+        # rank-deficient); the ladder keeps less history until it stops breaking. See
         # `_anderson_memory_ladder` for the measurements.
         sol = _anderson_memory_ladder(FP_model!, θ₀; ftol=ftol, maxiters=maxiters, verbose=verbose)
         if NLsolve.converged(sol)
@@ -1672,6 +1673,13 @@ Squartini & Garlaschelli (2011) (Eqs. B.16/C.17), including the within-dyad cova
 
 Under the RBCM the covariance ``Cov(a_{ij},a_{ji}) = p^{↔}_{ij} - ⟨a_{ij}⟩⟨a_{ji}⟩`` is non-zero, unlike for
 the DBCM. This requires that both the expected values (m.Ĝ) and standard deviations (m.σ) are computed for `m`.
+
+!!! warning "Metrics that contain ``a_{ij}a_{ji}``"
+    `σₓ` expands `X` around the entries of ``⟨A⟩``, where the product ``a_{ij}a_{ji}`` takes the value
+    ``⟨a_{ij}⟩⟨a_{ji}⟩`` instead of its expectation ``p^{↔}_{ij}``. For the number of reciprocated links, the
+    reciprocated degrees and the motifs, the result can therefore be several times too small **or** too large,
+    also when the covariance term is included. Use sampling for those metrics (see
+    [`ensemble_zscores`](@ref) and [`motif_zscores`](@ref)).
 """
 function σₓ(m::RBCM, X::Function; gradient_method::Symbol=:ReverseDiff)
     # checks

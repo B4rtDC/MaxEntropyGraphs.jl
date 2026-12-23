@@ -33,9 +33,9 @@ const backtracking_optimization_methods = Dict( :LBFGS  => OptimizationOptimJL.L
 Default value of the `ftol` keyword of the `solve_model!` methods, used when the caller leaves it at
 `nothing` (see [`_ftol_unused_msg`](@ref) for when it does not apply at all).
 
-It bounds the fixed-point increment, which on the binary models lives in parameter space, and on the
-weighted `CReM`/`DCReM`/`CRWCM` layers is the relative constraint residual (they are solved in
-log-parameter space, see [`_logspace_fixedpoint`](@ref)).
+It bounds the fixed-point increment. On the binary models and on the weighted `CReM`/`DCReM`/`CRWCM` layers
+(solved in log-parameter space, see [`_logspace_fixedpoint`](@ref)) that increment is, to first order, the
+**relative** constraint residual. On the `UECM` and the `DECM` it is the **absolute** constraint residual.
 """
 const _DEFAULT_FTOL = 1e-8
 
@@ -259,6 +259,9 @@ zero: `exp(-Inf) = 0`, and `m ≥ 0` remains finite).
 end
 
 
+# the two ways in which the internal least-squares of the accelerator can fail (see `_anderson_memory_ladder`)
+_anderson_broke(e) = e isa NLsolve.IsFiniteException || e isa SingularException
+
 """
     _anderson_memory_ladder(FP!, θ₀; ftol, maxiters, verbose=false, damped_fallback=false)
 
@@ -297,8 +300,9 @@ A model with `n` independent gauge directions makes the least-squares rank-defic
 is a *different* regime from the one measured above. The `DBiCM` therefore solves its two channels
 separately, so that each call here sees exactly one gauge direction.
 
-The gauge is sufficient but **not necessary**. `UBCM`, `DBCM` and `RBCM` have no gauge freedom at
-all, and their maps still break the accelerator's least-squares on denser inputs: measured over 147
+The gauge is sufficient but **not necessary**. The `DBCM` and the `RBCM` share it, because their
+likelihood sees the out- and in-parameters only through the sums `αᵢ + βⱼ`. The `UBCM` has no gauge
+freedom at all, and its map still breaks the accelerator's least-squares on denser inputs: over 147
 well-posed random undirected graphs from the shipped default `(:fixedpoint, :degrees)`, the plain
 accelerated path failed on **34** — 30 `IsFiniteException` and 4 `SingularException`, never a
 timeout — and **all 34** were rescued by a shorter memory (33 at `m=2`, 1 at Picard). The failure
@@ -311,8 +315,6 @@ remedy for a *different* problem — `exp` overflow at very large scale, first s
 graph — and it is kept as a last resort there rather than dropped, even though damping is measurably
 the wrong answer to the rank-deficiency above (148/183 against 158/183 for doing nothing at all).
 """
-_anderson_broke(e) = e isa NLsolve.IsFiniteException || e isa SingularException
-
 function _anderson_memory_ladder(FP!, θ₀::Vector; ftol::Real, maxiters::Int,
                                  verbose::Bool=false, damped_fallback::Bool=false)
     return try

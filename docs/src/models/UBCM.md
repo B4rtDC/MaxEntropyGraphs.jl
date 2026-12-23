@@ -1,6 +1,6 @@
 # UBCM
 ## Model description
-The Undirected Binary Configuration Model is a maximum-entropy null model for undirected networks. It is based on the idea of fixing the degree sequence of the network, i.e., the number of edges incident to each node, and then randomly rewiring the edges while preserving the degree sequence. The model assumes that the edges are unweighted and that the network is simple, i.e., it has no self-loops or multiple edges between the same pair of nodes [[1](#1),[2](#2)]. 
+The Undirected Binary Configuration Model is a maximum-entropy null model for undirected networks. It constrains the degree sequence of the network, i.e., the number of edges incident to each node. The degrees are preserved *on average* over the ensemble: every edge is drawn independently, and the degrees of a single sampled network fluctuate around the observed values. (Randomly rewiring edges while keeping every degree fixed is a different, microcanonical null model.) The model assumes that the edges are unweighted and that the network is simple, i.e., it has no self-loops or multiple edges between the same pair of nodes [[1](#1),[2](#2)]. 
 
 | Description                   | Formula |
 | --------------------------    | :-------------------------------------------------------------------------------- |
@@ -10,7 +10,7 @@ The Undirected Binary Configuration Model is a maximum-entropy null model for un
 | $\langle a_{ij} \rangle$      | `` p_{ij} = \frac{e^{-\theta_i - \theta_j}}{1+e^{-\theta_i - \theta_j}}`` |
 | Log-likelihood                | `` \mathcal{L}(\Theta) = -\sum_{i=1}^{N}\theta_i k_i(A^{*}) - \sum_{i=1}^{N} \sum_{j=1, j<i}^{N} \ln \left( 1+e^{-\theta_i - \theta_j} \right) ``|
 | $\langle a_{ij}^{2} \rangle$  | `` \langle a_{ij} \rangle`` |
-| $\langle a_{ij}a_{ts} \rangle$| `` \langle a_{ij} \rangle \langle a_{ts} \rangle`` |
+| $\langle a_{ij}a_{ts} \rangle$| `` \langle a_{ij} \rangle \langle a_{ts} \rangle \quad (\{i,j\} \neq \{t,s\})`` |
 | $\sigma^{*}(X)$               | `` \sqrt{\sum_{i,j} \left( \sigma^{*}[a_{ij}] \frac{\partial X}{\partial a_{ij}}  \right)^{2}_{A = \langle A^{*} \rangle} + \dots } ``  |
 | $\sigma^{*}[a_{ij}]$          | ``\frac{\sqrt{e^{-\theta_i - \theta_j}}}{1+e^{-\theta_i - \theta_j}} ``   |
 

@@ -31,19 +31,19 @@ mutable struct CReM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const f::Vector{Int}
     "Strength sequence of the graph (continuous, positive)"
     const s::Vector{N}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Expected (binary) adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected (binary) adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the (binary) adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the expected weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
 end
 
@@ -157,7 +157,7 @@ CReM(;d::Vector, s::Vector, precision::Type{<:AbstractFloat}=Float64, kwargs...)
 """
     L_CReM(θ::AbstractVector, s::AbstractVector, f::AbstractVector)
 
-Compute the log-likelihood of the CReM model given the weighted parameters `θ`, the strength sequence
+Compute the (generalised, conditional) log-likelihood of the CReM model given the weighted parameters `θ`, the strength sequence
 `s` and the per-node binary fitness `f` (`fᵢ = xᵢ`), computing the marginal edge probability
 `fᵢⱼ = fᵢfⱼ/(1 + fᵢfⱼ)` on the fly.
 
@@ -974,7 +974,7 @@ initial guess (the CReM fixed-point recipe is stable, unlike the UECM's).
 # Common settings
 - `maxiters::Int`: maximum number of iterations (defaults to 1000).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it bounds the fixed-point increment in parameter space.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it is, to first order, a relative tolerance on the degrees.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of the weighted layer *is* its constraint residual in strength units, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 

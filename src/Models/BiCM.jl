@@ -5,7 +5,7 @@
 Maximum entropy model for the Undirected Bipartite Configuration Model (BiCM). 
     
 The object holds the maximum likelihood parameters of the model (θ), the expected bi-adjacency matrix (Ĝ), 
-and the variance for the elements of the adjacency matrix (σ).
+and the standard deviation of the elements of the adjacency matrix (σ).
 """
 mutable struct BiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: AbstractMaxEntropyModel
     "Graph type, can be any bipartite subtype of AbstractGraph, but will be converted to SimpleGraph for the computation" # can also be empty
@@ -32,13 +32,13 @@ mutable struct BiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const f⊥::Vector{Int}
     "Frequency of each degree in the ⊤ layer"
     const f⊤::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence of the ⊥ layer"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one) of the ⊥ layer"
     const d⊥_ind::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence of the ⊤ layer"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one) of the ⊤ layer"
     const d⊤_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence of the ⊥ layer"
+    "Class of each node (gives the full sequence from the reduced one) of the ⊥ layer"
     const d⊥ᵣ_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence of the ⊤ layer"
+    "Class of each node (gives the full sequence from the reduced one) of the ⊤ layer"
     const d⊤ᵣ_ind::Vector{Int}
     "membership of the ⊥ layer"
     const ⊥nodes::Vector{Int}
@@ -46,9 +46,9 @@ mutable struct BiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const ⊤nodes::Vector{Int}
     "Expected bi-adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected bi-adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the bi-adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -596,7 +596,7 @@ precision(m::BiCM) = typeof(m).parameters[2]
 Compute an initial guess for the maximum likelihood parameters of the BiCM model `m` using the method `method`.
 
 The methods available are: 
-- `:degrees` (default): the initial guess is computed using the degrees of the graph, i.e. ``\\theta = [-\\log(d_{\bot}); -\\log(d_{\top})]`` 
+- `:degrees` (default): the initial guess is computed using the degrees of the graph, i.e. ``\\theta = [-\\log(d_{\\bot}); -\\log(d_{\\top})]`` 
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
 - `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{\\bot}/\\sqrt{E}); -\\log(d_{\\top}/\\sqrt{E})]``
@@ -858,7 +858,7 @@ Compute the likelihood maximising parameters of the BiCM model `m`.
 - `initial::Symbol`: initial guess for the parameters ``\\Theta``, can be :degrees (default), :random, :uniform, or :chung_lu.
 - `maxiters::Int`: maximum number of iterations for the solver (defaults to 1000). 
 - `verbose::Bool`: set to show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point *increment* ``\\|G(\\theta) - \\theta\\|_\\infty`` in **parameter** space; it is **not** the constraint residual, and it is ignored by every other method. Use [`constraint_residual`](@ref) to measure how well the expected degrees actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point increment ``\\|G(\\theta) - \\theta\\|_\\infty``, which on this model equals ``|\\log(⟨k_i⟩/k_i)|`` and is therefore a **relative** tolerance on the degrees. The absolute mismatch can be larger by up to a factor ``k_{max}``. It is ignored by every other method. Use [`constraint_residual`](@ref) to measure the mismatch.
 - `abstol::Union{Number, Nothing}`: absolute function tolerance for convergence with the other methods (defaults to `nothing`).
 - `reltol::Union{Number, Nothing}`: relative function tolerance for convergence with the other methods (defaults to `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`); set e.g. `1e-5` to stop before over-converging (defaults to `nothing`, i.e. Optim's tight default). The gradient of this model *is* its constraint residual (up to the degree multiplicities), but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).

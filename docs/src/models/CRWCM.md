@@ -73,13 +73,29 @@ set_Ĝ!(model); set_σ!(model)     # binary (RBCM) layer
 set_Ŵ!(model); set_σʷ!(model)    # weighted layer
 
 # delta-method standard deviation of a weighted metric (use layer=:binary for adjacency-based metrics)
-X = W -> sum(W .^ 2)             # sum of the squared weights
-X_std = σₓ(model, X, layer=:weighted)
-
-# z-score of the observed value
-W_obs = MaxEntropyGraphs.Graphs.weights(G)
-z_X = (X(W_obs) - X(model.Ŵ)) / X_std
+# here: the total weight on the links that leave the first five nodes
+σₓ(model, W -> sum(W[1:5, :]), layer=:weighted)
 ```
+
+This works for metrics in which every weight occurs to the first power. The sum of the squared weights needs more care:
+
+```julia
+X = W -> sum(W .^ 2)
+# the plug-in estimate Σ⟨w⟩² is not the expected value of this metric, because ⟨w²⟩ = ⟨w⟩² + σ²[w]
+X_plugin = X(model.Ŵ)                              # 5325.6 for the rhesus macaques network
+X_expected = X_plugin + sum(abs2, model.σʷ)        # 18480.9
+X_observed = X(MaxEntropyGraphs.Graphs.weights(G)) # 10289.0
+```
+
+The plug-in estimate `X(model.Ŵ)` and `σₓ` are meant for metrics in which every weight occurs to the first power. The square of a weight is the simplest counterexample. Its expectation contains the variance, which here contributes more than the square of the mean, and the first-order standard deviation is much too small: 4,534, against 20,813 in a sample of 20,000 networks. Estimate the standard deviation from a sample instead:
+
+```julia
+using Statistics
+samples = [X(MaxEntropyGraphs.Graphs.weights(g)) for g in rand(model, 1000)]
+z_X = (X_observed - X_expected) / std(samples)     # about -0.4
+```
+
+The observed value is slightly below its expectation. The plug-in estimate combined with `σₓ` would have suggested ``z = +1.1``, with the wrong sign.
 
 !!! warning "Memory footprint"
 
@@ -93,9 +109,11 @@ rand(model, 10)
 
 ## Model comparison
 ```julia
-# compute the AIC (the conditional CRWCM has 4N parameters; compare within the conditional family,
-# e.g. against the DCReM with 2N parameters, both with n = N(N-1) observations)
+# compute the AIC of the weighted layer (4N parameters)
 AIC(model)
+# to compare with the DCReM, add the binary layer: the two models rest on different topologies
+binary = RBCM(MaxEntropyGraphs.Graphs.SimpleDiGraph(G)); solve_model!(binary)
+AIC(binary) + AIC(model)
 ```
 
 ## Triadic fluxes

@@ -3,7 +3,7 @@
 The Conditional Reconstruction Method (CReM) is a maximum-entropy null model for **weighted, undirected** networks with **continuous, positive** weights. It is a **two-step** model [[1](#1),[2](#2)]:
 
 1. a **binary layer** fixes the topology. The marginal probability of an edge, ``f_{ij} = \langle a_{ij} \rangle``, is supplied by a prior binary model. Here an internally-solved [`UBCM`](@ref) on the degree sequence, so ``f_{ij} = \frac{x_i x_j}{1 + x_i x_j}`` with ``x_i = e^{-\alpha_i}``;
-2. a **weighted layer** fixes the strengths. Conditional on an edge existing, the weight is exponentially distributed with rate ``\theta_i + \theta_j``. The parameters ``\theta`` (one per node) are obtained by maximising the conditional log-likelihood.
+2. a **weighted layer** fixes the strengths. Conditional on an edge existing, the weight is exponentially distributed with rate ``\theta_i + \theta_j``. The parameters ``\theta`` (one per node) are obtained by maximising the generalised log-likelihood [[2]](#2), which averages the conditional log-likelihood of the weights over the binary ensemble (``f_{ij}`` takes the place of ``a^{*}_{ij}``).
 
 Because the binary structure is taken as given, the CReM is easier to solve than the joint [`UECM`](@ref): both the fixed-point and Newton recipes converge well [[1]](#1), and the fixed point is the default.
 
@@ -13,7 +13,7 @@ Because the binary structure is taken as given, the CReM is easier to solve than
 | Hamiltonian                    | `` H(W, \theta) = \sum_{i=1}^{N} \theta_i s_{i}(W)`` |
 | $\langle a_{ij} \rangle$       | `` f_{ij} = \frac{x_i x_j}{1 + x_i x_j} \quad (\text{binary/UBCM layer})`` |
 | $q(w_{ij} \mid a_{ij}=1)$      | `` (\theta_i + \theta_j)\, e^{-(\theta_i + \theta_j) w} , \quad w > 0`` |
-| Log-likelihood                 | `` \mathcal{L}(\theta) = -\sum_{i=1}^{N} \theta_i s_{i}(W^{*}) + \sum_{i=1}^{N} \sum_{j=1, j < i}^{N} f_{ij} \ln (\theta_i + \theta_j) ``|
+| Generalised log-likelihood     | `` \mathcal{L}(\theta) = -\sum_{i=1}^{N} \theta_i s_{i}(W^{*}) + \sum_{i=1}^{N} \sum_{j=1, j < i}^{N} f_{ij} \ln (\theta_i + \theta_j) ``|
 | $\langle w_{ij} \rangle$       | `` \frac{f_{ij}}{\theta_i + \theta_j}`` |
 | $\sigma^{*}(X)$                | ``\sqrt{\sum_{i,j} \left( \sigma^{*}[a_{ij}] \frac{\partial X}{\partial a_{ij}}  \right)^{2}_{A = \langle A^{*} \rangle} + \dots }`` |
 | $\sigma^{*}[a_{ij}]$           | ``\sqrt{f_{ij} (1 - f_{ij})} ``   |
@@ -99,16 +99,26 @@ round(σₓ(model, X, layer=:weighted), digits=4)
 ```jldoctest CReM_variance; output = false
 # metric: the sum of the squared weights (not a constrained quantity)
 X = W -> sum(W .^ 2) / 2
-# expected value, standard deviation, observed value and z-score
-X_expected = X(model.Ŵ)
-X_std = σₓ(model, X, layer=:weighted)
+# the plug-in estimate Σ⟨w⟩² is not the expected value of this metric, because ⟨w²⟩ = ⟨w⟩² + σ²[w]
+X_plugin = X(model.Ŵ)
+X_expected = X_plugin + sum(abs2, model.σʷ) / 2
 X_observed = X(Graphs.weights(G))
-z_X = (X_observed - X_expected) / X_std
+round.((X_observed, X_plugin, X_expected), digits=1)
 
 # output
 
-1.6671230437867095
+(14923.0, 7581.5, 19384.7)
 ```
+
+The plug-in estimate `X(model.Ŵ)` and `σₓ` are meant for metrics in which every weight occurs to the first power. The square of a weight is the simplest counterexample. Its expectation contains the variance, which here contributes more than the square of the mean, and the first-order standard deviation is much too small: 4,404, against 11,698 in a sample of 20,000 networks. Estimate the standard deviation from a sample instead:
+
+```julia
+using Statistics
+samples = [X(MaxEntropyGraphs.Graphs.weights(g)) for g in rand(model, 1000)]
+z_X = (X_observed - X_expected) / std(samples)     # about -0.4
+```
+
+The observed value is slightly below its expectation. The plug-in estimate combined with `σₓ` would have suggested ``z = +1.7``, with the wrong sign.
 
 !!! note "Within-dyad covariance"
 

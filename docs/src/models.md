@@ -11,6 +11,9 @@ All models share a common interface:
 
 Please refer to the page of each specific model for more details.
 
+!!! note "Self-loops"
+    All models describe networks without self-loops. The constructors of the models for unipartite networks remove self-loops from the graph and give a warning; the graph you pass is not modified. A bipartite network cannot contain self-loops, so `BiCM` and `DBiCM` throw an error. If you pass the constraints yourself, they are used as given.
+
 ## Solution methods
 Computing the parameters of a model can be done with different approaches. Either by running an optimization algorithm on the log-likelihood of the model (and thus implicitly solving a system of equations for the gradient of the log-likelihood of the model) [[1]](#1) or by using a fixed point approach [[2]](#2). In both cases, we have also included the acceleration method that was proposed in [[2]](#2) for nodes sharing the same (pair of) constraints.
 
@@ -28,7 +31,7 @@ We have extend ```Base.rand``` to accept substypes of `::AbstractMaxEntropyModel
 * We use the [JuliaGraphs](https://juliagraphs.org/) ecosystem for everything network related, whereas NEMtropy requires you to work with degree sequences, adjacency matrices or edge lists. These option are also available, either directly (in the case of degree sequences) or indirectly (by passing through the JuliaGraphs ecosystem).
 * To obtain the maximum likelihood parameters of a model we use either:
     - the well-established [Optimization.jl](https://github.com/SciML/Optimization.jl) package (this maximizes the log-likelihood of the networks ensemble). Working this way uses automated differentiation, but explicit non-allocating gradient functions are also provided for the different models.
-    - [NLsolve.jl](https://github.com/JuliaNLSolvers/NLsolve.jl#anderson-acceleration)'s Anderson acceleration for the fixed point methods proposed in [[4]](#4) (cf. documentation/examples). The iterative methods are non-allocating, so they are orders of magnitude faster than the Python implementation.
+    - [NLsolve.jl](https://github.com/JuliaNLSolvers/NLsolve.jl#anderson-acceleration)'s Anderson acceleration for the fixed point methods proposed in [[2]](#2) (cf. documentation/examples). The UECM and the DECM are the exception: their `:fixedpoint` method is a block coordinate ascent. The iterative methods are non-allocating, so they are orders of magnitude faster than the Python implementation.
 * We have also maintained the different options for the initial values for each method (cf. `initial_guess(::AbstractMaxEntropyModel)`).
 * By making use of the automatic differentiation capabilities of Julia, we can:
     - approximation the gradient of the likelihood function of the graphs

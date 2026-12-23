@@ -111,7 +111,7 @@ mutable struct DBiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstra
     "Entry-wise standard deviations of channel ⁻" # not always computed/required
     σ⁻::Union{Nothing, Matrix{N}}
 
-    "Status indicators: parameters computed, expected matrices computed, variances computed, etc."
+    "Status indicators: parameters computed, expected matrices computed, standard deviations computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to compute the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -626,7 +626,7 @@ end
 
 
 ##############################################################################################
-# Expected biadjacency matrices, variances and derived quantities
+# Expected biadjacency matrices, standard deviations and derived quantities
 ##############################################################################################
 
 """
@@ -726,8 +726,11 @@ channels, and within a `(i,α)` dyad — so there are no covariance terms anywhe
 ``σ²[X] = Σ (σ_{iα} ∂X/∂B_{iα})²``
 
 With `channel = :both`, `X` is a function of the stacked `2N⊥ × N⊤` matrix `[B⁺ ; B⁻]` and the sum
-runs over both blocks; this is exact for the same reason, and is how metrics that mix the two
-channels (total links, reciprocity, path motifs) are propagated.
+runs over both blocks. This is how metrics that mix the two channels (total links, reciprocity, path
+motifs) are propagated.
+
+The absence of covariance terms is exact. The delta method itself is exact only when `X` is linear in the
+entries; for any other metric it is a first-order approximation.
 """
 function σₓ(m::DBiCM, X::Function; channel::Symbol=:to_top, gradient_method::Symbol=:ReverseDiff)
     m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ⁺/m.Ĝ⁻) must be computed for `m` first, see `set_Ĝ!`"))
@@ -754,8 +757,8 @@ Expected topological reciprocity of the DBiCM model `m`, as the ratio of expecta
 
 ``r = 2 Σ_{iα} p⁺_{iα} p⁻_{iα} / Σ_{iα} (p⁺_{iα} + p⁻_{iα})``
 
-`B⁺_{iα}` and `B⁻_{iα}` are independent, so `⟨B⁺B⁻⟩ = p⁺p⁻` exactly and no approximation enters. The
-factor of two makes this agree with `reciprocity(A::AbstractMatrix)` applied to the full expected
+`B⁺_{iα}` and `B⁻_{iα}` are independent, so `⟨B⁺B⁻⟩ = p⁺p⁻` and both the numerator and the denominator are
+exact. Their ratio approximates the expectation of the ratio. The factor of two makes this agree with `reciprocity(A::AbstractMatrix)` applied to the full expected
 adjacency matrix `[0 ⟨B⁺⟩ ; ⟨B⁻⟩ᵀ 0]`, since each reciprocated ⊥–⊤ dyad contributes two ordered pairs.
 """
 function reciprocity(m::DBiCM)

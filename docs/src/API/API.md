@@ -15,16 +15,14 @@ MaxEntropyGraphs._monotone_root
 
 ## Convergence diagnostics
 A solved model reproduces its imposed constraints only up to the solver's stopping rule, and the
-solver tolerances are *not* expressed in constraint units. On most models `ftol` bounds the fixed-point
-increment in parameter space, and `g_tol` is a stopping criterion for the gradient-based methods rather
-than a guarantee. (The exceptions are the models whose `:fixedpoint` path already works in constraint
-units: the `CReM`/`DCReM`/`CRWCM` layers, and — since `v0.8.0` — the `UECM` and `DECM`, where `ftol` *is*
-the constraint residual.) `constraint_residual` reports what a solve actually achieved, in the units of the
-constraints themselves.
+meaning of the tolerances depends on the method and the model. For the `:fixedpoint` method, `ftol` bounds the
+*relative* constraint residual (to first order), except for the `UECM` and `DECM`, where it bounds the *absolute*
+residual (since `v0.8.0`). For the gradient-based methods, `g_tol` is a stopping criterion rather than a guarantee.
+`constraint_residual` reports what a solve actually achieved, in the units of the constraints themselves.
 
-This matters most for the two-step weighted models (`CReM`, `DCReM`, `CRWCM`), whose parameters carry
-units of one over weight: there the constraint residual is bounded by roughly `ftol * max(sᵢ/θᵢ)`,
-which grows as the *square* of the weight scale.
+With a relative tolerance, the absolute residual grows in proportion to the constraints: for the two-step weighted
+models (`CReM`, `DCReM`, `CRWCM`) it is bounded by roughly `ftol * max(sᵢ)`. Use `constraint_residual(m, relative=true)`
+for a value that does not depend on the scale of the weights.
 
 ```@docs
 constraint_residual

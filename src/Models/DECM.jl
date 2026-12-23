@@ -5,7 +5,7 @@
 Maximum entropy model for the Directed Enhanced Configuration Model (DECM).
 
 The object holds the maximum likelihood parameters of the model (θ = [α_out; α_in; β_out; β_in]), the expected
-adjacency matrix (Ĝ), the expected weight matrix (Ŵ), and the variance of their elements (σ, σʷ).
+adjacency matrix (Ĝ), the expected weight matrix (Ŵ), and the standard deviation of their elements (σ, σʷ).
 
 The DECM constrains, per node, both the out- and in-degree sequence and the (integer) out- and in-strength
 sequence of a directed weighted network.
@@ -43,9 +43,9 @@ mutable struct DECM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const sᵣ_in::Vector{Int}
     "Frequency of each (outdegree, indegree, outstrength, instrength) quadruple in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the constraint sequences from the reduced sequences"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced sequences from the constraint sequences"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Indices of the reduced classes with a live out-channel (non-zero out-degree)"
     const dᵣ_out_nz::Vector{Int}
@@ -53,13 +53,13 @@ mutable struct DECM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const dᵣ_in_nz::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the expected weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -694,7 +694,7 @@ end
 Largest absolute violation of the four constrained sequences of the reduced DECM at the current
 parameters. As for the `UECM`, this — not the sweep-to-sweep increment — is what the `:fixedpoint` driver
 converges on: a runaway constraint has its optimum at an infinite parameter, so the iterate keeps
-travelling along a ridge while the residual falls monotonically to zero (see
+travelling along a ridge while the residual tends to zero (see
 [`MaxEntropyGraphs._uecm_constraint_residual`](@ref)).
 """
 function _decm_constraint_residual(x_out::AbstractVector{N}, x_in::AbstractVector{N},
@@ -813,11 +813,11 @@ end
 
 Compute an initial guess `θ₀ = [α_out; α_in; β_out; β_in]` for the maximum likelihood parameters of the DECM model `m`.
 
-The methods available are:
-- `:strengths` (default): degrees normalised by the number of edges, strengths normalised by the total (reduced) strength.
-- `:strengths_minor`: `1/(dᵣ+1)` and `1/(sᵣ+1)` per block.
-- `:random`: random values drawn from ``U(0,1)``.
-- `:uniform`: uniformly set to `-log(0.001)`.
+The methods are described by the fitness values `x₀` and `y₀`, from which `α₀ = -log(x₀)` and `β₀ = -log(y₀)`:
+- `:strengths` (default): per block, `x₀ = dᵣ/(E+1)` with `E` the number of edges, `y₀ = sᵣ/(Σsᵣ+1)` with `Σsᵣ` the sum over the unique classes.
+- `:strengths_minor`: `x₀ = 1/(dᵣ+1)` and `y₀ = 1/(sᵣ+1)` per block.
+- `:random`: `x₀` and `y₀` drawn from ``U(0,1)``.
+- `:uniform`: `x₀ = y₀ = 0.001`.
 """
 function initial_guess(m::DECM; method::Symbol=:strengths)
     N = precision(m)
@@ -1571,7 +1571,7 @@ By default the parameters are computed using the BFGS method with the strength s
 - `initial::Symbol`: initial guess, `:strengths` (default), `:strengths_minor`, `:random`, or `:uniform`.
 - `maxiters::Int`: maximum number of iterations (defaults to 10_000 — larger than the other models, see the notes on conditioning below).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch over the four constrained sequences — rather than the parameter-space increment used by the binary models. (The `CReM`/`DCReM`/`CRWCM` layers already use `ftol` this way.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to measure how well the expected degrees and strengths actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch over the four constrained sequences — rather than the parameter-space increment used by the binary models. (The weighted layers of the `CReM`, `DCReM` and `CRWCM` use `ftol` as a bound on the *relative* residual instead.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to measure how well the expected degrees and strengths actually match the observed ones.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of this model *is* its constraint residual (up to the multiplicities), and it is the tolerance to reach for on the default path, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 - `AD_method::Symbol`: autodiff method, any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")) (defaults to `:AutoZygote`).
@@ -1610,7 +1610,8 @@ data* rather than defects — every solve below still reproduces the constraints
    incident link carrying weight exactly 1) drives `β → +∞`. Each such constraint adds a near-null
    Hessian direction; condition numbers reach `1e15`-`1e17` on affected networks versus `~1e3` on clean
    ones. The corresponding fitness is simply not identifiable — the constraint sits at the boundary of
-   what any ensemble can realise. (The `rhesus_macaques` network shipped with the package has one such
+   what any ensemble can realise. A group of nodes can also sit on that boundary together, when it holds all
+   the links its members can have; no single-node condition detects that case. (The `rhesus_macaques` network shipped with the package has one such
    `s = k` node.)
 
 Measured iterations to convergence across a spread of networks, from the default `:strengths` guess and

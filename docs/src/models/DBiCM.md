@@ -35,8 +35,8 @@ two independent [`BiCM`](@ref MaxEntropyGraphs.BiCM)s — one on the sequence pa
 
 Because ``B^+_{iα}`` and ``B^-_{iα}`` are independent, the DBiCM carries **no reciprocity coupling**:
 it is the bipartite analogue of the [`DBCM`](@ref MaxEntropyGraphs.DBCM), not of the
-[`RBCM`](@ref MaxEntropyGraphs.RBCM). It will generally *under*-predict the observed reciprocity, and
-that gap is informative — it is precisely what a reciprocity-aware model would absorb.
+[`RBCM`](@ref MaxEntropyGraphs.RBCM). The observed reciprocity can lie above or below its
+expected value, and the difference is informative: it is what a reciprocity-aware model would absorb.
 
 ### Class reduction
 
@@ -175,14 +175,15 @@ Two things to keep in mind when comparing across kinds:
 
 - **The totals count different index sets.** `:out` and `:in` are symmetric, so they count each
   *unordered* pair once; `:path` counts every *ordered* pair.
-- **The multiple-testing pools differ in size.** A `:path` projection tests roughly twice as many
-  hypotheses as an `:out` one on the same data, so any correction is correspondingly more conservative.
+- **The multiple-testing pools differ in size.** A `:path` projection tests all
+  ``N(N-1)`` ordered pairs of a layer and an `:out` projection all ``N(N-1)/2`` unordered pairs, whether or not they
+  share a neighbour, so the correction for `:path` is more conservative.
 
 The higher-order [`Vn_motifs`](@ref MaxEntropyGraphs.Vn_motifs) family (`n` nodes sharing a partner)
 is single-channel, so it takes `kind ∈ (:out, :in)` and delegates to the matching channel. There is no
-`:path` analogue: a mixed-direction higher-order motif needs the joint law of a shared node's in- and
-out-degree, which is a two-dimensional Poisson-multinomial over the four dyad states rather than the
-one-dimensional convolution used here.
+`:path` analogue. The in- and out-degree of a shared node are independent, but the nodes of a motif must be distinct,
+so a mixed-direction motif also needs the number of nodes that are linked to the shared node in both directions. That
+requires the joint distribution of three counts instead of the one-dimensional convolution used here.
 
 ## Model comparison
 ```jldoctest DBiCM_docs

@@ -13,7 +13,17 @@ Let ``\langle G \rangle`` denote the matrix of expected entries ``\langle g_{ij}
 \langle X \rangle  \approx  X \left( \left< G \right> \right)
 ```
 
-This approximation ignores the second- and higher-order terms of the expansion. In the package, `set_Ĝ!(model)` computes and stores ``\langle G \rangle``, after which `X(model.Ĝ)` evaluates the expected value of the metric. For the weighted layer of the two-layer models, `set_Ŵ!(model)` and `model.Ŵ` play the same role.
+In the package, `set_Ĝ!(model)` computes and stores ``\langle G \rangle``, after which `X(model.Ĝ)` evaluates the plug-in estimate. For the weighted layer of the two-layer models, `set_Ŵ!(model)` and `model.Ŵ` play the same role.
+
+### [When is the plug-in exact?](@id plugin_exactness)
+The estimate ignores the second- and higher-order terms of the expansion. Whether these matter depends on the form of ``X``:
+
+* **Exact** if ``X`` is a polynomial in *independent* entries in which each entry occurs at most to the first power (``X`` is *multilinear*). Examples are the number of links, the degrees and strengths, triangles and squares in an undirected model, and the motifs `M1` to `M13` under the DBCM.
+* **Dependent on how ``X`` is written** if a power is hidden in the formula. For a binary entry ``a^2 = a``, so two formulas can agree on every adjacency matrix and still differ on ``\langle G \rangle``. The number of wedges is an example. Written as ``\frac{1}{2}\sum_i k_i (k_i - 1)`` it contains squared entries, and evaluating it on ``\langle G \rangle`` returns the observed number (528 for the karate club). Written as ``\frac{1}{2}\left(\sum_i k_i^2 - \sum_{i,j} a_{ij}^2\right)`` the squares cancel, so the formula is multilinear and gives the exact expectation, 578.3. [`wedges`](@ref) uses the second form.
+* **Approximate** for ratios such as [`ANND`](@ref) and for powers of a weight. The first neglected term is ``\frac{1}{2} \sum \sigma^{2}[g_{ij}] \frac{\partial^2 X}{\partial g_{ij}^2}``, summed over the independent entries. For a squared weight this term is the variance itself, ``\left< w^2 \right> = \left< w \right>^2 + \sigma^2[w]``, and in the CReM family it is at least as large as ``\left< w \right>^2``.
+* **Not applicable** if ``X`` tests whether an entry is zero, as [`weighted_reciprocity`](@ref) does: expected weights are positive also where the network has no link. Use the method for the model, `weighted_reciprocity(model)`.
+
+Under the RBCM and the CRWCM the two directions of a dyad are dependent, and the expectation of ``a_{ij}a_{ji}`` is ``p^{\leftrightarrow}_{ij}`` instead of ``\left< a_{ij} \right>\left< a_{ji} \right>``. Methods that take the model, such as `motifs(model)`, use the correct probabilities. `X(model.Ĝ)` cannot.
 
 ## Variance
 Propagating the fluctuations of the matrix entries through the same first-order expansion (the *delta method*, Eq. (B.16) in [[1](@ref exact_references)]) yields the variance of a topological property ``X``:
@@ -34,10 +44,10 @@ For all models in this package, entries belonging to *different* node pairs are 
 \sigma ^{2} \left[ X \right] = \sum_{i,j} \left[ \left( \sigma \left[ g_{ij} \right] \frac{\partial X}{\partial g_{ij}} \right)^{2} + \sigma \left[ g_{ij}, g_{ji} \right] \frac{\partial X}{\partial g_{ij}} \frac{\partial X}{\partial g_{ji}} \right]_{G = \left< G \right>}
 ```
 
-This is exactly the quantity computed by `σₓ(model, X)`: `set_σ!(model)` stores the entry-wise standard deviations ``\sigma[g_{ij}]``, autodiff supplies the gradient of ``X`` evaluated at ``\langle G \rangle``, and the model supplies the within-dyad covariance ``\sigma[g_{ij}, g_{ji}]``. Using the appropriate model-specific expressions (cf. [the moments table](@ref exact_moments) below), a highly reliable estimate for the variance of the metric can be obtained.
+This is exactly the quantity computed by `σₓ(model, X)`: `set_σ!(model)` stores the entry-wise standard deviations ``\sigma[g_{ij}]``, autodiff supplies the gradient of ``X`` evaluated at ``\langle G \rangle``, and the model supplies the within-dyad covariance ``\sigma[g_{ij}, g_{ji}]``. Using the appropriate model-specific expressions (cf. [the moments table](@ref exact_moments) below), this gives the first-order estimate of the variance. Its accuracy is discussed [below](@ref delta_accuracy).
 
 ### Undirected networks and the within-dyad term
-For an undirected model the matrix entries ``g_{ij}`` and ``g_{ji}`` denote the *same* random variable, so the within-dyad covariance equals the variance: ``\sigma[g_{ij}, g_{ji}] = \sigma^{2}[g_{ij}]``. The package includes this cross-term in the error propagation, which makes the result independent of the matrix convention used to write the metric — whether it reads one triangle of the matrix or the full symmetric matrix, the fluctuations are propagated consistently. For example, counting every dyad twice simply doubles both the expected value and the standard deviation:
+For an undirected model the matrix entries ``g_{ij}`` and ``g_{ji}`` denote the *same* random variable, so the within-dyad covariance equals the variance: ``\sigma[g_{ij}, g_{ji}] = \sigma^{2}[g_{ij}]``. The package includes this cross-term in the error propagation, which makes the result independent of the matrix convention: whether the metric reads one triangle of the matrix or the full symmetric matrix, the fluctuations are propagated consistently. (This does not cover a formula with ``a_{ij}^2`` instead of ``a_{ij}``, cf. [the previous section](@ref plugin_exactness).) For example, counting every dyad twice simply doubles both the expected value and the standard deviation:
 
 ```math
 \sigma_{X}\left( A \mapsto \sum_{i,j} a_{ij} \right) = 2\, \sigma_{X}\left( A \mapsto \sum_{i<j} a_{ij} \right)
@@ -45,7 +55,22 @@ For an undirected model the matrix entries ``g_{ij}`` and ``g_{ji}`` denote the 
 
 For the other model families the within-dyad term takes a different form:
 * the directed models with independent entries ([`DBCM`](@ref MaxEntropyGraphs.DBCM), [`DCReM`](@ref MaxEntropyGraphs.DCReM)) and the bipartite [`BiCM`](@ref MaxEntropyGraphs.BiCM) and [`DBiCM`](@ref MaxEntropyGraphs.DBiCM) have ``\sigma[g_{ij}, g_{ji}] = 0`` (for the BiCM the biadjacency matrix is rectangular and every entry is a distinct, independent variable), so the formula reduces to the familiar sum of squares;
-* the reciprocal models ([`RBCM`](@ref MaxEntropyGraphs.RBCM), [`CRWCM`](@ref MaxEntropyGraphs.CRWCM)) draw both directions of a dyad *jointly*, so ``g_{ij}`` and ``g_{ji}`` are correlated through the reciprocity constraint; `σₓ` includes the corresponding dyadic covariance.
+* the reciprocal models ([`RBCM`](@ref MaxEntropyGraphs.RBCM), [`CRWCM`](@ref MaxEntropyGraphs.CRWCM)) draw both directions of a dyad *jointly*, so ``g_{ij}`` and ``g_{ji}`` are correlated through the reciprocity constraint; `σₓ` includes the corresponding dyadic covariance. For metrics that contain products ``a_{ij}a_{ji}`` this is not sufficient, see [the next section](@ref delta_accuracy).
+
+### [Accuracy of the first-order variance](@id delta_accuracy)
+For a multilinear metric in independent entries, the complete variance is a sum of non-negative terms, one for every non-empty set ``S`` of entries:
+
+```math
+\sigma^{2}\left[X\right] = \sum_{S \neq \emptyset} \left( \frac{\partial^{|S|} X}{\prod_{e \in S} \partial g_e} \right)^{2}_{G = \left< G \right>} \prod_{e \in S} \sigma^{2}\left[ g_e \right]
+```
+
+`σₓ` keeps the terms with ``|S| = 1``. For these metrics it is therefore a **lower bound**: the standard deviation is never overestimated, and a z-score based on it is never too small in absolute value. The gap is not restricted to rare patterns. It grows when the links that form a pattern have small probabilities, also if the expected count is not small. [The motif example](@ref Motif_analytical) contains a motif with an expected count of 10.6 for which `σₓ` returns less than half of the standard deviation.
+
+In other cases `σₓ` can be wrong in both directions:
+* **Reciprocated links and motifs under the RBCM and the CRWCM.** `σₓ` differentiates with respect to ``a_{ij}`` and evaluates products ``a_{ij}a_{ji}`` as ``\left< a_{ij} \right>\left< a_{ji} \right>``. For the rhesus macaques network the results lie between 0.3 and 6 times the correct value.
+* **Powers of a single weight.** For the sum of the squared weights under the CReM (same network), `σₓ` returns 4,404 and a sample of 20,000 networks 11,698.
+
+In these cases, and whenever a z-score is close to the threshold you use, check the result with [a sample](simulated.md).
 
 ## [Model-specific moments](@id exact_moments)
 The table below lists, for each model (and each layer of the two-layer models), the distribution of a matrix entry ``g_{ij}``, its expected value, its variance and the within-dyad covariance used by `σₓ`. For the undirected models "``= \sigma^2[g_{ij}]``" indicates that the covariance equals the variance because ``g_{ij}`` and ``g_{ji}`` are the same variable.
@@ -167,6 +192,9 @@ Z_ANND = (ANND_obs - ANND_exp) ./ ANND_std
  -2.2346220475416696
 ```
 
+!!! note "ANND is a ratio"
+    The expected values above are approximations, because the degree in the denominator fluctuates as well. The error is largest for nodes with a small degree. Node 12 has a single link, and in many sampled networks none at all, in which case its ANND is 0. Its sampled mean lies 2.8 below the plug-in value.
+
 Because the UBCM is undirected, `σₓ` includes the within-dyad covariance term (cf. [Undirected networks and the within-dyad term](@ref)), so the result does not depend on whether a metric reads one triangle of the matrix or the full symmetric matrix. We can verify the factor-two relation from above explicitly:
 ```jldoctest UBCM_z_demo
 # metric written on the full (symmetric) matrix: every dyad counted twice
@@ -192,6 +220,9 @@ using MaxEntropyGraphs
 
 # define the network
 G = chesapeakebay()
+# this food web contains one self-loop, which the null models do not describe
+# (the constructors drop self-loops with a warning; here we remove it ourselves)
+rem_edge!(G, 19, 19)
 # extract its adjacency matrix
 A = adjacency_matrix(G)
 # generate a DBCM model from the Chesapeake Bay foodweb
@@ -219,27 +250,41 @@ motifs_expected = [@eval begin $(f)(model) end for f in MaxEntropyGraphs.directe
 motifs_std = [@eval begin  σₓ(model, $(f), gradient_method=:ForwardDiff) end for f in MaxEntropyGraphs.directed_graph_motif_function_names];
 # compute the z-score
 motifs_z = (motifs_observed .- motifs_expected) ./ motifs_std
+round.(motifs_z, digits=3)
 
 # output
 
 13-element Vector{Float64}:
- -0.0777982129523697
-  0.4517818796564166
- -0.5539006800257769
- -0.3602659406627635
- -2.0695338110813677
-  0.3690013899689748
-  1.0292421736597916
- -1.6028568152284417
- -3.168481282851789
-  1.3101076515056782
-  1.6115264819280963
-  4.862910567915925
- 13.309574362333343
+ -0.02
+  0.567
+ -0.489
+ -0.331
+ -1.996
+  0.092
+  1.106
+ -0.808
+ -3.116
+  1.42
+  0.972
+  5.199
+ -0.799
 ```
 
-!!! note "Rare motifs and the delta method"
-    The delta method is a first-order approximation: it works well for metrics whose expected value is far from the boundary of its domain, but it *underestimates* the standard deviation of rare, sign-definite counts. In this example the expected number of fully reciprocated triangles (`M13`) under the DBCM is only ``\approx 0.23``, so its distribution is strongly skewed and the analytical z-score (``\approx 13.3``) vastly overstates the significance: a sampling-based z-score (cf. [the simulation page](simulated.md)) yields ``\approx 3.2`` for the same motif. Whenever the expected count of a motif is of order one or smaller, prefer the sampling-based approach.
+The expected values are exact for the DBCM, the standard deviations are [lower bounds](@ref delta_accuracy). The motifs with the largest z-scores show why this matters. The last two columns come from a sample of 5,000 networks:
+
+| Motif | observed | expected | `σₓ` | z | sampled ``\sigma`` | sampled z |
+|:--- | ---:| ---:| ---:| ---:| ---:| ---:|
+| `M9`  | 0 | 10.55 | 3.39 | -3.12 | 7.34 | -1.44 |
+| `M12` | 6 | 1.10  | 0.94 | 5.20  | 1.49 | 3.31  |
+| `M13` | 0 | 0.20  | 0.26 | -0.80 | 1.14 | -0.17 |
+
+`M9` looks significant with the first-order standard deviation, but not in the sample. `M12` remains unusual, although less so.
+
+!!! note "What is counted"
+    The motif functions count ordered triples of nodes, so an occurrence is counted once for every symmetry of the pattern. A fully reciprocated triangle contributes 6 to `M13`: the expected value of 0.20 stands for 0.034 triangles, and only 3 % of the sampled networks contain one. The factors for all motifs are listed in the documentation of [`motifs`](@ref). They cancel in a z-score.
+
+!!! warning "Self-loops"
+    Up to v0.8.1 this example kept the self-loop of the food web and reported ``z = 13.3`` for `M13`. The network does not contain a single reciprocated triangle: the count came entirely from the self-loop. Since v0.9.0 the constructors remove self-loops and the motif functions ignore the diagonal.
 
 ### [Significance of V-motifs and projection in the BiCM](@id BiCM_Vmotifs_analytical)
 Let us consider the BiCM applied to the [corporate club membership network](http://konect.cc/networks/brunson_club-membership/). This bipartite network is composed of 25 persons and 15 social organizations. An edge between a person and a social organization shows that the person is a member. We want to obtain the projection of this network on both the person and the social organization layer. We also want to determine if any of these connections in the projected networks are statistically significant under the BiCM null model. This is done by evaluating if the number of organizations that two users have in common is more than what one would expect under the null model.
@@ -266,15 +311,28 @@ G_persons_validated, G_organizations_validated = project(model, layer=:bottom), 
 
 ((259, 0), (66, 0))
 ```
-We can observe that no links were found to be statistically significant, using the default settings, i.e. a significance threshold of ``\alpha=0.05`` and the [Benjamini Hochberg](https://en.wikipedia.org/wiki/False_discovery_rate) procedure from MultipleTesting to correct for multiple testing. These can be modified if required.
+We can observe that no links were found to be statistically significant, using the default settings, i.e. a significance threshold of ``\alpha=0.05`` and the [Benjamini Hochberg](https://en.wikipedia.org/wiki/False_discovery_rate) procedure from MultipleTesting to correct for multiple testing. These can be modified if required. The correction accounts for all pairs of nodes in the layer (300 pairs of persons), including the pairs without a common organization.
+
+The next example contains a pattern to find. Every person is a member of four organizations, chosen such that two persons share at most one of them. Two persons then join the same eight organizations:
 
 ```jldoctest BiCM_projection_demo
-# using a very high threshold value for significance
-project(model, layer=:bottom, α=0.9)
+# 30 persons (nodes 1 to 30) and 60 organizations (nodes 31 to 90)
+G = SimpleGraph(90)
+for person in 1:30, offset in (0, 1, 4, 13)
+    add_edge!(G, person, 30 + mod1(2 * person + offset, 60))
+end
+# persons 1 and 2 join organizations 1 to 8
+for person in (1, 2), organization in 1:8
+    add_edge!(G, person, 30 + organization)
+end
+model = BiCM(G);
+solve_model!(model);
+# number of pairs that share an organization, and the pairs that are validated
+ne(project(G, layer=:bottom)), collect(edges(project(model, layer=:bottom)))
 
 # output
 
-{25, 255} undirected simple Int64 graph
+(71, Graphs.SimpleGraphs.SimpleEdge{Int64}[Edge 1 => 2])
 ```
 
 Beyond the pairwise V-motifs underlying the projection, the analytical machinery also covers the higher-order ``V_n``-motifs (``n`` nodes of one layer sharing a common neighbor in the other layer): [`Vn_motifs`](@ref), [`Vn_sigma`](@ref) and [`Vn_zscore`](@ref) provide the observed counts, expected values, standard deviations and z-scores under the BiCM, with both an exact and a delta-method backend (see [the BiCM model page](models/BiCM.md) for an example).
