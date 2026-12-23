@@ -197,7 +197,7 @@ function L_UECM_reduced(θ::AbstractVector, d::Vector, s::Vector, F::Vector, n::
     # compute
     for i in eachindex(d)
         @inbounds αᵢ = α[i]; βᵢ = β[i]; Fᵢ = F[i]
-        @inbounds res -= Fᵢ * (d[i] * αᵢ + βᵢ * s[i])
+        @inbounds res -= Fᵢ * (_linear_term(d[i], αᵢ) + _linear_term(s[i], βᵢ))
         # off-diagonal pairs (j < i): weight Fᵢ·F[j]
         acc = zero(eltype(θ))
         @inbounds for j in 1:i-1
@@ -1053,66 +1053,56 @@ return strengths for nodes in `v`.
 strength(m::UECM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:reduced) = [strength(m, i, method=method) for i in v]
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::UECM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # an α and a β per node: the UECM has no gauge freedom
+    k = _n_parameters(2 * N, (m.d, m.s), 0, identifiable)
+    return k, N * (N - 1) / 2, L_UECM_reduced(m)
+end
+
 """
-    AIC(m::UECM)
+    AIC(m::UECM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the UECM model `m`. The parameters of the model must be computed
 beforehand. The UECM has `2N` parameters (an ``\\alpha`` and a ``\\beta`` per node).
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_UECM_reduced`](@ref MaxEntropyGraphs.L_UECM_reduced).
 """
-function AIC(m::UECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 2 * m.status[:N] # number of parameters (α and β per node)
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations (node pairs)
-    L = L_UECM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::UECM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::UECM)
+    AICc(m::UECM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the UECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UECM_reduced`](@ref MaxEntropyGraphs.L_UECM_reduced).
 """
-function AICc(m::UECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_UECM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::UECM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::UECM)
+    BIC(m::UECM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the UECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UECM_reduced`](@ref MaxEntropyGraphs.L_UECM_reduced).
 """
-function BIC(m::UECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_UECM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::UECM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """

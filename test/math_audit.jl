@@ -317,4 +317,72 @@ end # module
         @test [Vn_motifs(reshape(Float64.(1:12 .<= u), 12, 1), 3) for u in 0:5] ≈ binomial.(0:5, 3)
     end
 
+    @testset "information criteria" begin
+        nominal(m) = M._ic_inputs(m, false)[1]; identifiable(m) = M._ic_inputs(m, true)[1]
+        w = rhesus_macaques(); g = Gr.SimpleDiGraph(w); u = SW.SimpleWeightedGraph(w); N = 16
+        club = corporateclub(); karate = Gr.smallgraph(:karate)
+        # (model, number of parameters, redundant ones including those of zero constraints, observations, AIC). The AIC of the
+        # models with independent links and of the integer weights is computed below from the individual probabilities. The
+        # others are the values of v0.8.1, which the review confirmed.
+        cases = ((UBCM(karate), 34, 0, 34 * 33 ÷ 2, nothing), (DBCM(g), 2N, 1, N * (N - 1), nothing), (BiCM(club), 40, 1, 25 * 15, nothing),
+                 (UECM(u), 2N, 0, N * (N - 1) ÷ 2, nothing), (DECM(w), 4N, 2, N * (N - 1), nothing), (RBCM(g), 3N, 1 + 9, N * (N - 1), 287.353),
+                 (CReM(u), N, 0, N * (N - 1) ÷ 2, 448.771), (DCReM(w), 2N, 1, N * (N - 1), 624.355), (CRWCM(w), 4N, 2 + 9, N * (N - 1), 663.877))
+        for (m, k, redundant, n, value) in cases
+            solve_model!(m)
+            @test nominal(m) == k
+            @test identifiable(m) == k - redundant
+            above(i, j) = i < j; other(i, j) = i != j
+            L = if m isa UBCM;     MathAudit.loglik_binary(MathAudit.dense(m.G), Ĝ(m), above)
+                elseif m isa DBCM; MathAudit.loglik_binary(MathAudit.dense(m.G), Ĝ(m), other)
+                elseif m isa BiCM; MathAudit.loglik_binary(MathAudit.dense(m.G)[m.⊥nodes, m.⊤nodes], Ĝ(m), (i, j) -> true)
+                elseif m isa UECM; MathAudit.loglik_integer(Matrix(Gr.weights(m.G)), Ĝ(m), Ŵ(m), above)
+                elseif m isa DECM; MathAudit.loglik_integer(Matrix(Gr.weights(m.G)), Ĝ(m), Ŵ(m), other)
+                else k - value / 2 end
+            for (kk, id) in ((k, false), (k - redundant, true))
+                @test AIC(m, identifiable=id) ≈ 2kk - 2L rtol=1e-5
+                @test AICc(m, identifiable=id) ≈ 2kk - 2L + 2kk * (kk + 1) / (n - kk - 1) rtol=1e-5
+                @test BIC(m, identifiable=id) ≈ kk * log(n) - 2L rtol=1e-5
+            end
+        end
+        # DBiCM: two independent BiCMs, with one redundant parameter for each channel that has links
+        dg = MathAudit.random_directed_bipartite(M.Xoshiro(4), 12, 9, 0.3); m = DBiCM(dg); solve_model!(m)
+        A = MathAudit.dense(dg); up, down = A[m.⊥nodes, m.⊤nodes], collect(transpose(A[m.⊤nodes, m.⊥nodes]))
+        channel(B) = (b = BiCM(d⊥=Int.(vec(sum(B, dims=2))), d⊤=Int.(vec(sum(B, dims=1)))); solve_model!(b); MathAudit.loglik_binary(B, Ĝ(b), (i, j) -> true))
+        zeros_ = sum(B -> count(iszero, sum(B, dims=1)) + count(iszero, sum(B, dims=2)), (up, down)); L = channel(up) + channel(down)
+        @test nominal(m) == 2 * 21 && identifiable(m) == 2 * 21 - zeros_ - 2
+        @test AIC(m) ≈ 2 * 42 - 2L rtol=1e-5
+        @test (@test_logs min_level=Base.CoreLogging.Warn BIC(m)) ≈ 42 * log(2 * 12 * 9) - 2L rtol=1e-5
+        # a channel without links has no gauge direction. Fully reciprocated: only the reciprocated channel is alive
+        both = Gr.SimpleDiGraph(karate); m = RBCM(both); solve_model!(m)
+        @test identifiable(m) == 34
+        m = CRWCM(SW.SimpleWeightedDiGraph(MathAudit.dense(both) .* [1.0 + (i + 2j) % 5 for i in 1:34, j in 1:34])); solve_model!(m)
+        @test identifiable(m) == 2 * 34 - 1
+        for model in (DBCM(Gr.SimpleDiGraph(6)), DECM(SW.SimpleWeightedDiGraph(6)))
+            solve_model!(model)
+            @test identifiable(model) == 0
+        end
+        # a zero constraint has an infinite parameter, which must not turn the likelihood into NaN
+        W = Float64[0 2 1 0 3 1; 1 0 0 2 0 1; 0 3 0 1 1 2; 2 0 1 0 0 1; 0 1 0 4 0 2; 0 0 0 0 0 0]                    # node 6 is a sink
+        m = DECM(SW.SimpleWeightedDiGraph(W)); solve_model!(m)
+        L = MathAudit.loglik_integer(W, Ĝ(m), Ŵ(m), (i, j) -> i != j)
+        @test AIC(m) ≈ 2 * 24 - 2L rtol=1e-5
+        @test AIC(m, identifiable=true) ≈ 2 * (24 - 2 - 2) - 2L rtol=1e-5
+        W = zeros(7, 7); for (i,j,x) in ((1,2,2), (1,3,1), (2,3,3), (3,4,1), (4,5,2), (5,6,1), (1,6,4), (2,5,2)); W[i,j] = W[j,i] = x; end  # node 7 is isolated
+        m = UECM(SW.SimpleWeightedGraph(W)); solve_model!(m, method=:fixedpoint)
+        @test AIC(m) ≈ 2 * 14 - 2 * MathAudit.loglik_integer(W, Ĝ(m), Ŵ(m), (i, j) -> i < j) rtol=1e-5
+        # the gauge is real: shifting (α, β) by (c, -c) leaves the likelihood of the DBCM and the RBCM unchanged
+        for m in (DBCM(g), RBCM(g))
+            solve_model!(m); L = M._ic_inputs(m, false)[3]; n = length(m.f)
+            m.θᵣ[1:n] .+= 0.7; m.θᵣ[n+1:2n] .-= 0.7
+            @test M._ic_inputs(m, false)[3] ≈ L
+        end
+        # AICc has a pole at n = k + 1 and is negative beyond it
+        small = DBCM(d_out=[1, 1, 1], d_in=[1, 1, 1]); solve_model!(small)
+        @test (@test_logs (:warn, r"not defined") match_mode=:any AICc(small)) === Inf
+        # many zero constraints inflate the nominal count: 32 % of the RBCM constraints of this food web are zero
+        food = Gr.SimpleDiGraph(chesapeakebay()); Gr.rem_edge!(food, 19, 19); m = RBCM(food); solve_model!(m)
+        @test_logs (:warn, r"constraints are zero") match_mode=:any AIC(m)
+        @test_logs min_level=Base.CoreLogging.Warn BIC(m, identifiable=true)
+    end
+
 end

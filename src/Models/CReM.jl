@@ -793,61 +793,63 @@ function strength(m::CReM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbo
 end
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::CReM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # one rate per node: the CReM has no gauge freedom
+    k = _n_parameters(N, (m.s,), 0, identifiable)
+    return k, N * (N - 1) / 2, L_CReM(m)
+end
+
 """
-    AIC(m::CReM)
+    AIC(m::CReM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the CReM model `m`. The parameters of the model must
 be computed beforehand. The (conditional) CReM has `N` parameters (one weighted parameter ``θ`` per node;
 the binary layer's `fᵢⱼ` are fixed inputs of the conditional likelihood).
 
+The likelihood used here is the generalised likelihood of the weighted layer, in which every possible link counts with
+its probability ``f_{ij}`` rather than with its presence ``a_{ij}`` in the observed network. The binary layer is **not**
+included, so two conditional models with different binary layers cannot be compared through this value alone: add the
+criterion of the binary model. The number of observations is the number of node pairs. In a sparse network far fewer
+weights are observed, so the small-sample correction of `AICc` is then too weak.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_CReM`](@ref MaxEntropyGraphs.L_CReM).
 """
-function AIC(m::CReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = m.status[:N] # number of parameters (one θ per node)
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations (node pairs)
-    L = L_CReM(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::CReM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::CReM)
+    AICc(m::CReM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the CReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_CReM`](@ref MaxEntropyGraphs.L_CReM).
 """
-function AICc(m::CReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_CReM(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::CReM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::CReM)
+    BIC(m::CReM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the CReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_CReM`](@ref MaxEntropyGraphs.L_CReM).
 """
-function BIC(m::CReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_CReM(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::CReM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """

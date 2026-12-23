@@ -1005,61 +1005,63 @@ function instrength(m::DCReM, v::Vector{Int}=collect(1:m.status[:N]); method::Sy
 end
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::DCReM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # gauge: one shift between the out- and in-rates
+    k = _n_parameters(2 * N, (m.s_out, m.s_in), iszero(sum(m.s_out)) ? 0 : 1, identifiable)
+    return k, N * (N - 1), L_DCReM(m)
+end
+
 """
-    AIC(m::DCReM)
+    AIC(m::DCReM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the DCReM model `m`. The parameters of the model must
 be computed beforehand. The (conditional) DCReM has `2N` parameters (one out- and one in-rate ``θ`` per
 node; the binary layer's `fᵢⱼ` are fixed inputs of the conditional likelihood).
 
+The likelihood used here is the generalised likelihood of the weighted layer, in which every possible link counts with
+its probability ``f_{ij}`` rather than with its presence ``a_{ij}`` in the observed network. The binary layer is **not**
+included, so two conditional models with different binary layers cannot be compared through this value alone: add the
+criterion of the binary model. The number of observations is the number of node pairs. In a sparse network far fewer
+weights are observed, so the small-sample correction of `AICc` is then too weak.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_DCReM`](@ref MaxEntropyGraphs.L_DCReM).
 """
-function AIC(m::DCReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * m.status[:N] # number of parameters (two θ per node)
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DCReM(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::DCReM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::DCReM)
+    AICc(m::DCReM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the DCReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DCReM`](@ref MaxEntropyGraphs.L_DCReM).
 """
-function AICc(m::DCReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations
-    L = L_DCReM(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::DCReM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::DCReM)
+    BIC(m::DCReM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the DCReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DCReM`](@ref MaxEntropyGraphs.L_DCReM).
 """
-function BIC(m::DCReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations
-    L = L_DCReM(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::DCReM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """

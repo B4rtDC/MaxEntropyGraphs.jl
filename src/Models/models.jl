@@ -374,3 +374,64 @@ _skeleton_degree(G::Graphs.AbstractGraph) = Graphs.is_directed(G) ? [length(Grap
 The error thrown when a model is built without a graph and without (all of) its constraint sequences.
 """
 _missing_sequence_error(model::Symbol, names::String) = ArgumentError("The $(model) model needs $(names) when no graph is given")
+
+
+##############################################################################################
+# Model selection: shared by the AIC, AICc and BIC methods of all the models
+##############################################################################################
+
+"""
+    _linear_term(c, θ)
+
+The product `c * θ` of a constraint and its parameter, with the convention that a constraint equal to zero
+contributes nothing if its parameter is infinite. That is where the optimum lies, and `0 * Inf` would turn the
+likelihood into `NaN`. For a finite parameter, as during a solve, it is the plain product, so that automatic
+differentiation always sees a dependence on `θ`.
+"""
+_linear_term(c::Real, θ::Real) = iszero(c) && isinf(θ) ? zero(θ) : c * θ
+
+"""
+    _n_parameters(k::Int, constraints::Tuple, gauges::Int, identifiable::Bool)
+
+The number of parameters that enters an information criterion.
+
+- `k`: the nominal count, one parameter per constraint.
+- `constraints`: the full constraint sequences.
+- `gauges`: the number of directions along which the parameters can shift without changing the model.
+- `identifiable`: if `false`, return `k`. If `true`, leave out the parameters that the data do not determine:
+  a constraint equal to zero sends its parameter to infinity instead of fixing a value, and every gauge
+  direction removes one more.
+
+The second count is an upper bound of the number of identifiable parameters. Parameters also diverge when a node
+is linked to all others or, in the UECM and the DECM, when all its links have weight 1. Those are not detected: that
+would require the rank of the covariance matrix of the constraints.
+
+The nominal count overstates the complexity of a network with many zero constraints, so a warning is given
+when they make up more than a quarter of the total.
+"""
+function _n_parameters(k::Int, constraints::Tuple, gauges::Int, identifiable::Bool)
+    dead = sum(s -> count(iszero, s), constraints)::Int
+    identifiable && return k - dead - gauges
+    if dead > k / 4
+        @warn "$(dead) of the $(k) constraints are zero. Their parameters are not determined by the data, but they do count as parameters. Consider `identifiable=true`."
+    end
+    return k
+end
+
+function _aic(k::Real, n::Real, L::Real)
+    if n/k < 40
+        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
+    end
+    return 2*k - 2*L
+end
+
+function _aicc(k::Real, n::Real, L::Real)
+    # the correction has a pole at n = k + 1; beyond it, it would turn into a reward for extra parameters
+    if n <= k + 1
+        @warn "The corrected AIC is not defined when the number of observations (n = $(n)) does not exceed the number of parameters plus one (k = $(k)). Returning Inf."
+        return Inf
+    end
+    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
+end
+
+_bic(k::Real, n::Real, L::Real) = k * log(n) - 2*L

@@ -905,12 +905,25 @@ Vector{Float64} (alias for Array{Float64, 1})
 """
 degree(m::UBCM, v::Vector{Int}=collect(1:m.status[:d]); method::Symbol=:reduced) = [degree(m, i, method=method) for i in v]
 
-"""
-    AIC(m::UBCM)
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::UBCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:d]::Int
+    # one per node: the UBCM has no gauge freedom
+    k = _n_parameters(N, (m.d,), 0, identifiable)
+    return k, N * (N - 1) / 2, L_UBCM_reduced(m)
+end
 
-Compute the Akaike Information Criterion (AIC) for the UBCM model `m`. The parameters of the models most be computed beforehand. 
+"""
+    AIC(m::UBCM; identifiable::Bool=false)
+
+Compute the Akaike Information Criterion (AIC) for the UBCM model `m`. The parameters of the model must be computed beforehand.
 If the number of empirical observations becomes too small with respect to the number of parameters, you will get a warning. In 
 that case, the corrected AIC (AICc) should be used instead.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia
@@ -925,27 +938,17 @@ julia> AIC(model);
 
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_UBCM_reduced`](@ref MaxEntropyGraphs.L_UBCM_reduced).
 """
-function AIC(m::UBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d] / 2 # number of observations
-    L = L_UBCM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::UBCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::UBCM)
+    AICc(m::UBCM; identifiable::Bool=false)
 
-Compute the corrected Akaike Information Criterion (AICc) for the UBCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the corrected Akaike Information Criterion (AICc) for the UBCM model `m`. The parameters of the model must be computed beforehand.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```jldoctest
@@ -960,23 +963,18 @@ julia> AICc(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UBCM_reduced`](@ref MaxEntropyGraphs.L_UBCM_reduced).
 """
-function AICc(m::UBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d] / 2 # number of observations (divided by 2 because of symmetry)
-    L = L_UBCM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::UBCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::UBCM)
+    BIC(m::UBCM; identifiable::Bool=false)
 
-Compute the Bayesian Information Criterion (BIC) for the UBCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the Bayesian Information Criterion (BIC) for the UBCM model `m`. The parameters of the model must be computed beforehand.
 BIC is believed to be more restrictive than AIC, as the former favors models with a lower number of parameters than those favored by the latter.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia-repl
@@ -991,16 +989,7 @@ julia> BIC(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UBCM_reduced`](@ref MaxEntropyGraphs.L_UBCM_reduced).
 """
-function BIC(m::UBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d] / 2 # number of observations
-    L = L_UBCM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::UBCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 

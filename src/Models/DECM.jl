@@ -258,7 +258,7 @@ function L_DECM_reduced(θ::AbstractVector, d_out::Vector, d_in::Vector, s_out::
     res = zero(eltype(θ))
     # compute
     for i in eachindex(d_out)
-        @inbounds res -= F[i] * (d_out[i] * α_out[i] + d_in[i] * α_in[i] + s_out[i] * β_out[i] + s_in[i] * β_in[i])
+        @inbounds res -= F[i] * (_linear_term(d_out[i], α_out[i]) + _linear_term(d_in[i], α_in[i]) + _linear_term(s_out[i], β_out[i]) + _linear_term(s_in[i], β_in[i]))
         # ordered pairs (i→j): weight Fᵢ·(Fⱼ - (i==j)) (a class pairs with itself Fᵢ(Fᵢ-1) times)
         acc = zero(eltype(θ))
         @inbounds for j in eachindex(d_in)
@@ -1419,67 +1419,57 @@ Returns a vector corresponding to the sum of the expected out- and instrength of
 strength(m::DECM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:reduced) = outstrength(m, v, method=method) + instrength(m, v, method=method)
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::DECM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # gauge: one shift between the α blocks and one between the β blocks
+    k = _n_parameters(4 * N, (m.d_out, m.d_in, m.s_out, m.s_in), iszero(sum(m.d_out)) ? 0 : 2, identifiable)
+    return k, N * (N - 1), L_DECM_reduced(m)
+end
+
 """
-    AIC(m::DECM)
+    AIC(m::DECM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the DECM model `m`. The parameters of the model must be
 computed beforehand. The DECM has `4N` parameters (an ``\\alpha^{out}``, ``\\alpha^{in}``, ``\\beta^{out}``
 and ``\\beta^{in}`` per node).
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_DECM_reduced`](@ref MaxEntropyGraphs.L_DECM_reduced).
 """
-function AIC(m::DECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 4 * m.status[:N] # number of parameters (α_out, α_in, β_out and β_in per node)
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DECM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::DECM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::DECM)
+    AICc(m::DECM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the DECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DECM_reduced`](@ref MaxEntropyGraphs.L_DECM_reduced).
 """
-function AICc(m::DECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 4 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DECM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::DECM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::DECM)
+    BIC(m::DECM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the DECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DECM_reduced`](@ref MaxEntropyGraphs.L_DECM_reduced).
 """
-function BIC(m::DECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 4 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DECM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::DECM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """

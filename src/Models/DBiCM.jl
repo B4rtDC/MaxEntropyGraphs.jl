@@ -922,42 +922,46 @@ end
 # Model selection
 ##############################################################################################
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::DBiCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N⊥, N⊤ = m.status[:N⊥]::Int, m.status[:N⊤]::Int
+    # one gauge direction in every channel that carries links
+    gauges = (iszero(m.status[:E⁺]) ? 0 : 1) + (iszero(m.status[:E⁻]) ? 0 : 1)
+    k = _n_parameters(2 * (N⊥ + N⊤), (m.d⊥_out, m.d⊥_in, m.d⊤_out, m.d⊤_in), gauges, identifiable)
+    return k, 2 * N⊥ * N⊤, L_DBiCM_reduced(m)
+end
+
 """
-    AIC(m::DBiCM)
+    AIC(m::DBiCM; identifiable::Bool=false)
 
 Akaike information criterion of the DBiCM model `m`. The model has `2(N⊥ + N⊤)` parameters and
-`2·N⊥·N⊤` observations — two independent matrices of Bernoulli entries. As for the [`BiCM`](@ref), the
-gauge freedom is not discounted from the parameter count.
+`2·N⊥·N⊤` observations — two independent matrices of Bernoulli entries.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 """
-function AIC(m::DBiCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * (m.status[:N⊥]::Int + m.status[:N⊤]::Int)
-    n = 2 * m.status[:N⊥]::Int * m.status[:N⊤]::Int
-    n/k < 40 && @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    return 2*k - 2*L_DBiCM_reduced(m)
-end
+AIC(m::DBiCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 """
-    AICc(m::DBiCM)
+    AICc(m::DBiCM; identifiable::Bool=false)
 
 Corrected Akaike information criterion of the DBiCM model `m`, for a small number of observations.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 """
-function AICc(m::DBiCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * (m.status[:N⊥]::Int + m.status[:N⊤]::Int)
-    n = 2 * m.status[:N⊥]::Int * m.status[:N⊤]::Int
-    return 2*k - 2*L_DBiCM_reduced(m) + (2*k*(k+1))/(n-k-1)
-end
+AICc(m::DBiCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 """
-    BIC(m::DBiCM)
+    BIC(m::DBiCM; identifiable::Bool=false)
 
 Bayesian information criterion of the DBiCM model `m`.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 """
-function BIC(m::DBiCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * (m.status[:N⊥]::Int + m.status[:N⊤]::Int)
-    n = 2 * m.status[:N⊥]::Int * m.status[:N⊤]::Int
-    n/k < 40 && @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    return k*log(n) - 2*L_DBiCM_reduced(m)
-end
+BIC(m::DBiCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
