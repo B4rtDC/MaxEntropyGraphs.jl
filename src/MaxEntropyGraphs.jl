@@ -26,7 +26,7 @@ module MaxEntropyGraphs
     import SparseArrays: dropzeros!, issparse, findnz, SparseMatrixCSC, sparse
     #import NaNMath # returns a NaN instead of a DomainError for some functions. The solver(s) will use the NaN within the error control routines to reject the out of bounds step.
 
-    import Distributions: cdf, Poisson, PoissonBinomial, Geometric, Exponential
+    import Distributions: ccdf, pdf, Poisson, PoissonBinomial, Geometric, Exponential
     import Combinatorics: combinations
     import MultipleTesting
     #import LoopVectorization: @tturbo, @turbo  # not for now

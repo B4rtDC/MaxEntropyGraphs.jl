@@ -618,25 +618,33 @@ end
         solve_model!(model)
         set_Ĝ!(model)
         total_strict = 0
+        total_medium = 0
         total_loose = 0
         for layer in (:bottom, :top)
             for distribution in (:Poisson, :PoissonBinomial)
-                strict = project(model, layer = layer, distribution = distribution, α = 0.001)
+                strict = project(model, layer = layer, distribution = distribution, α = 1e-5)
+                medium = project(model, layer = layer, distribution = distribution, α = 0.001)
                 loose  = project(model, layer = layer, distribution = distribution, α = 0.5)
                 @test strict isa Graphs.SimpleGraph
                 @test loose isa Graphs.SimpleGraph
                 @test Graphs.nv(strict) == Graphs.nv(loose)
                 # a stricter significance level can only remove edges -> subset (FDR monotonicity)
                 strict_edges = Set((Graphs.src(e), Graphs.dst(e)) for e in Graphs.edges(strict))
+                medium_edges = Set((Graphs.src(e), Graphs.dst(e)) for e in Graphs.edges(medium))
                 loose_edges  = Set((Graphs.src(e), Graphs.dst(e)) for e in Graphs.edges(loose))
-                @test issubset(strict_edges, loose_edges)
+                @test issubset(strict_edges, medium_edges)
+                @test issubset(medium_edges, loose_edges)
                 total_strict += length(strict_edges)
+                total_medium += length(medium_edges)
                 total_loose += length(loose_edges)
             end
         end
-        # the planted co-occurrence makes filtering non-trivial: the looser level admits
-        # strictly more significant links than the stricter one (the filter actually filters).
-        @test total_loose > total_strict
+        # Both looser levels find exactly the three planted hub pairs of the ⊥ layer, with both distributions,
+        # and nothing in the ⊤ layer. The strictest level rejects even those. (With a correction over the
+        # co-occurring pairs only, the counts are 506, 6 and 6.)
+        @test total_loose == 6
+        @test total_medium == 6
+        @test total_strict == 0
     end
 
 

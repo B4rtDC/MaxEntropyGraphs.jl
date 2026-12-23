@@ -93,4 +93,64 @@ end # module
         end
     end
 
+    @testset "projection: the correction covers all pairs" begin
+        # No signal, hence nothing to validate. On these sparse graphs almost every pair that co-occurs has a small
+        # p-value: v0.8.1 validated 214 of the 219 pairs (seed 1) and 233 of 255 (seed 2) in the bottom layer.
+        for seed in 1:2
+            m = BiCM(MathAudit.random_bipartite(M.Xoshiro(seed), 200, 100, 0.005)); solve_model!(m)
+            for layer in (:bottom, :top), distribution in (:Poisson, :PoissonBinomial)
+                @test Gr.ne(project(m, layer=layer, distribution=distribution)) == 0
+            end
+            dm = DBiCM(MathAudit.random_directed_bipartite(M.Xoshiro(seed), 200, 100, 0.005)); solve_model!(dm)
+            for layer in (:bottom, :top), kind in (:out, :in, :path)
+                @test Gr.ne(project(dm, layer=layer, kind=kind)) == 0
+            end
+        end
+        # the number of tests is N(N-1)/2, or N(N-1) for the ordered pairs of :path. Plant one strong pair, and place the
+        # significance level just below and just above its Bonferroni-corrected p-value.
+        N = 60
+        g = MathAudit.random_bipartite(M.Xoshiro(4), N, 80, 0.03); foreach(a -> (Gr.add_edge!(g, 1, N + a); Gr.add_edge!(g, 2, N + a)), 1:8)
+        m = BiCM(g); solve_model!(m)
+        p = M._upper_tail(M.Poisson(V_motifs(m, 1, 2, layer=:bottom, precomputed=false)), length(Gr.common_neighbors(g, 1, 2)))
+        @test [Gr.ne(project(m, adjustment=MT.Bonferroni(), α=c * p * N * (N - 1) / 2)) for c in (0.99, 1.01)] == [0, 1]
+        dg = MathAudit.random_directed_bipartite(M.Xoshiro(4), N, 80, 0.03); foreach(a -> (Gr.add_edge!(dg, 1, N + a); Gr.add_edge!(dg, N + a, 2)), 1:8)
+        dm = DBiCM(dg); solve_model!(dm)
+        p = M._upper_tail(M.Poisson(V_motifs(dm, 1, 2, kind=:path)), length(intersect(Gr.outneighbors(dg, 1), Gr.inneighbors(dg, 2))))
+        @test [Gr.ne(project(dm, kind=:path, adjustment=MT.Bonferroni(), α=c * p * N * (N - 1))) for c in (0.99, 1.01)] == [0, 1]
+        # exactly one pair that co-occurs: MultipleTesting returns a single p-value uncorrected
+        single = Gr.SimpleGraph(120); for i in 1:60; Gr.add_edge!(single, i, 60 + i); end; Gr.add_edge!(single, 2, 61)
+        m = BiCM(single); solve_model!(m)
+        for a in (MT.BenjaminiHochberg(), MT.BenjaminiYekutieli(), MT.Hochberg(), MT.Hommel(), MT.Bonferroni())
+            @test Gr.ne(project(m, adjustment=a)) == 0
+        end
+        # every method must agree with listing the missing p-values, which are exactly 1
+        P = rand(M.Xoshiro(2), 20) .^ 6; P[2] = P[1]
+        for a in (MT.Bonferroni(), MT.BenjaminiHochberg(), MT.BenjaminiHochbergAdaptive(), MT.BenjaminiHochbergAdaptive(MT.Storey()),
+                  MT.BenjaminiYekutieli(), MT.BenjaminiLiu(), MT.Hochberg(), MT.Holm(), MT.Hommel(), MT.Sidak(), MT.BarberCandes())
+            for k in (1, 2, 20), n in (k, k + 1, 100)
+                @test M._adjust_pvalues(P[1:k], n, a) ≈ MT.adjust(vcat(P[1:k], ones(n - k)), a)[1:k]
+            end
+        end
+        @test_logs (:warn, r"natural order") M._adjust_pvalues(P, 100, MT.ForwardStop())
+        # nodes that share no neighbour at all: an edgeless projection instead of an error
+        matching = Gr.SimpleGraph(12); for i in 1:6; Gr.add_edge!(matching, i, 6 + i); end
+        m = BiCM(matching); solve_model!(m)
+        @test project(m) == Gr.SimpleGraph(6)
+        dm = Gr.SimpleDiGraph(12); for i in 1:6; Gr.add_edge!(dm, i, 6 + i); end
+        m = DBiCM(dm); solve_model!(m)
+        @test project(m, kind=:out) == Gr.SimpleGraph(6)
+        @test project(m, kind=:path) == Gr.SimpleDiGraph(6)
+    end
+
+    @testset "projection: accuracy of small p-values" begin
+        q = fill(0.01, 30); exact(k) = sum(binomial(30, l) * 0.01^l * 0.99^(30 - l) for l in k:30)
+        for k in (1, 5, 12, 25)
+            @test M._upper_tail(M.PoissonBinomial(q), k) ≈ exact(k) rtol=1e-10    # `1 - cdf` returns 0 for the last two
+        end
+        λ = 0.3; tail(k) = sum(exp(-λ) * λ^l / factorial(big(l)) for l in k:60)
+        for k in (1, 5, 12, 20)
+            @test M._upper_tail(M.Poisson(λ), k) ≈ Float64(tail(k)) rtol=1e-10
+        end
+    end
+
 end

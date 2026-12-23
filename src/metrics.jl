@@ -3063,19 +3063,122 @@ function Vn_zscore(m::BiCM, n::Int; layer::Symbol=:bottom, method::Symbol=:exact
 end
 
 
+##############################################################################################
+# Statistically validated projections: shared by the BiCM and the DBiCM
+##############################################################################################
+
+# P(V ≥ obs). Summing the upper tail keeps small p-values accurate, whereas `1 - cdf` loses every digit
+# below the machine precision. `ccdf` of a `PoissonBinomial` still uses `1 - cdf` in the lower half of its range.
+_upper_tail(d::Poisson, obs::Real) = ccdf(d, obs - 1)
+_upper_tail(d::PoissonBinomial, obs::Real) = sum(k -> pdf(d, k), Int(obs):maximum(d); init=0.0)
+
 """
-    project(m::BiCM;   α::Float64=0.05, layer::Symbol=:bottom, precomputed::Bool=true,
+    _adjust_pvalues(pvals::Vector, n::Integer, adjustment::MultipleTesting.PValueAdjustment)
+
+Adjust the p-values `pvals` for multiple testing when they belong to a family of `n` tests, of which the
+`n - length(pvals)` tests that are not listed have a p-value of exactly 1.
+
+In a projection, those are the pairs that share no neighbour. They are tests like any other: a pair enters
+the list *because* its observed count is not zero, so leaving out the others would select the hypotheses on
+the data and make the correction far too weak.
+"""
+function _adjust_pvalues(pvals::Vector, n::Integer, adjustment::MultipleTesting.PValueAdjustment)
+    isempty(pvals) && return pvals
+    if length(pvals) == 1 < n
+        # several methods return a single p-value unchanged, whatever `n` is; listing one absent test avoids that
+        return MultipleTesting.adjust(vcat(pvals, one(eltype(pvals))), n, adjustment)[1:1]
+    end
+    return MultipleTesting.adjust(pvals, n, adjustment)
+end
+# `adjust(p, n, Hommel())` lists all n tests and takes O(n²) time, where n itself grows as the square of the layer
+# size. With the absent p-values equal to 1, only the k listed ones matter. The adjusted value of pᵢ is the largest
+# Simes p-value, min over the ranks j of m·p₍ⱼ₎/j, among the sets of m tests that contain i, for m = 1, …, n. The
+# worst set of size m consists of i and the m - 1 largest other p-values:
+#   - for m ≤ n - k + 1 these are all 1, which gives min(1, m·pᵢ), and the largest m dominates;
+#   - for m = n - k + 1 + t they include the t largest listed ones.
+function _adjust_pvalues(pvals::Vector, n::Integer, ::MultipleTesting.Hommel)
+    isempty(pvals) && return pvals
+    k = length(pvals)
+    order = sortperm(pvals)
+    s = pvals[order]
+    adjusted = min.(one(eltype(s)), (n - k + 1) .* s)
+    for t in 1:k-1
+        m = n - k + 1 + t
+        # the t largest listed p-values take the ranks 2, …, t + 1; a last rank held by a 1 caps the result at 1
+        q = minimum(j -> m * s[k-t+j-1] / j, 2:t+1; init=one(eltype(s)))
+        for i in 1:k-t
+            adjusted[i] = max(adjusted[i], min(m * s[i], q))
+        end
+        # a test that is itself among the t largest shares its set with test k - t
+        shared = min(m * s[k-t], q)
+        for i in k-t+1:k
+            adjusted[i] = max(adjusted[i], shared)
+        end
+    end
+    return adjusted[invperm(order)]
+end
+# These two need the p-values themselves: one estimates the share of true null hypotheses from them, the
+# other uses the symmetry of their distribution. The absent tests must therefore be listed explicitly, which
+# takes O(n) memory.
+_adjust_pvalues(pvals::Vector, n::Integer, adjustment::Union{MultipleTesting.BenjaminiHochbergAdaptive, MultipleTesting.BarberCandes}) =
+    isempty(pvals) ? pvals : MultipleTesting.adjust(vcat(pvals, ones(eltype(pvals), n - length(pvals))), adjustment)[eachindex(pvals)]
+# ForwardStop controls the false discovery rate only for hypotheses with a natural order, tested one after the other.
+function _adjust_pvalues(pvals::Vector, n::Integer, adjustment::MultipleTesting.ForwardStop)
+    @warn "`ForwardStop` is meant for hypotheses that have a natural order, and pairs of nodes have none. It does not control the false discovery rate of a projection. Consider `BenjaminiHochberg` instead."
+    return isempty(pvals) ? pvals : MultipleTesting.adjust(pvals, n, adjustment)
+end
+
+"""
+    _validated_projection(pval, V_obs, n::Int; α, adjustment, multithreaded, directed)
+
+The projection on a layer of `n` nodes that keeps the pairs whose co-occurrence is significant.
+
+- `pval`: function `(i, j, v) -> p-value` for a pair with `v` observed co-occurrences.
+- `V_obs`: the observed co-occurrences, with one stored entry per pair that has any (the upper triangle
+  when `directed` is false).
+
+The correction covers all the pairs of the layer: `n(n-1)/2`, or `n(n-1)` when `directed` is true.
+"""
+function _validated_projection(pval::F, V_obs, n::Int; α::Real, adjustment::MultipleTesting.PValueAdjustment, multithreaded::Bool, directed::Bool) where {F}
+    rows, cols, vals = findnz(sparse(V_obs))
+    pvals = zeros(length(vals))
+    if multithreaded
+        Threads.@threads for k in eachindex(pvals)
+            @inbounds pvals[k] = pval(rows[k], cols[k], vals[k])
+        end
+    else
+        for k in eachindex(pvals)
+            @inbounds pvals[k] = pval(rows[k], cols[k], vals[k])
+        end
+    end
+    clamp!(pvals, 0, 1) # rounding can push a p-value past its bounds by a machine epsilon
+
+    pairs = directed ? n * (n - 1) : n * (n - 1) ÷ 2
+    significant = _adjust_pvalues(pvals, pairs, adjustment) .< α
+
+    G = directed ? Graphs.SimpleDiGraph(n) : Graphs.SimpleGraph(n)
+    for k in findall(significant)
+        Graphs.add_edge!(G, rows[k], cols[k])
+    end
+    return G
+end
+
+"""
+    project(m::BiCM;   α::Float64=0.05, layer::Symbol=:bottom, precomputed::Bool=false,
                         distribution::Symbol=:Poisson, adjustment::PValueAdjustment=BenjaminiHochberg(),
                             multithreaded::Bool=false)
 
 Obtain the statistically validated projected graph of the BiCM model `m` onto the layer `layer` using the V-motifs and the significance level `α` combined with the p-value adjustment method `adjustment`.
 
+Two nodes are linked when they share significantly more neighbours than the model predicts. The correction for
+multiple testing covers **all** `N(N-1)/2` pairs of the layer, including those that share no neighbour at all.
+
 # Arguments
 - `α`: the significance level.
 - `layer`: the layer can be specified by passing `layer=:bottom` or `layer=:top`.
-- `precomputed`: if true, the expected values of the biadjacency matrix are used, otherwise the parameters are computed from the model parameters.
-- `distribution`: the distribution used to compute the p-values. This can be `:Poisson` or `:PoissonBinomial`.
-- `adjustment`: the method used to adjust the p-values for multiple testing. This can be any of the methods in the `PValueAdjustment` type (see `MultipleTesting.jl`). By default, the Benjamini-Hochberg method is used.
+- `precomputed`: if true, the expected values of the biadjacency matrix are used, otherwise the probabilities are computed from the model parameters.
+- `distribution`: the distribution used to compute the p-values. This can be `:Poisson` (default, an approximation for small probabilities) or `:PoissonBinomial` (exact).
+- `adjustment`: the method used to adjust the p-values for multiple testing. This can be any of the methods in the `PValueAdjustment` type (see `MultipleTesting.jl`). By default, the Benjamini-Hochberg method is used. `BenjaminiHochbergAdaptive` and `BarberCandes` need the p-values of all pairs in memory, the other methods only those of the pairs that share a neighbour.
 - `multithreaded`: if true, the p-values are computed using multithreading.
 
 # Examples
@@ -3110,55 +3213,13 @@ function project(m::BiCM;   α::Float64=0.05, layer::Symbol=:bottom, precomputed
         throw(ArgumentError("The distribution must be one of [:Poisson, :PoissonBinomial]."))
     end
 
-    # compute the observed V-motifs (upper triangular part)
-    V_ij_obs = triu!(project(biadjacency_matrix(m.G), layer=layer, method=:weighted))
-    (row_indices, col_indices) = findnz(V_ij_obs)
-
-    # determine the distributions and compute the p-values
-    if multithreaded
-        # initiate p-values
-        pvals = zeros(precision(m), length(V_ij_obs.nzval))
-        # compute p-values
-        Threads.@threads for i in eachindex(pvals)
-            if distribution == :Poisson
-                @inbounds pvals[i] = 1 - cdf(Poisson(V_motifs(m, row_indices[i], col_indices[i], layer=layer, precomputed=precomputed)), V_ij_obs.nzval[i] - 1)
-            elseif distribution == :PoissonBinomial
-                # get pvalues
-                @inbounds pvals[i] = 1 - cdf(PoissonBinomial(V_PB_parameters(m, row_indices[i], col_indices[i], layer=layer, precomputed=precomputed)), V_ij_obs.nzval[i] - 1)
-            end
-        end
-    else
-        if distribution == :Poisson
-            # get pvalues
-            pvals = [1 - cdf(Poisson(V_motifs(m, pair...; layer=layer, precomputed=precomputed)), V_ij_obs[pair...]-1) for pair in zip(row_indices, col_indices)]
-        elseif distribution == :PoissonBinomial
-            # get pvalues
-            pvals = [1 - cdf(PoissonBinomial(V_PB_parameters(m, pair...; layer=layer, precomputed=precomputed)), V_ij_obs[pair...]-1) for pair in zip(row_indices, col_indices)]
-        end
-    end
-
-    # due to the way the cdf is computed, the cdf values can be larger than 1 (up to machine precision),
-    # so we need to retify this, to avoid having negative p-values (up to machine precision e.g. -7.771561172376096e-15)
-    pvals = max.(pvals, 0.)
-
-    # adjust p-values for multiple testing
-    pvals_adj = MultipleTesting.adjust(pvals, adjustment)
-
-    # get the significant ones
-    sig_idx = pvals_adj .< α
-
-    # make edge iterator
-    edge_iter = (Graphs.SimpleEdge(e[1], e[2]) for e in zip(row_indices[sig_idx], col_indices[sig_idx]))
-
-    # generate return graph
-    G = Graphs.SimpleGraphFromIterator(edge_iter)
-
-    while Graphs.nv(G) < (layer ∈ (:bottom, :⊥) ? m.status[:N⊥] : m.status[:N⊤])
-        Graphs.add_vertex!(G)
-    end
-
-    return G
-
+    # the observed V-motifs (upper triangular part, so that every pair is tested once)
+    V_obs = triu!(project(biadjacency_matrix(m.G), layer=layer, method=:weighted))
+    pval = distribution == :Poisson ?
+        (i, j, v) -> _upper_tail(Poisson(V_motifs(m, i, j; layer=layer, precomputed=precomputed)), v) :
+        (i, j, v) -> _upper_tail(PoissonBinomial(V_PB_parameters(m, i, j; layer=layer, precomputed=precomputed)), v)
+    n = layer ∈ (:bottom, :⊥) ? m.status[:N⊥]::Int : m.status[:N⊤]::Int
+    return _validated_projection(pval, V_obs, n; α=α, adjustment=adjustment, multithreaded=multithreaded, directed=false)
 end
 
 ##############################################################################################
@@ -3417,7 +3478,8 @@ under the DBiCM null model `m`.
 
 For every observed pair the count of directed V-motifs of the requested `kind` is compared with its
 distribution under the model — exactly Poisson-binomial, or the Poisson approximation — and the
-resulting upper-tail p-values are corrected for multiple testing before thresholding at `α`.
+resulting upper-tail p-values are corrected for multiple testing before thresholding at `α`. The correction
+covers all pairs of the layer, including those that share no neighbour.
 
 `:out` and `:in` are symmetric, so only unordered pairs are tested and the result is a `SimpleGraph`;
 `:path` is not, so every ordered pair is tested and the result is a `SimpleDiGraph`. Note that `:path`
@@ -3437,38 +3499,11 @@ function project(m::DBiCM; α::Float64=0.05, layer::Symbol=:bottom, kind::Symbol
     V_obs = project(B⁺, B⁻; layer=layer, kind=kind, method=:weighted)
     # the symmetric kinds test each unordered pair once; :path tests every ordered pair
     directed || (V_obs = triu!(V_obs))
-    rows, cols = findnz(sparse(V_obs))
-
-    pvals = zeros(precision(m), length(rows))
-    _pval = function (k)
-        i, j = rows[k], cols[k]
-        obs = V_obs[i, j]
-        if distribution == :Poisson
-            return 1 - cdf(Poisson(V_motifs(m, i, j; layer=layer, kind=kind)), obs - 1)
-        else
-            return 1 - cdf(PoissonBinomial(V_PB_parameters(m, i, j; layer=layer, kind=kind)), obs - 1)
-        end
-    end
-    if multithreaded
-        Threads.@threads for k in eachindex(pvals)
-            @inbounds pvals[k] = _pval(k)
-        end
-    else
-        for k in eachindex(pvals)
-            @inbounds pvals[k] = _pval(k)
-        end
-    end
-    # the cdf can overshoot 1 by a machine epsilon, which would make a p-value negative
-    pvals = max.(pvals, 0.0)
-    sig = MultipleTesting.adjust(pvals, adjustment) .< α
-
-    edge_iter = (Graphs.SimpleEdge(e[1], e[2]) for e in zip(rows[sig], cols[sig]))
-    G = directed ? Graphs.SimpleDiGraphFromIterator(edge_iter) : Graphs.SimpleGraphFromIterator(edge_iter)
+    pval = distribution == :Poisson ?
+        (i, j, v) -> _upper_tail(Poisson(V_motifs(m, i, j; layer=layer, kind=kind)), v) :
+        (i, j, v) -> _upper_tail(PoissonBinomial(V_PB_parameters(m, i, j; layer=layer, kind=kind)), v)
     n = (layer ∈ (:bottom, :⊥)) ? m.status[:N⊥]::Int : m.status[:N⊤]::Int
-    while Graphs.nv(G) < n
-        Graphs.add_vertex!(G)
-    end
-    return G
+    return _validated_projection(pval, V_obs, n; α=α, adjustment=adjustment, multithreaded=multithreaded, directed=directed)
 end
 
 """
