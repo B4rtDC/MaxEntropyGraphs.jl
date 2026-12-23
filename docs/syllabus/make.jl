@@ -20,6 +20,8 @@ if !("--no-numbers" in ARGS)
         cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) --startup-file=no $(joinpath(HERE, "numbers", "ch$c.jl"))`
         success(pipeline(cmd; stdout=log, stderr=log)) || push!(failed, log)
     end
+    # show why: on CI the log files are not kept
+    foreach(log -> println(stderr, "---- ", log, "\n", join(last(readlines(log), 40), "\n")), failed)
     isempty(failed) || error("The numbers of some chapters could not be computed, see " * join(failed, ", "))
     # the versions that produced the numbers, for the preface
     package = only(d for d in values(Pkg.dependencies()) if d.name == "MaxEntropyGraphs").version
