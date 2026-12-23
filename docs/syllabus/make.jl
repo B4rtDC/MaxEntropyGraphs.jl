@@ -14,13 +14,16 @@ const chapters = isempty(selected) ? lpad.(1:11, 2, '0') : selected
 
 if !("--no-numbers" in ARGS)
     # the chapters are independent of each other, so some of them run at the same time (each needs 1 to 2.5 GB)
+    println("Julia $(VERSION) on $(first(Sys.cpu_info()).model)")     # rounding, and so the path of a solver, depends on the processor
     failed = String[]
     asyncmap(chapters; ntasks=max(1, Sys.CPU_THREADS ÷ 2)) do c
         log = joinpath(OUT, "numbers-ch$c.log")
         cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) --startup-file=no $(joinpath(HERE, "numbers", "ch$c.jl"))`
-        success(pipeline(cmd; stdout=log, stderr=log)) || push!(failed, log)
+        # one stream for both: two streams to the same file overwrite each other
+        ok = open(io -> success(pipeline(cmd; stdout=io, stderr=io)), log, "w")
+        ok || push!(failed, log)
     end
-    # show why: on CI the log files are not kept
+    # show why
     foreach(log -> println(stderr, "---- ", log, "\n", join(last(readlines(log), 40), "\n")), failed)
     isempty(failed) || error("The numbers of some chapters could not be computed, see " * join(failed, ", "))
     # the versions that produced the numbers, for the preface
