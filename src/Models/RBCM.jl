@@ -534,8 +534,8 @@ function initial_guess(m::RBCM; method::Symbol=:degrees)
     if isequal(method, :degrees)
         return Vector{precision(m)}(vcat(-log.(m.dᵣ_out), -log.(m.dᵣ_in), -log.(m.dᵣ_rec)))
     elseif isequal(method, :degrees_minor)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(Graphs.ne(m.G)) + 1)), -log.(m.dᵣ_in ./ (sqrt(Graphs.ne(m.G)) + 1)), -log.(m.dᵣ_rec ./ (sqrt(Graphs.ne(m.G)) + 1))))
+        E = sum(m.d_out) + sum(m.d_rec) # number of links: one-way and reciprocated
+        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(E) + 1)), -log.(m.dᵣ_in ./ (sqrt(E) + 1)), -log.(m.dᵣ_rec ./ (sqrt(E) + 1))))
     elseif isequal(method, :random)
         return Vector{precision(m)}(-log.(rand(precision(m), 3*length(m.dᵣ_out))))
     elseif isequal(method, :uniform)

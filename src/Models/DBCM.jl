@@ -526,8 +526,8 @@ function initial_guess(m::DBCM; method::Symbol=:degrees)
     if isequal(method, :degrees)
         return Vector{precision(m)}(vcat(-log.(m.dᵣ_out), -log.(m.dᵣ_in)))
     elseif isequal(method, :degrees_minor)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(Graphs.ne(m.G)) + 1)), -log.(m.dᵣ_in ./ (sqrt(Graphs.ne(m.G)) + 1)) ))
+        E = sum(m.d_out) # number of links
+        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(E) + 1)), -log.(m.dᵣ_in ./ (sqrt(E) + 1)) ))
     elseif isequal(method, :random)
         return Vector{precision(m)}(-log.(rand(precision(m), 2*length(m.dᵣ_out))))
     elseif isequal(method, :uniform)

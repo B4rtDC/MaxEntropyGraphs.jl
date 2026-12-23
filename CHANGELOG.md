@@ -78,6 +78,8 @@ findings, with evidence, is in `validation/math_audit.md`.
   works in place changed the expected matrix of the model.
 - `ensemble_zscores`, `motif_zscores` and `flux_zscores` no longer keep the complete sample in memory. The results are the same for the same seed.
 - `rand(m::DBiCM)` no longer builds the dense probability matrices. The samples are the same for the same seed.
+- A `UECM` or `DECM` that is built from the degrees and the strengths instead of a graph could not be solved with the default settings, because the
+  starting point used the number of links of the graph. The number now follows from the degrees, in all models.
 - `initial_guess(m, method=:chung_lu)` returns the Chung-Lu values for the `UBCM`, `DBCM` and `RBCM`, and no longer needs a
   graph.
 

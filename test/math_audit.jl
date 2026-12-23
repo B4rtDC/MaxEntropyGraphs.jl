@@ -401,6 +401,24 @@ end # module
         @test !any(isnan, initial_guess(RBCM(star), method=:chung_lu))
     end
 
+    @testset "the starting point only needs the constraints" begin
+        # the number of links used to be read from the graph, so a UECM or DECM that is built from sequences failed with the default settings
+        k = Gr.smallgraph(:karate); rh = rhesus_macaques(); rb = Gr.SimpleDiGraph(rh); ru = SW.SimpleWeightedGraph(rh); club = corporateclub()
+        b = BiCM(club); u = UBCM(k); d = DBCM(rb); r = RBCM(rb); ue = UECM(ru); de = DECM(rh)
+        pairs = ((u, UBCM(d=u.d), :degrees_minor, 78), (d, DBCM(d_out=d.d_out, d_in=d.d_in), :degrees_minor, 111),
+                 (r, RBCM(d_out=r.d_out, d_in=r.d_in, d_rec=r.d_rec), :degrees_minor, 111), (b, BiCM(d⊥=b.d⊥, d⊤=b.d⊤), :chung_lu, 95),
+                 (ue, UECM(d=ue.d, s=ue.s), :strengths, 69), (de, DECM(d_out=de.d_out, d_in=de.d_in, s_out=de.s_out, s_in=de.s_in), :strengths, 111))
+        for (graph, sequences, method, links) in pairs
+            @test isnothing(sequences.G) && Gr.ne(graph.G) == links
+            @test initial_guess(graph, method=method) == initial_guess(sequences, method=method)
+        end
+        @test initial_guess(ue)[1] ≈ -log(ue.dᵣ[1] / 70) && initial_guess(u, method=:degrees_minor)[1] ≈ -log(u.dᵣ[1] / (sqrt(78) + 1))
+        for m in (UECM(d=[2, 2, 2, 2, 2], s=[5, 4, 6, 5, 6]), DECM(d_out=fill(2, 5), d_in=fill(2, 5), s_out=[5, 4, 6, 5, 6], s_in=[5, 4, 6, 5, 6]))
+            solve_model!(m)
+            @test constraint_residual(m) < 1e-5
+        end
+    end
+
     @testset "DBiCM: sampling does not build the probability matrices" begin
         rng = M.Xoshiro(1); N1, N2 = 600, 400; g = Gr.SimpleDiGraph(N1 + N2)
         for i in 1:N1, j in N1+1:N1+N2; rand(rng) < 0.01 && Gr.add_edge!(g, i, j); rand(rng) < 0.01 && Gr.add_edge!(g, j, i); end

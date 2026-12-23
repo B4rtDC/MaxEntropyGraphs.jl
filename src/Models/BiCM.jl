@@ -623,8 +623,8 @@ function initial_guess(m::BiCM; method::Symbol=:degrees)
     elseif isequal(method, :uniform)
         return Vector{precision(m)}(-log.(0.5 .* ones(length(m.θᵣ))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.d⊥ᵣ ./ sqrt(Graphs.ne(m.G)) ), -log.(m.d⊤ᵣ ./ sqrt(Graphs.ne(m.G)) ) ))
+        E = sum(m.d⊥) # number of links
+        return Vector{precision(m)}(vcat(-log.(m.d⊥ᵣ ./ sqrt(E) ), -log.(m.d⊤ᵣ ./ sqrt(E) ) ))
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end

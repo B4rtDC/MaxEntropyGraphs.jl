@@ -626,8 +626,8 @@ The methods are described by the fitness values `x₀` and `y₀`, from which `�
 function initial_guess(m::UECM; method::Symbol=:strengths)
     N = precision(m)
     if isequal(method, :strengths )
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        res = Vector{N}(-log.(vcat( m.dᵣ ./ (Graphs.ne(m.G) + 1),
+        E = sum(m.d) / 2 # number of links
+        res = Vector{N}(-log.(vcat( m.dᵣ ./ (E + 1),
                                     m.sᵣ ./ (sum(m.sᵣ) + 1)))) # will return Inf initial guesses for zero values
     elseif isequal(method, :strengths_minor)
         res = Vector{N}(-log.(vcat( ones(N, length(m.dᵣ)) ./ (m.dᵣ .+ 1),

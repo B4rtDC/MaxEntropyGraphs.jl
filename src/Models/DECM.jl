@@ -822,9 +822,9 @@ The methods are described by the fitness values `x₀` and `y₀`, from which `�
 function initial_guess(m::DECM; method::Symbol=:strengths)
     N = precision(m)
     if isequal(method, :strengths)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        res = Vector{N}(-log.(vcat( m.dᵣ_out ./ (Graphs.ne(m.G) + 1),
-                                    m.dᵣ_in  ./ (Graphs.ne(m.G) + 1),
+        E = sum(m.d_out) # number of links
+        res = Vector{N}(-log.(vcat( m.dᵣ_out ./ (E + 1),
+                                    m.dᵣ_in  ./ (E + 1),
                                     m.sᵣ_out ./ (sum(m.sᵣ_out) + 1),
                                     m.sᵣ_in  ./ (sum(m.sᵣ_in) + 1)))) # will return Inf initial guesses for zero values
     elseif isequal(method, :strengths_minor)

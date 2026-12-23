@@ -468,8 +468,8 @@ function initial_guess(m::UBCM; method::Symbol=:degrees)
     if isequal(method, :degrees)
         return Vector{N}(-log.(m.dᵣ))
     elseif isequal(method, :degrees_minor)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{N}(-log.(m.dᵣ ./ (sqrt(Graphs.ne(m.G)) + 1)))
+        E = sum(m.d) / 2 # number of links
+        return Vector{N}(-log.(m.dᵣ ./ (sqrt(E) + 1)))
     elseif isequal(method, :random)
         return Vector{N}(-log.(rand(N, length(m.dᵣ))))
     elseif isequal(method, :uniform)
