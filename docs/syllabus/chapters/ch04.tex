@@ -1,0 +1,380 @@
+\chapter{Bipartite networks}\label{ch:bipartite}
+% start a new page if less than #1 is left on this one (keeps short boxes together)
+
+\begin{goals}
+\begin{itemize}
+  \item describe a bipartite network with a biadjacency matrix, and explain why it needs a null model of its own;
+  \item derive the link probabilities of the BiCM and solve the equations of a small network by hand;
+  \item compute the mean and the variance of the number of common neighbours of two nodes;
+  \item explain why popular nodes in one layer create common neighbours in the other layer;
+  \item recognise when the layers of a network are not determined by the data;
+  \item say what the directed version, the DBiCM, adds.
+\end{itemize}
+\end{goals}
+
+Our data contain the memberships of 25 company executives in 15 clubs and boards. Persons 13 and 19 are together members of \val{ch04:V-13-19} organisations. No pair of persons shares more. Is this a sign that they know each other, or move in the same circles? Perhaps not. Person 13 is a member of seven organisations, more than anyone else, and person 19 of five. One organisation has 21 of the 25 persons as members, so almost everybody shares that one. Two active persons share several organisations even if they choose them independently.
+
+Persons and clubs, authors and articles, customers and products, countries and exported goods, species and habitats: many data sets have two kinds of nodes, with links only between the kinds. The question is often about \emph{one} kind: which persons, products or countries are similar, because they share more neighbours than expected? This chapter gives the null model for such networks. It turns out to be a special case of the previous chapter. The new element is the number of common neighbours of two nodes, whose distribution we derive.
+
+\section{Networks with two layers}\label{sec:ch04-layers}
+
+A network is \emph{bipartite} if its nodes can be divided into two sets such that every link connects a node of one set with a node of the other set. The sets are called \emph{layers}. We write $\bot$ for the first (bottom) layer and $\top$ for the second (top) layer. Nodes of $\bot$ have the indices $i,j$, and nodes of $\top$ have the indices $\alpha,\beta$. The layers have $N_\bot$ and $N_\top$ nodes.
+
+The network is described by the \emph{biadjacency matrix} $B$ with $N_\bot$ rows and $N_\top$ columns: $b_{i\alpha}=1$ if $i$ and $\alpha$ are linked, and $0$ otherwise. The adjacency matrix of the whole network consists of $B$, its transpose, and two blocks of zeros:
+\[
+  A=\begin{pmatrix}0&B\\ B^{\mathsf T}&0\end{pmatrix}.
+\]
+The degrees are the sums of the rows and of the columns of $B$. Both layers count the same links, so their degrees have the same sum:
+\[
+  k_i=\sum_{\alpha}b_{i\alpha},\qquad d_\alpha=\sum_ib_{i\alpha},\qquad \sum_ik_i=\sum_\alpha d_\alpha=L.
+\]
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[person/.style={circle,draw=main,thick,fill=main!10,minimum size=6.5mm,inner sep=0pt,font=\small},
+  club/.style={rectangle,draw=alert,thick,fill=alert!10,minimum size=6mm,inner sep=0pt,font=\small},font=\small]
+\foreach \i in {1,2,3} \node[person] (p\i) at (1.4*\i,0) {\i};
+\foreach \c/\i in {A/1,B/2,C/3} \node[club] (c\c) at (1.4*\i,1.7) {\c};
+\draw[thick] (p1)--(cA) (p1)--(cB) (p2)--(cA) (p3)--(cC);
+\node[anchor=east] at (0.9,1.7) {layer $\top$}; \node[anchor=east] at (0.9,0) {layer $\bot$};
+\node at (7.0,0.85) {$B=\begin{pmatrix}1&1&0\\1&0&0\\0&0&1\end{pmatrix}$};
+\begin{scope}[xshift=9.3cm,yshift=0.35cm]
+  \node[person] (q1) at (0,0) {1}; \node[person] (q2) at (1.8,0) {2}; \node[person] (q3) at (0.9,1.3) {3};
+  \draw[thick] (q1)--node[below]{1 club}(q2);
+\end{scope}
+\node at (2.8,-0.85) {network}; \node at (7.0,-0.85) {biadjacency matrix}; \node at (10.2,-0.85) {projection on $\bot$};
+\end{tikzpicture}
+\caption{A bipartite network of three persons (circles) and three clubs (squares), its biadjacency matrix, and its projection: two persons are linked if they share at least one club. This is the network of \cref{ex:ch04-toy}.}\label{fig:ch04-toy}
+\end{figure}
+
+The \emph{projection} on a layer is the network of the nodes of that layer, in which two nodes are linked if they have at least one common neighbour (\cref{fig:ch04-toy}). Projections are easy to make and hard to interpret. A club with 21 members alone creates $21\cdot20/2=210$ links between persons. In the corporate club \val{ch04:cooccurring} of the 300 pairs of persons are linked in the projection. Almost everybody is linked to everybody, and the projection shows nothing. We need to know which of these links are more than a consequence of the degrees.
+
+\needroom{3cm}
+\begin{pitfall}[the UBCM is not a null model for a bipartite network]
+A bipartite network is also an undirected network, so nothing prevents us from fitting the UBCM. But this model does not know the layers. For the corporate club it places \val{ch04:ubcm-within} of the 95 expected links between two persons or between two organisations, where no link is possible. It expects \val{ch04:ubcm-triangles} triangles, while a bipartite network cannot have any. If an entry of the matrix is zero because of the \emph{definition} of the network, this must be part of the null model.
+\end{pitfall}
+
+\section{The BiCM}\label{sec:ch04-bicm}
+
+\subsection{Derivation}
+The \emph{bipartite configuration model} (BiCM) \cite{saracco2015randomizing} constrains the degrees of all nodes in both layers. The ensemble consists of the $2^{N_\bot N_\top}$ bipartite networks with the given layers. With parameters $\gamma_i$ for the layer $\bot$ and $\beta_\alpha$ for the layer $\top$, the Hamiltonian is
+\[
+  H(G)=\sum_{i}\gamma_i\,k_i(G)+\sum_\alpha\beta_\alpha\,d_\alpha(G)=\sum_{i,\alpha}(\gamma_i+\beta_\alpha)\,b_{i\alpha}.
+\]
+It is a sum over the entries of $B$, so by \cref{prop:factorisation} the entries are independent. The same calculation as for the UBCM (\cref{sec:ch03-ubcm}) gives
+\begin{equation}\label{eq:bicm-p}
+  Z=\prod_{i,\alpha}\left(1+e^{-\gamma_i-\beta_\alpha}\right),
+  \qquad
+  p_{i\alpha}=\frac{x_iy_\alpha}{1+x_iy_\alpha},
+  \qquad x_i=e^{-\gamma_i},\quad y_\alpha=e^{-\beta_\alpha}.
+\end{equation}
+The number $x_i$ measures how active person $i$ is, and $y_\alpha$ how popular organisation $\alpha$ is. The log-likelihood is
+\begin{equation}\label{eq:ch04-l}
+  \Lik(\gamma,\beta)=-\sum_i\gamma_i\obs{k}_i-\sum_\alpha\beta_\alpha\obs{d}_\alpha-\sum_{i,\alpha}\ln\left(1+e^{-\gamma_i-\beta_\alpha}\right).
+\end{equation}
+At its maximum, the expected degrees are equal to the observed ones (\cref{th:likelihood}):
+\begin{equation}\label{eq:ch04-system}
+  \obs{k}_i=\sum_\alpha\frac{x_iy_\alpha}{1+x_iy_\alpha},\qquad
+  \obs{d}_\alpha=\sum_i\frac{x_iy_\alpha}{1+x_iy_\alpha}.
+\end{equation}
+
+\begin{example}[Three persons and three clubs, by hand]\label{ex:ch04-toy}
+In \cref{fig:ch04-toy} the persons have degrees $(2,1,1)$ and the clubs $(2,1,1)$. The two layers have the same degrees. We therefore look for a solution in which the parameters of the two layers are the same: $x$ for degree 2 and $y$ for degree 1. If there is one, its probabilities are the right ones, because the likelihood is concave. There are three different probabilities: $p_{22}$ between nodes with degrees 2 and 2, $p_{21}$ between degrees 2 and 1, and $p_{11}$ between degrees 1 and 1. The equations are
+\[
+  p_{22}+2p_{21}=2,\qquad p_{21}+2p_{11}=1.
+\]
+Write $q=p_{21}$. Then $p_{22}=2-2q$ and $p_{11}=(1-q)/2$. One more equation follows from the form of the model. The odds are $x^2$, $xy$ and $y^2$, so the odds of the first and the third multiply to the square of the second:
+\[
+  \frac{2-2q}{2q-1}\cdot\frac{1-q}{1+q}=\left(\frac{q}{1-q}\right)^2
+  \quad\Longleftrightarrow\quad
+  2(1-q)^4=q^2(2q-1)(1+q).
+\]
+For $q=0.56$ the left side is the larger one, for $q=0.57$ the right side. A few more steps give $q=0.568$. Therefore $p_{22}=0.863$, $p_{21}=0.568$ and $p_{11}=0.216$. Check for a node with degree 1: $0.568+2(0.216)=1.00$.
+
+Person 1 is in club A with probability 0.863 and in club B with probability 0.568. For person 1, club A is more likely than club B because it has more members. The simple rule $k_id_\alpha/L$ gives $2\cdot2/4=1$ for the first of these: a certainty, which is not correct.
+\end{example}
+
+\subsection{The BiCM is a DBCM}\label{sec:bicm-is-dbcm-like}
+\Cref{eq:bicm-p} has the form of the DBCM, \cref{eq:dbcm-p}: one set of parameters for the node that sends and one for the node that receives. This is more than a similarity. Give each link the direction from $\bot$ to $\top$, and fit the DBCM to this directed network of $N_\bot+N_\top$ nodes.
+\begin{itemize}
+  \item A node of $\top$ has out-degree zero. Its parameter for sending is $x_\alpha=0$, and all probabilities of links that leave $\top$ are zero.
+  \item A node of $\bot$ has in-degree zero. Its parameter for receiving is zero, and no link enters $\bot$.
+  \item Only the links from $\bot$ to $\top$ remain. Their probabilities satisfy exactly \cref{eq:ch04-system}.
+\end{itemize}
+So the DBCM learns the two layers from the zero degrees, and the BiCM is a special case of it. In the other direction, any directed network can be drawn as a bipartite network. Each node appears once as a sender and once as a receiver. The DBCM is then a BiCM in which the $N$ pairs $(i,i)$ are forbidden. Everything that is proved for one model can be transferred: independent entries, a concave likelihood, and the same freedom in the parameters.
+
+The freedom is the following. If all $\gamma_i$ increase by $c$ and all $\beta_\alpha$ decrease by $c$, no probability changes. Equivalently, all $x_i$ can be multiplied by a number and all $y_\alpha$ divided by it. In \cref{ex:ch04-toy} we used this to make the two layers equal. Parameters of different layers therefore cannot be compared, and the model has $N_\bot+N_\top-1$ free parameters. \Cref{sec:gauge} treats the consequences.
+
+\begin{example}[The corporate club]\label{ex:ch04-club}
+The network has 95 memberships, which is a density of \val{ch04:density}. \Cref{tab:ch04-p} shows the probabilities for some of the degrees. They range from \val{ch04:p-2-3} to \val{ch04:p-7-21}, so one average probability describes the network badly. For the largest organisation, even a person with two memberships has probability \val{ch04:p-2-21}. That two persons share this organisation is almost no information.
+\end{example}
+
+\begin{table}[ht]
+\centering\small
+\caption{Corporate club: probability of a membership in the BiCM, for persons with $k_i$ memberships and organisations with $d_\alpha$ members.}\label{tab:ch04-p}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & $d_\alpha=3$ & $d_\alpha=5$ & $d_\alpha=11$ & $d_\alpha=21$ \\ \midrule
+$k_i=2$ & \val{ch04:p-2-3} & \val{ch04:p-2-5} & \val{ch04:p-2-11} & \val{ch04:p-2-21} \\
+$k_i=3$ & \val{ch04:p-3-3} & \val{ch04:p-3-5} & \val{ch04:p-3-11} & \val{ch04:p-3-21} \\
+$k_i=5$ & \val{ch04:p-5-3} & \val{ch04:p-5-5} & \val{ch04:p-5-11} & \val{ch04:p-5-21} \\
+$k_i=7$ & \val{ch04:p-7-3} & \val{ch04:p-7-5} & \val{ch04:p-7-11} & \val{ch04:p-7-21} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Common neighbours}\label{sec:cooccurrence}
+
+\subsection{Mean, variance and distribution}
+The number of common neighbours of two nodes $i\neq j$ of the layer $\bot$ is
+\begin{equation}\label{eq:ch04-v}
+  V_{ij}=\sum_\alpha b_{i\alpha}b_{j\alpha}.
+\end{equation}
+In the drawing of the network, two nodes and a common neighbour form the letter V. Such a pattern is called a \emph{V-motif}, and $V_{ij}$ counts them \cite{saracco2015randomizing}. In matrix form $V=BB^{\mathsf T}$. For the layer $\top$ the same definitions hold with $B^{\mathsf T}B$.
+
+The product $b_{i\alpha}b_{j\alpha}$ is 1 if both links are present, and 0 otherwise. The two entries are independent, so it is a Bernoulli variable with probability
+\[
+  q_\alpha=p_{i\alpha}p_{j\alpha}.
+\]
+Products for different $\alpha$ contain different entries of $B$, so they are independent as well. $V_{ij}$ is thus a sum of independent Bernoulli variables with \emph{different} probabilities. Its mean and variance are sums:
+\begin{equation}\label{eq:ch04-v-moments}
+  \avg{V_{ij}}=\sum_\alpha p_{i\alpha}p_{j\alpha},
+  \qquad
+  \Var[V_{ij}]=\sum_\alpha q_\alpha(1-q_\alpha)=\avg{V_{ij}}-\sum_\alpha q_\alpha^2.
+\end{equation}
+The distribution of such a sum is called the \emph{Poisson-binomial distribution}. If all $q_\alpha$ are equal, it is the binomial distribution. If all $q_\alpha$ are small, the last sum is negligible, the variance is close to the mean, and the distribution is close to a Poisson distribution. The probabilities follow from adding the terms one at a time. Let $\pi_v$ be the probability that the first terms add up to $v$. After one more term with probability $q$, the new probability is
+\begin{equation}\label{eq:ch04-recursion}
+  \pi_v^{\text{new}}=(1-q)\,\pi_v+q\,\pi_{v-1}.
+\end{equation}
+The first part is the case that the new term is 0, the second part that it is 1. \Cref{sec:poisson-binomial} uses this distribution for tests.
+
+\begin{example}[Continuation of \cref{ex:ch04-toy}]\label{ex:ch04-toy-v}
+Persons 1 and 2 share club A. The three probabilities are $q_A=0.863\cdot0.568=0.491$ and $q_B=q_C=0.568\cdot0.216=0.123$. So $\avg{V_{12}}=0.736$ and $\Var[V_{12}]=0.491\cdot0.509+2\cdot0.123\cdot0.877=0.465$. With \cref{eq:ch04-recursion}:
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & $v=0$ & $v=1$ & $v=2$ & $v=3$ \\ \midrule
+after club A & 0.509 & 0.491 & & \\
+after club B & 0.447 & 0.493 & 0.060 & \\
+after club C & 0.392 & 0.487 & 0.113 & 0.007 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Under the null model persons 1 and 2 share at least one club with probability $1-0.392=0.608$. The link between them in the projection says very little. A Poisson distribution with the same mean gives 0.521. For probabilities as large as 0.491 the Poisson approximation is not accurate.
+\end{example}
+
+\subsection{Popular clubs create common memberships}
+How important are the different sizes of the clubs? Compare with a model in which all clubs are equally popular. Person $i$ then has probability $k_i/N_\top$ for each club, and two persons share $k_ik_j/N_\top$ clubs on average. In the BiCM, $\avg{V_{ij}}$ is in general larger, because a sum of products $p_{i\alpha}p_{j\alpha}$ is larger if both factors are large for the same $\alpha$. This is the case here: a popular club has a high probability for everyone. We can make this precise. If $i$ and $j$ have the probabilities $p_{i\alpha}$ and $p_{j\alpha}$, then
+\begin{equation}\label{eq:ch04-popularity}
+  \avg{V_{ij}}=\frac{k_ik_j}{N_\top}+\sum_\alpha\left(p_{i\alpha}-\frac{k_i}{N_\top}\right)\left(p_{j\alpha}-\frac{k_j}{N_\top}\right).
+\end{equation}
+(Expand the product and use $\sum_\alpha p_{i\alpha}=k_i$.) The last sum is $N_\top$ times the covariance of the two rows of probabilities. Both rows increase with $y_\alpha$, so this covariance is never negative, and it is zero only if all clubs have the same parameter.
+
+For the corporate club the effect is large. If all organisations were equally popular, we would expect \val{ch04:total-equal} common memberships, summed over all pairs of persons. The data have \val{ch04:total}. This looks like a strong tendency to join the same organisations as others. But the BiCM expects \val{ch04:total-mean}. The different sizes of the organisations explain the whole difference.
+
+\begin{example}[Persons who share many organisations]\label{ex:ch04-pairs}
+\Cref{tab:ch04-pairs} shows five pairs of persons. Persons 13 and 19 share \val{ch04:V-13-19} organisations. The expected number is \val{ch04:mean-13-19}, and \val{ch04:share-largest}\,\% of it comes from the largest organisation, which both have with a probability above 0.9. The standard deviation is \val{ch04:sd-13-19}. \Cref{fig:ch04-distribution} shows the complete distribution: five or more common organisations have probability \val{ch04:tail-13-19}. The observation is a little high, but not remarkable. The Poisson distribution with the same mean is wider. Its variance is \val{ch04:poisson-var} and the correct one is \val{ch04:exact-var}.
+
+The least likely pair is 14 and 22, with \val{ch04:V-14-22} common organisations where \val{ch04:mean-14-22} are expected. The probability of at least \val{ch04:V-14-22} is \val{ch04:tail-14-22}. We found this pair by looking at all 300 pairs (\cref{fig:ch04-pairs}). In random networks with these link probabilities, about \val{ch04:extreme-expected} of the 300 pairs have a probability as small as this one or smaller. This is not yet a fair comparison, because the BiCM was fitted to the network that we test. If it is fitted again to each random network, such pairs are much rarer (\cref{sec:ch10-fitted}), but \val{ch04:extreme-refit}\,\% of the networks still have at least one. So even this value is not unusual. \Cref{sec:projection} makes this argument precise and keeps only the links of the projection that pass a test.
+\end{example}
+
+\begin{table}[ht]
+\centering\small
+\caption{Five pairs of persons in the corporate club: degrees, observed number of common organisations, mean and standard deviation (sd) in the BiCM, probability of at least the observed number, and the mean if all organisations were equally popular.}\label{tab:ch04-pairs}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Pair & $k_i,\ k_j$ & $\obs{V}_{ij}$ & $\avg{V_{ij}}$ & sd & $P(V_{ij}\geq\obs{V}_{ij})$ & $k_ik_j/N_\top$ \\ \midrule
+13, 19 & \val{ch04:k-13-19} & \val{ch04:V-13-19} & \val{ch04:mean-13-19} & \val{ch04:sd-13-19} & \val{ch04:tail-13-19} & \val{ch04:equal-13-19} \\
+13, 16 & \val{ch04:k-13-16} & \val{ch04:V-13-16} & \val{ch04:mean-13-16} & \val{ch04:sd-13-16} & \val{ch04:tail-13-16} & \val{ch04:equal-13-16} \\
+14, 22 & \val{ch04:k-14-22} & \val{ch04:V-14-22} & \val{ch04:mean-14-22} & \val{ch04:sd-14-22} & \val{ch04:tail-14-22} & \val{ch04:equal-14-22} \\
+3, 22 & \val{ch04:k-3-22} & \val{ch04:V-3-22} & \val{ch04:mean-3-22} & \val{ch04:sd-3-22} & \val{ch04:tail-3-22} & \val{ch04:equal-3-22} \\
+2, 25 & \val{ch04:k-2-25} & \val{ch04:V-2-25} & \val{ch04:mean-2-25} & \val{ch04:sd-2-25} & \val{ch04:tail-2-25} & \val{ch04:equal-2-25} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={number of common organisations $v$},ylabel={probability},xmin=-0.6,xmax=9.6,ymin=0,ymax=0.43,xtick={0,...,9},
+  yticklabel style={/pgf/number format/fixed},legend style={fill=none,at={(0.98,0.98)},anchor=north east,draw=none},legend cell align=left]
+\addplot[ybar,bar width=11pt,fill=main!45,draw=main,area legend] table[x=v,y=exact]{generated/ch04-distribution.dat};
+\addplot[alert,thick,dashed,mark=o,mark options={solid}] table[x=v,y=poisson]{generated/ch04-distribution.dat};
+\draw[->,thick] (axis cs:5,0.23)--(axis cs:5,0.13);
+\node[above,font=\small] at (axis cs:5,0.23) {observed};
+\legend{BiCM (Poisson-binomial),Poisson with the same mean}
+\end{axis}
+\end{tikzpicture}
+\caption{Number of organisations that persons 13 and 19 have in common, in the BiCM. The observed value 5 lies in the right part of the distribution, but it is not exceptional. The Poisson approximation has too much probability in both tails.}\label{fig:ch04-distribution}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[height=0.42\textwidth,xlabel={expected number $\avg{V_{ij}}$},ylabel={observed number $\obs{V}_{ij}$},xmin=0,xmax=4,ymin=-0.4,ymax=5.6,ytick={0,...,5}]
+\addplot[gray,dashed,thick,domain=0:4] {x};
+\addplot[only marks,mark=*,visualization depends on={\thisrow{n}\as\pairs},scatter,scatter/use mapped color={draw=main,fill=main!45},
+  scatter/@pre marker code/.append style={/tikz/mark size={0.55*sqrt(\pairs)+0.7}}] table[x=expected,y=observed]{generated/ch04-pairs.dat};
+\node[font=\small,anchor=west] at (axis cs:1.98,4.15) {14, 22};
+\node[font=\small,anchor=east] at (axis cs:2.85,5.1) {13, 19};
+\node[font=\small,anchor=west] at (axis cs:3.42,5.1) {13, 16};
+\end{axis}
+\end{tikzpicture}
+\caption{Observed and expected number of common organisations for all 300 pairs of persons. A larger circle stands for more pairs. On the dashed line the two are equal. The points lie around the line: the BiCM describes the pairs well, and no pair stands out.}\label{fig:ch04-pairs}
+\end{figure}
+
+\needroom{5.5cm}
+\begin{injulia}[common neighbours in the BiCM]
+\begin{jl}
+using MaxEntropyGraphs
+G = corporateclub()                        # persons are nodes 1 to 25
+m = BiCM(G); solve_model!(m)
+set_Ĝ!(m)                                  # m.Ĝ has one row per person, one column
+size(m.Ĝ)                                  #   per organisation: (25, 15)
+
+V_motifs(G, 13, 19)                        # observed: 5
+V_motifs(m, 13, 19, layer=:bottom)         # expected in the BiCM
+q = m.Ĝ[13, :] .* m.Ĝ[19, :]               # one probability per organisation
+sum(q), sqrt(sum(q .* (1 .- q)))           # mean and standard deviation
+\end{jl}
+\end{injulia}
+
+\subsection{Several pairs, and the total}
+\paragraph{Pairs are not independent.} If person 1 joins one more club, this can increase both $V_{12}$ and $V_{13}$. The two numbers share the entries $b_{1\alpha}$. For three different nodes $i,j,k$ of the same layer (\cref{ex:ch04-cov}),
+\begin{equation}\label{eq:ch04-cov}
+  \Cov[V_{ij},V_{ik}]=\sum_\alpha p_{i\alpha}(1-p_{i\alpha})\,p_{j\alpha}\,p_{k\alpha}\;\geq0 .
+\end{equation}
+Pairs without a common node are independent. This matters if all pairs are tested at the same time (\cref{sec:fdr}).
+
+\paragraph{The total cannot be tested.} Add the common neighbours of all pairs of the layer $\bot$. A node $\alpha$ with degree $d_\alpha$ is a common neighbour of $d_\alpha(d_\alpha-1)/2$ pairs. So
+\begin{equation}\label{eq:ch04-total}
+  \sum_{i<j}V_{ij}=\sum_\alpha\frac{d_\alpha(d_\alpha-1)}{2}.
+\end{equation}
+The right side contains only degrees, and these are the constraints of the model. For the expected value we use $\avg{d_\alpha^2}=\avg{d_\alpha}^2+\Var[d_\alpha]$ and $\avg{d_\alpha}=\obs{d}_\alpha$:
+\begin{equation}\label{eq:ch04-total-mean}
+  \Big\langle\sum_{i<j}V_{ij}\Big\rangle=\sum_\alpha\frac{\obs{d}_\alpha(\obs{d}_\alpha-1)}{2}+\frac12\sum_\alpha\Var[d_\alpha]
+  =\Big(\sum_{i<j}\obs{V}_{ij}\Big)+\frac12\sum_{i,\alpha}p_{i\alpha}(1-p_{i\alpha}).
+\end{equation}
+The expected total is \emph{always} larger than the observed one, for every network for which the BiCM has a finite solution, because then all $p_{i\alpha}(1-p_{i\alpha})$ are positive. The difference comes from the fluctuations of the degrees in the ensemble. For the corporate club it is \val{ch04:total-surplus}, the difference between \val{ch04:total-mean} and \val{ch04:total}.
+
+\needroom{3cm}
+\begin{pitfall}[a z-score that can only be negative]
+The z-score of the total number of common neighbours is negative for each bipartite network for which the BiCM has a finite solution, because of \cref{eq:ch04-total-mean}. It says nothing about the data. The same holds for the number of groups of three or more nodes with a common neighbour \cite{saracco2015randomizing}. In general, a quantity that is a function of the constraints does not carry new information. What can be tested is how the total is \emph{distributed} over the pairs.
+\end{pitfall}
+
+\section{Layers and nodes without links}\label{sec:ch04-isolated}
+
+In a network of persons and clubs we know which node belongs to which layer. Software often receives only a list of links, and has to find the layers itself. Two problems can occur.
+
+\emph{Nodes without links.} An isolated node could belong to either layer, because the links do not tell us. The probabilities of the other nodes do not change: an isolated node has $x_i=0$, and all its probabilities are zero. But the sizes of the layers change, and with them the number of pairs and every average over a layer. If the isolated nodes are real, for example persons who could have joined a club but did not, they belong in the analysis, and their layer must be given.
+
+\emph{Networks that are not connected.} Within a connected bipartite network, the layer of one node determines the layers of all others. Between two separate components there is no such relation. The two layers can be exchanged in one component only, and the network is still bipartite. A program has to choose, and its choice can put clubs among the persons.
+
+\needroom{3cm}
+\begin{pitfall}[which node is in which layer?]
+The package colours the nodes of each component, beginning with the node with the lowest number, which it assigns to the layer $\bot$. Take persons 1, 2, 3, 8 and clubs 4 to 7, with the memberships 1--4, 1--5, 2--4, 3--4, 3--5, 8--6 and 8--7. In the second component, node 6 has the lowest number. Clubs 6 and 7 are therefore placed in the layer of the persons, and person 8 in the layer of the clubs. No error is given.
+\par\smallskip
+To avoid this, \emph{number all nodes of the layer $\bot$ first}. Each component with a link then begins with a node of $\bot$. Check the result in the fields \code{m.⊥nodes} and \code{m.⊤nodes}. For a graph with isolated nodes the package gives an error. State the layers yourself in that case, by giving the degrees: \code{BiCM(d⊥=[2,1,1,0], d⊤=[2,1,1])}.
+\end{pitfall}
+
+A node that is linked to all nodes of the other layer has the opposite problem: its probabilities are 1 and its parameter is infinite. The package refuses such a node. Remove it from the network. It is a common neighbour of all pairs, so it carries no information about any of them. If you remove it, subtract 1 from the degree of each node in the other layer.
+
+\section{Directed bipartite networks: the DBiCM}\label{sec:ch04-dbicm}
+
+Links between two layers can have a direction. Users publish posts, and posts are shared by users. Authors write articles, and they read articles. Banks lend to firms, and firms hold deposits at banks. There are two kinds of links, and each has its own biadjacency matrix:
+\[
+  b^+_{i\alpha}=1\ \text{ if } i\to\alpha,\qquad b^-_{i\alpha}=1\ \text{ if } \alpha\to i .
+\]
+Each node has an out-degree and an in-degree. The \emph{directed bipartite configuration model} (DBiCM) constrains all four sets of degrees. With $\alpha_i,\beta_i$ for the out- and in-degree of a node in $\bot$, and $\gamma_\alpha,\delta_\alpha$ for the out- and in-degree of a node in $\top$, the Hamiltonian is
+\[
+  H(G)=\sum_{i,\alpha}(\alpha_i+\delta_\alpha)\,b^+_{i\alpha}+\sum_{i,\alpha}(\beta_i+\gamma_\alpha)\,b^-_{i\alpha}.
+\]
+No term contains both matrices, so all $2N_\bot N_\top$ entries are independent:
+\begin{equation}\label{eq:ch04-dbicm-p}
+  p^+_{i\alpha}=\frac{e^{-\alpha_i-\delta_\alpha}}{1+e^{-\alpha_i-\delta_\alpha}},
+  \qquad
+  p^-_{i\alpha}=\frac{e^{-\beta_i-\gamma_\alpha}}{1+e^{-\beta_i-\gamma_\alpha}}.
+\end{equation}
+The DBiCM is two BiCMs, one for each direction. They can be solved separately, and each has its own freedom of adding a constant. The model constrains no reciprocity. Like the DBCM, it is therefore the right reference to ask whether links are returned, for example whether users share the posts of which they are the authors.
+
+If the DBiCM is only two BiCMs, why treat it as one model? Because some questions use both directions. A pair of nodes in $\bot$ can have a common neighbour in three ways (\cref{tab:ch04-kinds}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Three kinds of common neighbours of $i$ and $j$ in a directed bipartite network. The examples are for users and posts.}\label{tab:ch04-kinds}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Kind & Pattern & Expected number & Example \\ \midrule
+out & $i\to\alpha\leftarrow j$ & $\sum_\alpha p^+_{i\alpha}p^+_{j\alpha}$ & two users write the same post \\
+in & $i\leftarrow\alpha\to j$ & $\sum_\alpha p^-_{i\alpha}p^-_{j\alpha}$ & two users share the same post \\
+path & $i\to\alpha\to j$ & $\sum_\alpha p^+_{i\alpha}p^-_{j\alpha}$ & user $j$ shares a post of user $i$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In each case the number is again a sum of independent Bernoulli variables, so \cref{eq:ch04-v-moments} holds with $q_\alpha$ equal to the product in the table. The third kind is not symmetric: the number of paths from $i$ to $j$ differs from the number from $j$ to $i$. It gives a \emph{directed} projection, which shows who passes on whose posts. This network cannot be obtained from one of the two directions alone.
+
+\needroom{5.5cm}
+\begin{injulia}[a directed bipartite network]
+\begin{jl}
+using MaxEntropyGraphs, Graphs
+G = SimpleDiGraph(8)                             # users 1-4, posts 5-8
+links = [(1,5), (1,6), (2,6), (2,7), (3,7), (4,8),    # user writes post
+         (5,2), (6,3), (7,4), (8,1)]                  # post is shared by user
+foreach(l -> add_edge!(G, l...), links)
+m = DBiCM(G); solve_model!(m)
+Ĝ(m, channel=:to_top)                            # probabilities of user -> post
+Ĝ(m, channel=:to_bottom)                         # probabilities of post -> user
+V_motifs(m, 1, 2, layer=:bottom, kind=:path)     # expected paths 1 -> post -> 2
+\end{jl}
+\end{injulia}
+
+\begin{keypoints}
+\begin{itemize}
+  \item A bipartite network has links between two layers only. Its null model must respect this. The UBCM does not.
+  \item The BiCM constrains the degrees in both layers. Its links are independent with probabilities $x_iy_\alpha/(1+x_iy_\alpha)$. It is the DBCM of a network in which all links point from one layer to the other.
+  \item The number of common neighbours of two nodes is a sum of independent Bernoulli variables with probabilities $q_\alpha=p_{i\alpha}p_{j\alpha}$. Its mean is $\sum_\alpha q_\alpha$ and its variance $\sum_\alpha q_\alpha(1-q_\alpha)$.
+  \item Popular nodes in one layer create many common neighbours in the other layer. A comparison that ignores this finds similarity everywhere.
+  \item The total number of common neighbours is a function of the degrees, which are the constraints. Its z-score is always negative and says nothing about the data. Only the distribution of the total over the pairs can be tested.
+  \item The layers must be known. They are not determined by the links if there are isolated nodes or several components.
+  \item The DBiCM is one BiCM per direction. It is needed for patterns that combine both directions, such as paths and returned links.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch04-matrix}
+For the network of \cref{fig:ch04-toy}, compute $BB^{\mathsf T}$ and $B^{\mathsf T}B$. What do the elements on the diagonal mean? What do the other elements mean? Draw the projection on the clubs.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-regular}
+All persons are members of the same number $k$ of clubs, and the clubs have $d_\alpha$ members with $0<d_\alpha<N_\bot$. (a) Show that $p_{i\alpha}=d_\alpha/N_\bot$ solves the equations of the BiCM. (b) Compute $\avg{V_{ij}}$ and show that it is at least $k^2/N_\top$. When are the two equal? (c) There are 100 persons and four clubs, and each person is in $k=2$ clubs. Compute $\avg{V_{ij}}$ if all clubs have 50 members, and if the clubs have 90, 90, 10 and 10 members.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-toy23}
+In \cref{ex:ch04-toy}, compute the mean and the variance of the number of clubs that persons 2 and 3 share, and the probability that they share none. In the data they share none. Is this informative?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-gauge}
+(a) Show that the log-likelihood in \cref{eq:ch04-l} does not change if all $\gamma_i$ increase by $c$ and all $\beta_\alpha$ decrease by $c$. Which property of the degrees do you need? (b) Two researchers fit the BiCM to the same network with different software. One reports $\gamma_1=0.4$, the other $\gamma_1=1.9$. Which numbers should they compare instead?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-cov}
+Derive \cref{eq:ch04-cov}. Why is there no contribution of terms with two different nodes $\alpha\neq\beta$? Compute the covariance of $V_{12}$ and $V_{13}$ in \cref{ex:ch04-toy}.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-total}
+Compute the observed and the expected total number of common clubs in \cref{ex:ch04-toy}, once as the sum over the three pairs of persons and once with \cref{eq:ch04-total-mean}.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-interpretation}
+Use \cref{tab:ch04-pairs}. (a) Persons 13 and 16 share more organisations than persons 14 and 22. Which of the two pairs is more unusual, and why? (b) Under the BiCM, about \val{ch04:small-expected} of the 300 pairs are expected to have $P(V_{ij}\geq\obs{V}_{ij})\leq0.1$. The data contain \val{ch04:small-observed}. Why is the expected number not 30? What do you conclude about the network? (c) A journalist writes that persons 14 and 22 ``must be close, because they share four organisations''. What do you answer?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-path}
+In the DBiCM, let $V^{\mathrm{path}}_{ij}=\sum_\alpha b^+_{i\alpha}b^-_{j\alpha}$. (a) Give its mean and variance for $i\neq j$. (b) What does $V^{\mathrm{path}}_{ii}$ count? Are the formulas of (a) also correct for $i=j$? Compare with $V_{ii}$ in the BiCM.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch04-julia}
+Use the corporate club. (a) Which two organisations have the largest number of common members? Compute the expected number, the standard deviation and the probability of at least the observed number, with the recursion of \cref{eq:ch04-recursion}. (b) Is any pair of organisations remarkable? (c) Give all links the direction from persons to organisations, fit the DBCM, and verify that its probabilities are those of the BiCM.
+\end{exercise}

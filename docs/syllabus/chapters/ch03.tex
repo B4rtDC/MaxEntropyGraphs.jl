@@ -1,0 +1,489 @@
+\chapter{Binary networks}\label{ch:binary}
+% start a new page if less than #1 is left on this one (keeps short boxes together)
+
+\begin{goals}
+\begin{itemize}
+  \item derive the link probabilities of the UBCM, the DBCM and the RBCM from their constraints;
+  \item write down the equations for the parameters and solve them by hand for a small network;
+  \item explain what a parameter means, and when the formula $k_ik_j/2L$ can replace the model;
+  \item decide whether a pattern, such as nodes with many links that are linked to nodes with few links, is more than a consequence of the degrees;
+  \item choose between the DBCM and the RBCM, and compute the number of reciprocated links that each of them expects.
+\end{itemize}
+\end{goals}
+
+In Zachary's karate club \cite{zachary1977information}, members with many friends mostly have friends with few friends. The friends of a member with two friends have about \val{ch03:annd-obs-2} friends on average. For the member with the largest number of friends, this average is only \val{ch03:annd-obs-17}. Do popular members avoid each other? Or does every network with a few popular members and many others look like this? To answer, we need to know what the numbers of friends alone would produce.
+
+A second question comes from a group of rhesus macaques. If one monkey grooms another, the favour is returned in about three quarters of the cases. This looks like a strong tendency to reciprocate. But the group is small, and almost half of all possible links are present. In such a network many links are returned by chance. How many?
+
+This chapter builds the three models that answer these questions. They are models for \emph{binary} networks: a link is present or absent, and has no weight. \Cref{ch:maximum-entropy} gave the general solution: the probability of a network is $P(G)=e^{-H(G)}/Z$, where the Hamiltonian $H(G)=\sum_a\theta_aC_a(G)$ contains one parameter for each constraint $C_a$. We now choose the constraints. \Cref{tab:ch03-models} gives the overview.
+
+\begin{table}[ht]
+\centering\small
+\caption{The three models of this chapter.}\label{tab:ch03-models}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Model & Network & Constraints for each node & What is independent \\ \midrule
+UBCM & undirected & degree $k_i$ & every pair of nodes \\
+DBCM & directed & out-degree $\kout_i$, in-degree $\kin_i$ & every possible link \\
+RBCM & directed & one-way links out and in, returned links & every pair of nodes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Undirected networks: the UBCM}\label{sec:ch03-ubcm}
+
+\subsection{From degrees to link probabilities}
+The \emph{undirected binary configuration model} (UBCM) constrains the degree of every node. The expected degree $\avg{k_i}$ must be equal to the observed degree $\obs{k}_i$. There are $N$ constraints, so there are $N$ parameters $\theta_1,\dots,\theta_N$, and the Hamiltonian is
+\[
+  H(G)=\sum_{i=1}^N\theta_i\,k_i(G)=\sum_{i=1}^N\theta_i\sum_{j\neq i}a_{ij}.
+\]
+Each link is counted in the degree of both of its ends. We collect the two terms that contain the same link:
+\begin{equation}\label{eq:ch03-ubcm-h}
+  H(G)=\sum_{i<j}(\theta_i+\theta_j)\,a_{ij}.
+\end{equation}
+The Hamiltonian is now a sum with one term for each pair of nodes. By \cref{prop:factorisation}, the pairs are then independent. We repeat the calculation here, because it returns for every model in this text. The partition function is a sum over all networks. To choose a network means to choose $0$ or $1$ for each pair, so a sum of products becomes a product of sums:
+\[
+  Z=\sum_{G}\prod_{i<j}e^{-(\theta_i+\theta_j)a_{ij}}
+   =\prod_{i<j}\;\sum_{a=0}^{1}e^{-(\theta_i+\theta_j)a}
+   =\prod_{i<j}\left(1+e^{-\theta_i-\theta_j}\right).
+\]
+Dividing $e^{-H(G)}$ by $Z$ gives, for each pair, the factor $e^{-\theta_i-\theta_j}/(1+e^{-\theta_i-\theta_j})$ if the link is present and $1/(1+e^{-\theta_i-\theta_j})$ if it is absent. Therefore
+\begin{equation}\label{eq:ubcm-p}
+  P(G)=\prod_{i<j}p_{ij}^{a_{ij}}(1-p_{ij})^{1-a_{ij}},
+  \qquad
+  p_{ij}=\frac{e^{-\theta_i-\theta_j}}{1+e^{-\theta_i-\theta_j}}=\frac{x_ix_j}{1+x_ix_j},
+  \qquad x_i=e^{-\theta_i}.
+\end{equation}
+In words: the UBCM draws a link for every pair of nodes with a probability of its own, independently of all other pairs. We did not assume this independence. It follows from the choice of the constraints and from maximum entropy \cite{park2004statistical}. The model is also economical: there are $N(N-1)/2$ probabilities, but only $N$ parameters.
+
+\subsection{The equations for the parameters}
+The log-likelihood of the observed network is
+\begin{equation}\label{eq:ch03-ubcm-l}
+  \Lik(\theta)=\ln P(\obs{G})=-\sum_{i=1}^N\theta_i\obs{k}_i-\sum_{i<j}\ln\left(1+e^{-\theta_i-\theta_j}\right).
+\end{equation}
+Its derivative with respect to $\theta_i$ is $-\obs{k}_i+\sum_{j\neq i}p_{ij}$, which is the expected minus the observed degree, as \cref{th:likelihood} states. At the maximum these derivatives are zero:
+\begin{equation}\label{eq:ch03-ubcm-system}
+  \obs{k}_i=\sum_{j\neq i}\frac{x_ix_j}{1+x_ix_j},\qquad i=1,\dots,N.
+\end{equation}
+These are $N$ equations with $N$ unknowns. In general they are solved numerically, see \cref{ch:solving}. Four properties can be read from the formulas.
+\begin{itemize}
+  \item \emph{Only the degrees matter.} The network enters \cref{eq:ch03-ubcm-system} through its degrees. Two networks with the same degrees give the same model.
+  \item \emph{Networks with the same degrees are equally probable}, because $H(G)$ depends on the degrees only. If we keep only those networks of the ensemble that have exactly the observed degrees, all of them have the same probability. This is the microcanonical ensemble of \cref{sec:micro-canonical}.
+  \item \emph{Nodes with the same degree have the same parameter} (\cref{sec:reduction}). The karate club has 34 nodes but only 11 distinct degrees, so there are 11 unknowns.
+  \item \emph{A node without links} has $x_i=0$, that is $\theta_i=\infty$, and all its link probabilities are zero. A node that is linked to all others would need $x_i=\infty$. \Cref{sec:finite-optimum} describes all cases without a finite solution.
+\end{itemize}
+The degrees are equal to the observed ones on average only. The links are independent, so the variance of a degree is the sum of the variances of the links:
+\begin{equation}\label{eq:ch03-degree-var}
+  \Var[k_i]=\sum_{j\neq i}p_{ij}(1-p_{ij}).
+\end{equation}
+For node 34 of the karate club, with 17 links, the standard deviation is \val{ch03:sd-degree-34}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node/.style={circle,draw=main,thick,fill=main!10,minimum size=6.5mm,inner sep=0pt,font=\small}]
+\begin{scope}
+  \node[node] (n1) at (-1.5,0.9) {1}; \node[node] (n2) at (0,1.8) {2}; \node[node] (n3) at (1.5,0.9) {3};
+  \node[node] (n4) at (-1.0,-0.6) {4}; \node[node] (n5) at (1.0,-0.6) {5};
+  \draw[thick] (n4)--(n1)--(n2)--(n3)--(n5);
+  \node[font=\small] at (0,-1.4) {observed network};
+\end{scope}
+\begin{scope}[xshift=5.6cm]
+  \node[node] (m1) at (-1.5,0.9) {1}; \node[node] (m2) at (0,1.8) {2}; \node[node] (m3) at (1.5,0.9) {3};
+  \node[node] (m4) at (-1.0,-0.6) {4}; \node[node] (m5) at (1.0,-0.6) {5};
+  \draw[line width=2.4pt,main] (m1)--(m2)--(m3)--(m1);
+  \foreach \a in {m1,m2,m3} \foreach \b in {m4,m5} \draw[thick,dashed,alert] (\a)--(\b);
+  \draw[thick,dotted] (m4)--(m5);
+  \node[font=\small] at (0,-1.4) {link probabilities in the UBCM};
+\end{scope}
+\begin{scope}[xshift=8.6cm,yshift=0.6cm,font=\small]
+  \draw[line width=2.4pt,main] (0,0.7)--(0.8,0.7) node[right,black] {0.693};
+  \draw[thick,dashed,alert] (0,0)--(0.8,0) node[right,black] {0.307};
+  \draw[thick,dotted] (0,-0.7)--(0.8,-0.7) node[right,black] {0.080};
+\end{scope}
+\end{tikzpicture}
+\caption{The network of \cref{ex:ch03-path} (left) and the solution of the UBCM (right). There are three different probabilities: between two nodes with degree 2 (solid), between nodes with degrees 2 and 1 (dashed), and between the two nodes with degree 1 (dotted).}\label{fig:ch03-path}
+\end{figure}
+
+\begin{example}[Five nodes, by hand]\label{ex:ch03-path}
+Five nodes form a path (\cref{fig:ch03-path}, left). Nodes 1, 2 and 3 have degree 2, nodes 4 and 5 have degree 1. Write $x$ for the parameter of a node with degree 2 and $y$ for that of a node with degree 1. A node with degree 2 can be linked to two nodes of its own kind and to two of the other kind. A node with degree 1 can be linked to three nodes with degree 2 and to one of its own kind. \Cref{eq:ch03-ubcm-system} becomes
+\[
+  2\,\frac{x^2}{1+x^2}+2\,\frac{xy}{1+xy}=2,
+  \qquad
+  3\,\frac{xy}{1+xy}+\frac{y^2}{1+y^2}=1.
+\]
+The first equation says that the two probabilities add up to 1. Then the odds of one are the inverse of the odds of the other: $x^2\cdot xy=1$. With $u=x^2$ this gives $xy=1/u$, and $y^2=(xy)^2/x^2=1/u^3$. The second equation becomes
+\[
+  \frac{3}{1+u}+\frac{1}{1+u^3}=1.
+\]
+We multiply by $1+u^3=(1+u)(1-u+u^2)$ and find $3(1-u+u^2)+1=1+u^3$, or $u^3-3u^2+3u-1=2$. The left side is $(u-1)^3$, so $u=1+\sqrt[3]{2}\approx 2.260$. The link probabilities are
+\[
+  \text{degrees 2 and 2: } \frac{u}{1+u}=0.693,\qquad
+  \text{2 and 1: } \frac{1}{1+u}=0.307,\qquad
+  \text{1 and 1: } \frac{1}{1+u^3}=0.080.
+\]
+Check: $2(0.693)+2(0.307)=2$ and $3(0.307)+0.080=1.00$.
+
+Two observations. First, the pairs 1--2 and 1--3 have the same probability, although only the first is linked in the data. The model knows the degrees and nothing else. Second, seven of the $2^{10}=1024$ possible networks have exactly the observed degrees: the six paths with nodes 4 and 5 at the ends, and a triangle of 1, 2, 3 together with a separate link 4--5. Each of them has probability $0.693^2\cdot0.307\cdot0.307^2\cdot0.693^4\cdot0.920=0.0029$. Together they have probability 0.021. The degrees are correct on average, but only 2\,\% of the networks in the ensemble have all of them correct.
+\end{example}
+
+\subsection{What the parameters mean}
+The \emph{odds} of an event with probability $p$ are $p/(1-p)$. \Cref{eq:ubcm-p} takes its shortest form in terms of the odds:
+\begin{equation}\label{eq:ch03-odds}
+  \frac{p_{ij}}{1-p_{ij}}=x_ix_j,
+  \qquad
+  \ln\frac{p_{ij}}{1-p_{ij}}=-\theta_i-\theta_j.
+\end{equation}
+Each node has a number $x_i$, sometimes called its \emph{fitness}, and the odds of a link are the product of the two numbers. If $x_i$ is twice as large as $x_j$, then the odds of a link to any third node are twice as large for $i$ as for $j$. A node with more links has a larger $x$ (\cref{ex:ch03-order}). In the karate club $x$ ranges from \val{ch03:x-12} for the member with one friend to \val{ch03:x-34} for node 34, the member with 17.
+
+The same formula appears in several fields under different names.
+\begin{itemize}
+  \item In statistics, \cref{eq:ch03-odds} is a logistic regression with one coefficient for each node. The model is called the \emph{$\beta$-model}, with $\beta_i=-\theta_i$ \cite{chatterjee2011random,rinaldo2013maximum}.
+  \item In physics, $p_{ij}=1/(e^{\theta_i+\theta_j}+1)$ is the \emph{Fermi-Dirac} formula for the occupation of an energy level by particles that cannot share a level. Here a pair of nodes is the level and a link is the particle: a pair has at most one link \cite{park2004statistical}. If a pair could have any number of links, the formula would be different. That case returns as integer weights in \cref{ch:integer-weights}.
+\end{itemize}
+
+\needroom{5.5cm}
+\begin{injulia}[the UBCM of the karate club]
+\begin{jl}
+using MaxEntropyGraphs, Graphs
+G = smallgraph(:karate)
+m = UBCM(G)                   # only the degrees of G are used
+solve_model!(m)               # finds the parameters
+constraint_residual(m)        # largest error of an expected degree
+degree(m, 34)                 # expected degree of node 34: 17
+set_Ĝ!(m)                     # stores the matrix of link probabilities in m.Ĝ
+m.Ĝ[1, 34]                    # probability of the link 1-34
+networks = rand(m, 1_000)     # 1000 networks from the ensemble
+\end{jl}
+\end{injulia}
+
+The residual is about \val{ch03:residual}: the solver works to a tolerance, and \cref{ch:solving} explains how to judge it. The two most popular members, nodes 1 and 34, are the leaders of the two sides in the conflict that split the club. The model gives them a link with probability \val{ch03:p-1-34}, but they are not linked. This is an example of a deviation that the degrees do not explain. For a single pair chosen after looking at the data this is not yet evidence. \Cref{ch:significance} shows how to test many pairs.
+
+\section{Sparse networks and the formula \texorpdfstring{$k_ik_j/2L$}{kikj/2L}}\label{sec:chung-lu}
+
+Many texts use $p_{ij}=k_ik_j/2L$ as the probability of a link in a network with given degrees. The model with these probabilities is known as the \emph{Chung-Lu model} \cite{chung2002average}. It is not a different principle: it is an approximation of the UBCM for sparse networks. We derive it in two steps to see what is neglected.
+
+\emph{Step 1: small probabilities.} If $x_ix_j$ is much smaller than 1, then $p_{ij}=x_ix_j/(1+x_ix_j)\approx x_ix_j$. The approximation is always too large, and its relative error $(x_ix_j-p_{ij})/p_{ij}$ is exactly $x_ix_j$.
+
+\emph{Step 2: no dominant node.} With step 1, \cref{eq:ch03-ubcm-system} reads $\obs{k}_i\approx x_i\,(S-x_i)$, where $S=\sum_jx_j$. If every $x_i$ is small compared with the sum $S$, then $\obs{k}_i\approx x_iS$. Summing over all nodes gives $2L=S^2$. Hence $x_i\approx \obs{k}_i/\sqrt{2L}$ and
+\begin{equation}\label{eq:ch03-chung-lu}
+  p_{ij}\approx\frac{\obs{k}_i\obs{k}_j}{2L}.
+\end{equation}
+The approximation needs no solver. It is accurate if $\obs{k}_i\obs{k}_j$ is small compared with $2L$ for all pairs. It fails for pairs of \emph{hubs}, i.e.\ nodes with many links, and those pairs are often the interesting ones.
+
+\needroom{3cm}
+\begin{pitfall}[$k_ik_j/2L$ is not a probability]
+Before you use \cref{eq:ch03-chung-lu}, check that the product of the two largest degrees is smaller than $2L$. Even then the degrees are not exact in a network without self-loops: the sum over $j\neq i$ is $\obs{k}_i-(\obs{k}_i)^2/2L$, because the missing part belongs to $j=i$.
+\par\smallskip
+
+What $k_ik_j/2L$ does describe is an expected \emph{number} of links. Cut every link in two halves and join the $2L$ halves at random \cite{newman2001random}. Each of the $k_i$ halves of node $i$ meets a half of node $j$ with probability $k_j/(2L-1)$, so the expected number of links between $i$ and $j$ is $k_ik_j/(2L-1)$. An expected number can be larger than 1, because this procedure allows several links between the same two nodes.
+\end{pitfall}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={$k_ik_j/2L$},ylabel={$p_{ij}$ in the UBCM},xmin=0,xmax=1.85,ymin=0,ymax=1.1,
+  legend style={at={(0.98,0.05)},anchor=south east,draw=none},legend cell align=left]
+\addplot[only marks,mark=*,mark size=1.7pt,main] table[x=cl,y=p]{generated/ch03-chunglu.dat};
+\addplot[gray,dashed,thick,domain=0:1.1] {x};
+\addplot[alert,thick,domain=0:1.85] {1};
+\legend{pair of degrees,both formulas equal,largest possible probability}
+\end{axis}
+\end{tikzpicture}
+\caption{Karate club: the probability of a link in the UBCM against the approximation $k_ik_j/2L$. One point for each pair of degrees. Near the origin both values are small, but they are not equal: the UBCM gives a lower probability to two nodes with few links, and a higher one to a hub and a node with few links. For large values the UBCM stays below 1, while the approximation does not. To keep the degrees correct, the UBCM gives higher probabilities to the pairs in between.}\label{fig:ch03-chunglu}
+\end{figure}
+
+\begin{example}[Karate club]\label{ex:ch03-karate-cl}
+\Cref{fig:ch03-chunglu} compares the two formulas for all pairs of degrees. For nodes 1 and 34 the approximation gives $16\cdot17/156=\val{ch03:cl-1-34}$. This is not a probability. The value exceeds 1 for five pairs of nodes. If we replace such values by 1, the expected degree of node 34 is \val{ch03:cl-degree-34} instead of 17, and the expected number of links is \val{ch03:cl-links} instead of 78.
+
+The errors can change the sign of a deviation. The karate club has \val{ch03:triangles-observed} triangles. The Chung-Lu model with values cut off at 1 expects \val{ch03:triangles-cl}, so the network seems to have more triangles than expected. The UBCM expects \val{ch03:triangles-ubcm}, so the network has fewer. The sign of the deviation depends on whether the degrees are treated correctly. Both deviations are smaller than one standard deviation, so neither is surprising. For a metric with smaller fluctuations the same error can change the conclusion.
+\end{example}
+
+\section{Do hubs avoid each other?}\label{sec:ch03-annd}
+
+We return to the first question. Recall from \cref{sec:metrics} that the \emph{average nearest neighbour degree} (ANND) of node $i$ is the average degree of its neighbours, $\sum_ja_{ij}k_j/k_i$. If it decreases with the degree, the network is called \emph{disassortative}.
+
+The sparse approximation predicts no trend at all. Insert \cref{eq:ch03-chung-lu}, including the term $j=i$:
+\begin{equation}\label{eq:ch03-annd-flat}
+  \frac{1}{k_i}\sum_j\frac{k_ik_j}{2L}\,k_j=\frac{\sum_jk_j^2}{2L}.
+\end{equation}
+The right side does not depend on $i$. (We inserted the expected degree $k_j$ for every neighbour. A neighbour of $i$ certainly has its link with $i$, so its average degree is about $k_j+1$ and the true level is about 1 higher. It is still the same for all $i$.) With this formula as a reference, each decreasing trend looks like a tendency of hubs to avoid each other.
+
+The UBCM predicts something else. We draw 10\,000 networks and compute the ANND of all nodes in each of them. A node without links has no neighbours. Here we leave it out of the average for that network, instead of setting its ANND to 0. \Cref{fig:ch03-annd} shows the result.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[height=0.42\textwidth,xlabel={degree $k$},ylabel={average degree of the neighbours},xmin=0,xmax=18,ymin=0,ymax=22,
+  legend style={at={(0.98,0.98)},anchor=north east,draw=none},legend cell align=left]
+\addplot[main,thick,mark=*,mark size=1.6pt,error bars/.cd,y dir=both,y explicit]
+  table[x=k,y=mean,y error plus expr=\thisrow{high}-\thisrow{mean},y error minus expr=\thisrow{mean}-\thisrow{low}]{generated/ch03-annd.dat};
+\addplot[only marks,mark=square*,mark size=2.2pt,alert] table[x=k,y=obs]{generated/ch03-annd.dat};
+\addplot[gray,dashed,thick] table[x=k,y=annd]{generated/ch03-annd-sparse.dat};
+\legend{UBCM,observed,sparse approximation}
+\end{axis}
+\end{tikzpicture}
+\caption{Karate club: average degree of the neighbours, averaged over all nodes with degree $k$. The bars contain the middle 95\,\% of the samples. The UBCM already predicts a decrease. The observed values lie within the range of the samples for most degrees. For the two largest hubs they lie just below it.}\label{fig:ch03-annd}
+\end{figure}
+
+The expected ANND decreases from about \val{ch03:annd-mean-2} for nodes with two links to \val{ch03:annd-mean-17} for node 34. So the degrees alone make the network disassortative. The reason is that a pair has at most one link. A hub cannot satisfy its large degree with a few other hubs. After one link to each of them, it needs many nodes with few links.
+
+What remains is a small effect at the hubs. The neighbours of node 34 have \val{ch03:annd-obs-17} links on average, and 95\,\% of the samples lie between \val{ch03:annd-low-17} and \val{ch03:annd-high-17}. One number for the whole network confirms this. The \emph{assortativity coefficient} is the correlation between the degrees at the two ends of a link. It is \val{ch03:assort-obs} for the karate club. Random networks with the same density, but without the same degrees, have $\val{ch03:assort-er}\pm\val{ch03:assort-er-sd}$ (mean and standard deviation). The UBCM gives $\val{ch03:assort-ubcm}\pm\val{ch03:assort-ubcm-sd}$. The larger part of the correlation follows from the degrees. The rest is unusual, as only about \val{ch03:assort-share}\,\% of the samples are at least as disassortative as the data.
+
+The karate club has no isolated member, but a network drawn from the UBCM has on average \val{ch03:isolated} of them. This is a consequence of constraints that hold on average (\cref{sec:micro-canonical}). It is also the reason why metrics that divide by a degree need care (\cref{ch:variance}).
+
+\section{Directed networks: the DBCM}\label{sec:ch03-dbcm}
+
+In a directed network the links $i\to j$ and $j\to i$ are different. A node has an out-degree $\kout_i=\sum_{j\neq i}a_{ij}$ and an in-degree $\kin_i=\sum_{j\neq i}a_{ji}$. The \emph{directed binary configuration model} (DBCM) constrains both, with parameters $\alpha_i$ and $\beta_i$:
+\[
+  H(G)=\sum_i\left[\alpha_i\kout_i(G)+\beta_i\kin_i(G)\right]=\sum_{i\neq j}(\alpha_i+\beta_j)\,a_{ij}.
+\]
+The last step uses that the link $i\to j$ counts in the out-degree of $i$ and in the in-degree of $j$. The sum runs over all $N(N-1)$ \emph{ordered} pairs. The same calculation as before gives
+\begin{equation}\label{eq:dbcm-p}
+  Z=\prod_{i\neq j}\left(1+e^{-\alpha_i-\beta_j}\right),
+  \qquad
+  p_{ij}=\frac{x_iy_j}{1+x_iy_j},
+  \qquad x_i=e^{-\alpha_i},\quad y_i=e^{-\beta_i}.
+\end{equation}
+The number $x_i$ measures how strongly node $i$ sends links, and $y_j$ how strongly node $j$ receives them. In general $p_{ij}\neq p_{ji}$. The log-likelihood is
+\begin{equation}\label{eq:ch03-dbcm-l}
+  \Lik(\alpha,\beta)=-\sum_i\left[\alpha_i\,k^{\mathrm{out},*}_i+\beta_i\,k^{\mathrm{in},*}_i\right]-\sum_{i\neq j}\ln\left(1+e^{-\alpha_i-\beta_j}\right),
+\end{equation}
+and its maximum satisfies $2N$ equations:
+\begin{equation}\label{eq:ch03-dbcm-system}
+  k^{\mathrm{out},*}_i=\sum_{j\neq i}\frac{x_iy_j}{1+x_iy_j},
+  \qquad
+  k^{\mathrm{in},*}_i=\sum_{j\neq i}\frac{x_jy_i}{1+x_jy_i}.
+\end{equation}
+
+Two remarks. First, only the sums $\alpha_i+\beta_j$ appear in the probabilities. If we add a constant $c$ to all $\alpha_i$ and subtract it from all $\beta_i$, nothing changes. The model has $2N$ parameters, but one of them is redundant. \Cref{sec:gauge} treats this freedom. It has no effect on the probabilities, but it matters when parameters are counted or compared. Second, nodes that only send or only receive links are common. In the food web of the Chesapeake Bay, where a link from $i$ to $j$ means that carbon flows from $i$ to $j$ (for example because $j$ feeds on $i$), the node for the input of the system has no incoming links, and the nodes for its output and for respiration have no outgoing links. The parameters that belong to these zero degrees are infinite, and the corresponding probabilities are zero.
+
+\needroom{3cm}
+\begin{pitfall}[directed data in an undirected model]
+The degree of a node in a directed graph object is often defined as $\kout_i+\kin_i$. For the undirected version of the network this is wrong if links are returned: the pair $i\leftrightarrow j$ is one undirected link, but it is counted twice. An earlier version of the package made this error when a directed graph was given to the UBCM. Before you use an undirected model, convert the network explicitly, and check that the sum of the degrees is twice the number of linked pairs.
+\end{pitfall}
+
+\section{Reciprocity and the RBCM}\label{sec:reciprocity}
+
+\subsection{What the DBCM says about returned links}
+A link $i\to j$ is \emph{reciprocated} (or \emph{returned}) if the link $j\to i$ is also present. Let $L^{\rr}=\sum_{i\neq j}a_{ij}a_{ji}$ be the number of reciprocated links. It counts both links of a pair. The reciprocity of the network is $r=L^{\rr}/L$ (\cref{sec:metrics}).
+
+In the DBCM the two directions are independent, so $\avg{a_{ij}a_{ji}}=p_{ij}p_{ji}$. A \emph{dyad} is an unordered pair of nodes together with its two possible links. Different dyads are independent, and $L^{\rr}$ is twice the number of dyads with both links. Therefore
+\begin{equation}\label{eq:ch03-recip}
+  \avg{L^{\rr}}=2\sum_{i<j}p_{ij}p_{ji},
+  \qquad
+  \Var[L^{\rr}]=4\sum_{i<j}p_{ij}p_{ji}\left(1-p_{ij}p_{ji}\right).
+\end{equation}
+
+\begin{table}[ht]
+\centering\small
+\caption{Reciprocated links in two networks: observed, and mean $\pm$ standard deviation under the two models. The density is $L/N(N-1)$. The z-score is the difference between the observed and the expected number in the DBCM, divided by the standard deviation.}\label{tab:ch03-recip}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+ & $L$ & density & $r$ & observed $L^{\rr}$ & DBCM & z & RBCM \\ \midrule
+Rhesus macaques & \val{ch03:rhesus-links} & \val{ch03:rhesus-density} & \val{ch03:rhesus-r} & \val{ch03:rhesus-rec} & $\val{ch03:rhesus-dbcm-rec}\pm\val{ch03:rhesus-dbcm-rec-sd}$ & \val{ch03:rhesus-dbcm-z} & $\val{ch03:rhesus-rbcm-rec}\pm\val{ch03:rhesus-rbcm-rec-sd}$ \\
+Chesapeake Bay & \val{ch03:food-links} & \val{ch03:food-density} & \val{ch03:food-r} & \val{ch03:food-rec} & $\val{ch03:food-dbcm-rec}\pm\val{ch03:food-dbcm-rec-sd}$ & \val{ch03:food-dbcm-z} & $\val{ch03:food-rbcm-rec}\pm\val{ch03:food-rbcm-rec-sd}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:ch03-recip} answers the second question of the introduction. In the group of macaques \val{ch03:rhesus-rec} of the \val{ch03:rhesus-links} links are returned. The DBCM expects \val{ch03:rhesus-dbcm-rec}, a reciprocity of \val{ch03:rhesus-dbcm-r}. Most of the high reciprocity is a consequence of a dense network with unequal degrees. But the observed number is still \val{ch03:rhesus-dbcm-z} standard deviations higher: the monkeys return favours more often than their numbers of links explain.
+
+The food web has a reciprocity of only \val{ch03:food-r}. It is tempting to say that the nodes avoid mutual links. The table shows that this is wrong. The DBCM expects \val{ch03:food-dbcm-r}, so the observed value is what a sparse network with these degrees gives. A reciprocity is high or low only in comparison with a null model.
+
+\subsection{Four states of a dyad}
+For the macaques, the DBCM predicts too few returned links. Other patterns that contain returned links can then be predicted wrongly as well. To study such patterns, we want a null model that has the correct number of returned links for each node. This is the \emph{reciprocal binary configuration model} (RBCM), also called reciprocal configuration model \cite{squartini2011analytical}. Its constraints are three numbers per node: the links that only leave, the links that only enter, and the returned links,
+\[
+  k^{\ro}_i=\sum_{j\neq i}a_{ij}(1-a_{ji}),\qquad
+  k^{\ri}_i=\sum_{j\neq i}a_{ji}(1-a_{ij}),\qquad
+  k^{\rr}_i=\sum_{j\neq i}a_{ij}a_{ji}.
+\]
+They contain the constraints of the DBCM, because $\kout_i=k^{\ro}_i+k^{\rr}_i$ and $\kin_i=k^{\ri}_i+k^{\rr}_i$.
+
+The constraints now contain products $a_{ij}a_{ji}$, so the Hamiltonian is not a sum over single links. It is still a sum over dyads, and this is sufficient. A dyad has four states (\cref{fig:ch03-dyad}). With parameters $\alpha_i,\beta_i,\gamma_i$ for the three constraints, the contribution of the dyad $\{i,j\}$ to $H(G)$ is $\alpha_i+\beta_j$ in state $\ro$, $\alpha_j+\beta_i$ in state $\ri$, $\gamma_i+\gamma_j$ in state $\rr$, and $0$ in state $\rn$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node/.style={circle,draw=main,thick,fill=main!10,minimum size=6.5mm,inner sep=0pt,font=\small},>={Stealth[length=2.4mm]},font=\small]
+\foreach \s/\x/\name/\w/\c in {1/0/{\ro}/{x_iy_j}/{k^{\ro}_i,\;k^{\ri}_j},2/3.6/{\ri}/{x_jy_i}/{k^{\ri}_i,\;k^{\ro}_j},3/7.2/{\rr}/{z_iz_j}/{k^{\rr}_i,\;k^{\rr}_j},4/10.8/{\rn}/{1}/{\text{none}}}{
+  \node[node] (a\s) at (\x,0) {$i$}; \node[node] (b\s) at (\x+1.8,0) {$j$};
+  \node at (\x+0.9,0.75) {state $\name$};
+  \node at (\x+0.9,-0.75) {weight $\w$};
+  \node at (\x+0.9,-1.25) {counts in $\c$};
+}
+\draw[->,thick] (a1)--(b1); \draw[->,thick] (b2)--(a2);
+\draw[->,thick] (a3) to[bend left=18] (b3); \draw[->,thick] (b3) to[bend left=18] (a3);
+\end{tikzpicture}
+\caption{The four states of a dyad in the RBCM. The probability of a state is its weight divided by the sum of the four weights.}\label{fig:ch03-dyad}
+\end{figure}
+
+The sum over all networks is a product over the dyads of a sum over the four states:
+\begin{equation}\label{eq:rbcm-states}
+\begin{gathered}
+  Z=\prod_{i<j}Z_{ij},\qquad Z_{ij}=1+x_iy_j+x_jy_i+z_iz_j,\\[2pt]
+  p^{\ro}_{ij}=\frac{x_iy_j}{Z_{ij}},\qquad
+  p^{\ri}_{ij}=\frac{x_jy_i}{Z_{ij}},\qquad
+  p^{\rr}_{ij}=\frac{z_iz_j}{Z_{ij}},\qquad
+  p^{\rn}_{ij}=\frac{1}{Z_{ij}},
+\end{gathered}
+\end{equation}
+with $x_i=e^{-\alpha_i}$, $y_i=e^{-\beta_i}$ and $z_i=e^{-\gamma_i}$. In the DBCM each dyad is two independent tosses of a coin. In the RBCM it is one throw of a die with four faces. The log-likelihood and the equations are
+\begin{equation}\label{eq:ch03-rbcm-l}
+  \Lik(\alpha,\beta,\gamma)=-\sum_i\left[\alpha_ik^{\ro,*}_i+\beta_ik^{\ri,*}_i+\gamma_ik^{\rr,*}_i\right]-\sum_{i<j}\ln Z_{ij},
+\end{equation}
+\begin{equation}\label{eq:ch03-rbcm-system}
+  k^{\ro,*}_i=\sum_{j\neq i}p^{\ro}_{ij},\qquad
+  k^{\ri,*}_i=\sum_{j\neq i}p^{\ri}_{ij},\qquad
+  k^{\rr,*}_i=\sum_{j\neq i}p^{\rr}_{ij}.
+\end{equation}
+
+The probability of a link is $\avg{a_{ij}}=p^{\ro}_{ij}+p^{\rr}_{ij}$. The two links of a dyad are in general \emph{not} independent. Their covariance is
+\begin{equation}\label{eq:ch03-rbcm-cov}
+  \Cov[a_{ij},a_{ji}]=p^{\rr}_{ij}-\avg{a_{ij}}\avg{a_{ji}}=p^{\rr}_{ij}\,p^{\rn}_{ij}-p^{\ro}_{ij}\,p^{\ri}_{ij}
+\end{equation}
+(\cref{ex:ch03-covariance}). Links of different dyads remain independent. Many results in later chapters rest on this: \emph{in all models of this text, dyads are independent}.
+
+\needroom{3cm}
+\begin{pitfall}[products of expected values]
+In the RBCM, $\avg{a_{ij}a_{ji}}$ is $p^{\rr}_{ij}$ and not $\avg{a_{ij}}\avg{a_{ji}}$. If you compute the reciprocity from the matrix of link probabilities of the macaques, you find \val{ch03:rhesus-rbcm-plugin}. The model reproduces the observed \val{ch03:rhesus-r}. In code: use \code{reciprocity(m)} and not \code{reciprocity(m.Ĝ)}. The same holds for every metric that contains both directions of a dyad, such as the counts of motifs.
+\end{pitfall}
+
+\subsection{The DBCM is a special case}
+\begin{proposition}\label{th:ch03-nested}
+The RBCM with $\gamma_i=\alpha_i+\beta_i$ for all $i$ is the DBCM with the parameters $\alpha_i,\beta_i$. Conversely, if all parameters are finite and $N\geq3$, the two links are independent in every dyad only if $\gamma_i=\alpha_i+\beta_i$ for all $i$.
+\end{proposition}
+\begin{proof}
+With $\gamma_i=\alpha_i+\beta_i$ we have $z_iz_j=x_iy_i\,x_jy_j=(x_iy_j)(x_jy_i)$, so that $Z_{ij}=(1+x_iy_j)(1+x_jy_i)$. The four probabilities in \cref{eq:rbcm-states} are then the products $p_{ij}(1-p_{ji})$, $(1-p_{ij})p_{ji}$, $p_{ij}p_{ji}$ and $(1-p_{ij})(1-p_{ji})$ of the DBCM.
+
+For the converse, two binary variables are independent if and only if their covariance is zero. By \cref{eq:ch03-rbcm-cov} this means $z_iz_j=w_iw_j$ for every pair, with $w_i=x_iy_i$. Take three different nodes $i,j,k$. Then
+\[
+  z_i^2=\frac{(z_iz_j)(z_iz_k)}{z_jz_k}=\frac{(w_iw_j)(w_iw_k)}{w_jw_k}=w_i^2 .
+\]
+Hence $z_i=x_iy_i$, which is $\gamma_i=\alpha_i+\beta_i$.
+\end{proof}
+
+What does the extra parameter measure? Insert $k^{\ro}_i=\kout_i-k^{\rr}_i$ and $k^{\ri}_i=\kin_i-k^{\rr}_i$ in the Hamiltonian:
+\[
+  \alpha_ik^{\ro}_i+\beta_ik^{\ri}_i+\gamma_ik^{\rr}_i=\alpha_i\kout_i+\beta_i\kin_i+\rho_ik^{\rr}_i,\qquad \rho_i=\gamma_i-\alpha_i-\beta_i .
+\]
+So $\rho_i$ belongs to the constraint that the RBCM adds to the DBCM, and the DBCM has $\rho_i=0$. The parameter appears in the ratio
+\begin{equation}\label{eq:ch03-rho}
+  \frac{p^{\rr}_{ij}\,p^{\rn}_{ij}}{p^{\ro}_{ij}\,p^{\ri}_{ij}}=\frac{z_iz_j}{x_iy_j\,x_jy_i}=e^{-\rho_i-\rho_j}.
+\end{equation}
+If $\rho_i+\rho_j<0$, links between $i$ and $j$ are returned more often than independent links would be. If it is positive, they are returned less often. If all $\rho_i$ are equal, the constraints are the out-degrees, the in-degrees and the total number of reciprocated dyads. This is the $p_1$ model of Holland and Leinhardt \cite{holland1981exponential}. \Cref{ex:ch02-rhesus} used the same constraint in a model without the degrees. Its parameter $\rho$ belongs to a dyad, so it corresponds to the sum $\rho_i+\rho_j$ here. (Holland and Leinhardt use the opposite sign.)
+
+\needroom{3cm}
+\begin{pitfall}[a network without returned links]
+It seems natural that the RBCM becomes the DBCM if the network has no reciprocated links. This is wrong, although an earlier version of the package said so in a warning. If $k^{\rr,*}_i=0$ for all $i$, the solution is $z_i=0$: \emph{no} network of the RBCM has a returned link. The DBCM does not know that returned links are absent, and expects some. The two models coincide if every node has as many returned links as the DBCM expects, not if it has none.
+\end{pitfall}
+
+\begin{example}[A directed ring, by hand]\label{ex:ch03-ring4}
+Consider $1\to2\to3\to4\to1$. Each node has out-degree 1 and in-degree 1, and no link is returned. All nodes have the same constraints, so all dyads have the same probabilities.
+
+\emph{DBCM.} From $1=3p$ we get $p=1/3$ for each of the twelve possible links. A dyad has both links with probability $1/9$. There are six dyads, so we expect $2/3$ of a reciprocated dyad, although the data have none.
+
+\emph{RBCM.} From $1=3p^{\ro}$ and $1=3p^{\ri}$ we get $p^{\ro}=p^{\ri}=1/3$. From $0=3p^{\rr}$ we get $p^{\rr}=0$, and so $p^{\rn}=1/3$. No network of the ensemble has a reciprocated dyad.
+
+In both models each link has probability $1/3$. The difference is in how links are combined within a dyad. The RBCM gives the observed ring the probability $(1/3)^6=0.0014$. The DBCM gives it $(2/9)^4(4/9)^2=0.0005$, because the four linked dyads have probability $\frac13\cdot\frac23$ each and the two empty ones $\left(\frac23\right)^2$. A model with more constraints fits the data better. Whether the improvement is worth the extra parameters is the subject of \cref{ch:comparing}.
+\end{example}
+
+\subsection{What reciprocity explains, and what it does not}\label{sec:ch03-choice}
+Which other patterns does reciprocity explain? The 13 motifs of \cref{fig:motifs} are the possible ways in which three nodes can be connected. \Cref{fig:ch03-motifs} shows a z-score for each of them in both networks, first with the DBCM as null model, then with the RBCM. The standard deviations are exact (\cref{ch:motifs}).
+
+\begin{figure}[ht]
+\centering
+\pgfplotsset{motifaxis/.style={width=0.5\textwidth,height=0.4\textwidth,xmin=0.3,xmax=13.7,ymin=-4,ymax=5.4,xtick={1,...,13},
+  x tick label style={font=\scriptsize},xlabel={motif},title style={font=\small},extra y ticks={-2,2},extra y tick labels={},extra y tick style={grid=major,major grid style={gray,dashed}}}}
+\begin{tikzpicture}
+\begin{axis}[motifaxis,ylabel={z-score},title={Rhesus macaques},legend style={at={(0.02,0.98)},anchor=north west,draw=none},legend cell align=left]
+\addplot[only marks,mark=*,mark size=2pt,main] table[x expr=\thisrow{motif}-0.13,y=dbcm]{generated/ch03-motifs-rhesus.dat};
+\addplot[only marks,mark=square,mark size=2.2pt,thick,alert] table[x expr=\thisrow{motif}+0.13,y=rbcm]{generated/ch03-motifs-rhesus.dat};
+\addplot[black,thin,domain=0.3:13.7] {0};
+\legend{DBCM,RBCM}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[motifaxis,width=0.47\textwidth,title={Chesapeake Bay food web}]
+\addplot[only marks,mark=*,mark size=2pt,main] table[x expr=\thisrow{motif}-0.13,y=dbcm]{generated/ch03-motifs-food.dat};
+\addplot[only marks,mark=square,mark size=2.2pt,thick,alert] table[x expr=\thisrow{motif}+0.13,y=rbcm]{generated/ch03-motifs-food.dat};
+\addplot[black,thin,domain=0.3:13.7] {0};
+\end{axis}
+\end{tikzpicture}
+\caption{z-scores of the 13 motifs with two null models. The dashed lines are at $\pm2$. Values that are large with the DBCM (dots) become small with the RBCM (squares), in both networks.}\label{fig:ch03-motifs}
+\end{figure}
+
+With the DBCM, the group of macaques has too many of motif 8, in which a node has returned links with two others that are not linked to each other ($z=\val{ch03:rhesus-dbcm-m8}$). It has too few of motifs 2, 5 and 10, which contain two or three one-way links. With the RBCM, the largest z-score in absolute value is \val{ch03:rhesus-rbcm-maxz}. Once the numbers of one-way and of returned links of each monkey are known, nothing remarkable is left at the level of three nodes. In the food web, motif 12 has $z=\val{ch03:food-dbcm-m12}$ with the DBCM and \val{ch03:food-rbcm-m12} with the RBCM. The total number of returned links was as expected in this network, but the RBCM also knows \emph{which} nodes have them: all six reciprocated dyads contain node 35 or node 36. These are not species but the pools of organic carbon in the water and in the sediment, with which several organisms exchange carbon in both directions.
+
+The two models answer different questions.
+\begin{itemize}
+  \item Use the \textbf{DBCM} to ask whether reciprocity itself is surprising. The RBCM cannot answer this. Its expected number of returned links is always equal to the observed number, because it is a constraint (last column of \cref{tab:ch03-recip}). A model cannot test its own constraints.
+  \item Use the \textbf{RBCM} to ask whether a larger pattern, such as a motif, is more than a consequence of reciprocity.
+\end{itemize}
+If a motif deviates from the DBCM but not from the RBCM, the finding is about pairs of nodes and not about triples.
+
+\needroom{5.5cm}
+\begin{injulia}[reciprocity in both models]
+\begin{jl}
+using MaxEntropyGraphs, Graphs
+G = SimpleDiGraph(rhesus_macaques())            # drop the weights
+dbcm, rbcm = DBCM(G), RBCM(G)
+solve_model!(dbcm); solve_model!(rbcm)
+
+reciprocated_links(G)                           # observed: 84
+metric_mean(dbcm, reciprocated_links)           # expected in the DBCM
+metric_sigma(dbcm, reciprocated_links, method=:exact)
+metric_mean(rbcm, reciprocated_links)           # a constraint: again 84
+metric_zscore(rbcm, motifs, method=:exact)      # z-scores of the 13 motifs
+\end{jl}
+\end{injulia}
+
+\begin{keypoints}
+\begin{itemize}
+  \item Constraints that are sums over pairs of nodes give models in which the pairs are independent. The UBCM draws each link with probability $x_ix_j/(1+x_ix_j)$, the DBCM with $x_iy_j/(1+x_iy_j)$. The RBCM draws one of four states for each dyad.
+  \item The parameters are chosen such that the expected constraints are equal to the observed ones. The degrees of a single sample fluctuate around these values.
+  \item The formula $k_ik_j/2L$ is the limit of the UBCM for small probabilities. It fails for pairs of hubs, where it can exceed 1.
+  \item Degrees alone produce patterns: disassortativity, triangles and returned links. Compare with a null model before you give such a pattern a meaning.
+  \item The DBCM is the RBCM with $\gamma_i=\alpha_i+\beta_i$. A network without returned links is not this case.
+  \item The DBCM tests reciprocity. The RBCM takes it as given and tests what lies beyond it.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch03-by-hand}
+(a) The toy network of \cref{ex:ch01-toy} has the links 1--2, 1--3, 2--3, 1--4 and 4--5, so its degrees are $(3,2,2,2,1)$. Show that $x=(5,1,1,1,\tfrac15)$ solves the UBCM. (b) Compute the probability of the toy network. \Cref{ex:ch01-six} shows that six networks have these degrees. What is the probability that a sample is one of them? (c) A UBCM with three nodes has the parameters $x=(2,1,\tfrac12)$. Compute the expected degrees. Could these parameters come from one observed network?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-regular}
+All nodes of an undirected network have the same degree $k$, with $0<k<N-1$. Show that the UBCM is the Erdős-Rényi model with $p=k/(N-1)$, and compute $x$. What do you conclude about the use of the UBCM for a network in which all degrees are almost equal?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-order}
+Consider a UBCM with $N\geq3$ nodes and finite parameters. Show that $\obs{k}_i>\obs{k}_j$ if and only if $x_i>x_j$. \emph{Hint:} subtract the equations for $i$ and $j$ in \cref{eq:ch03-ubcm-system}.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-chung-lu}
+(a) Show that the probabilities $k_ik_j/2L$ give an expected degree of $k_i-k_i^2/2L$ if self-loops are excluded. (b) Compute $k_ik_j/2L$ for the path of five nodes of \cref{ex:ch03-path} and compare with the UBCM. How many links does the approximation expect? (c) A network has 1000 nodes, 3000 links and one hub with 300 links. What is the largest degree that a second node can have before the approximation gives a value above 1? What does the formula with odds, $p=x_ix_j/(1+x_ix_j)$, give for two nodes with $x_i=x_j=\sqrt{2}$, and what does the approximation $x_ix_j$ give?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-ring}
+Generalise \cref{ex:ch03-ring4} to a directed ring of $N\geq4$ nodes. How many reciprocated dyads do the DBCM and the RBCM expect? What happens for large $N$? The ring is observed at two sizes, $N=4$ and $N=1000$. For which of them is the absence of returned links more surprising under the DBCM?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-covariance}
+Derive the second form of \cref{eq:ch03-rbcm-cov}. For which sign of $\rho_i+\rho_j$ is the covariance positive?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-chain}
+A food chain is the directed network $1\to2\to\dots\to N$. (a) Take $N=3$. Write the equations of the DBCM and show that two link probabilities must be 1. Why is this impossible with finite parameters? How many networks have the same out- and in-degrees? (b) Take $N=4$. Nodes 2 and 3 have the same degrees, so $p_{23}=p_{32}$. Call this number $q$. Express the other probabilities in $q$, and use the odds to show that $2(1-q)^4=q^3(2q-1)$. Check that $q\approx0.607$. (c) How many reciprocated dyads does the DBCM expect for $N=4$? Which network with a reciprocated dyad is as probable as the chain?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-interpretation}
+Comment on each statement.
+(a) ``In the karate club the average degree of the neighbours decreases with the degree. Popular members therefore avoid each other.''
+(b) ``Under the RBCM, the number of returned links in the group of macaques is exactly as expected. The monkeys therefore do not return favours more often than by chance.''
+(c) ``The reciprocity is 0.76 among the macaques and 0.07 in the food web. The food web therefore has a tendency against mutual links.''
+\end{exercise}
+
+\begin{exercise}\label{ex:ch03-julia}
+The package contains two food webs with the same reciprocity: \code{chesapeakebay()} and \code{everglades()}. (a) Remove the self-loops and check that both have $r=\val{ch03:food-r3}$. (b) Compute the expected number of returned links under the DBCM and its standard deviation, with \code{metric\_mean} and \code{metric\_sigma}, for both networks. (c) Verify \cref{eq:ch03-recip} for one of them with the matrix of link probabilities. (d) What do you conclude about the two networks?
+\end{exercise}
