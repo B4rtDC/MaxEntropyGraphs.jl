@@ -229,13 +229,17 @@ end
 
 Numerically stable evaluation of `log(1 + exp(x))` (the softplus function).
 
-Computed as `max(x, 0) + log1p(exp(-abs(x)))`, which is mathematically identical to
-`log(1 + exp(x))` but avoids overflow for large positive `x` (hub nodes / strongly
-attached vertices) and precision loss for large negative `x`. This matters in particular
-for low-precision (`Float32`/`Float16`) solves. Its derivative is the logistic sigmoid
+Computed as `x + log1p(exp(-x))` for positive `x` and as `log1p(exp(x))` otherwise. Both are
+mathematically identical to `log(1 + exp(x))`, but they avoid overflow for large positive `x` (hub
+nodes / strongly attached vertices) and precision loss for large negative `x`. This matters in
+particular for low-precision (`Float32`/`Float16`) solves. The derivative is the logistic sigmoid
 `1 / (1 + exp(-x))`, matching the analytical gradients used by the models.
+
+The branch is deliberate. The branch-free form `max(x, 0) + log1p(exp(-abs(x)))` has the same value, but
+at exactly `x = 0` automatic differentiation combines the tie rules of `max` and `abs` and returns `-1/2`
+or `0` instead of `1/2`. Nodes of degree 1 start at `θ = 0`, so `x = 0` is a common starting point.
 """
-@inline softplus(x::T) where {T<:Real} = max(x, zero(T)) + log1p(exp(-abs(x)))
+@inline softplus(x::Real) = x > zero(x) ? x + log1p(exp(-x)) : log1p(exp(x))
 
 
 """
