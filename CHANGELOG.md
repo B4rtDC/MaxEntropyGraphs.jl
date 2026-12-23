@@ -90,6 +90,9 @@ findings, with evidence, is in `validation/math_audit.md`.
 - The food-web example reported a highly significant number of reciprocated triangles that came from a single self-loop.
 - The z-scores of the sum of the squared weights had the wrong sign on all five pages of the weighted models.
 - To compare the `DCReM` with the `CRWCM`, add the criterion of the binary layer.
+- The expected `ANND` of a node with many links has an error as well, because its numerator contains a hidden square. The page gives its size.
+- New warnings: the layers of a bipartite network that is not connected, and the names that Graphs.jl also exports (`triangles`, `indegree`,
+  `outdegree`).
 - The entry for v0.8.1 states that the `UBCM`, `DBCM` and `RBCM` have no gauge freedom. That is true for the `UBCM` only. The
   `DBCM` and the `RBCM` have one redundant parameter. The fix described there is not affected.
 

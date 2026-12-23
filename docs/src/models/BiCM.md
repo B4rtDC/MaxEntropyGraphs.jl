@@ -37,6 +37,13 @@ G = corporateclub()
 model = BiCM(G)
 ```
 
+!!! warning "Networks that consist of several parts"
+
+    The layers are derived from the links. If the network is not connected, each connected component has two possible assignments, and the links do not
+    tell which one you mean: the node with the lowest number in a component is placed in the layer ``\bot``. Check `model.⊥nodes` and
+    `model.⊤nodes` for such a network. If they are not what you intended, renumber the nodes so that the nodes of ``\bot`` come first, or build
+    the model from the degree sequences.
+
 ## Obtaining the parameters
 ```julia
 # solve using default settings

@@ -285,8 +285,12 @@ Z_ANND = (ANND_obs - ANND_exp) ./ ANND_std
  -2.2346220475416696
 ```
 
-!!! note "ANND is a ratio"
-    The expected values above are approximations, because the degree in the denominator fluctuates as well. The error is largest for nodes with a small degree. Node 12 has a single link, and in many sampled networks none at all, in which case its ANND is 0. Its sampled mean lies 2.8 below the plug-in value.
+!!! note "The expected ANND is an approximation"
+    There are two reasons:
+    - The degree in the denominator fluctuates as well. This matters most for nodes with a small degree. Node 12 has a single link, and in many sampled networks none at all, in which case its ANND is 0. Its sampled mean lies 2.8 below the plug-in value.
+    - The numerator ``\sum_j a_{ij} k_j`` contains a hidden square: the degree of a neighbour ``j`` includes the link back to ``i``. The plug-in value is therefore too low by ``\sigma^2[k_i] / \left<k_i\right>``. For nodes with many links this is the main error. For node 1 the plug-in value is 5.42, the value without the square is 5.86, and the mean of 20,000 sampled networks is 5.91. The z-score of this node is about -2.1 when it is computed from the sample, instead of -1.6.
+
+    [`taylor_error`](@ref) estimates the total error for a node.
 
 Because the UBCM is undirected, `σₓ` includes the within-dyad covariance term (cf. [Undirected networks and the within-dyad term](@ref)), so the result does not depend on whether a metric reads one triangle of the matrix or the full symmetric matrix. We can verify the factor-two relation from above explicitly:
 ```jldoctest UBCM_z_demo

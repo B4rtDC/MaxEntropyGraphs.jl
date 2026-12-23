@@ -524,9 +524,6 @@ probability matrix with independent entries ([`DBCM`](@ref), [`DCReM`](@ref)) it
 expectations, which approximates the expected reciprocity. Under the [`RBCM`](@ref) and the [`CRWCM`](@ref) the two
 directions of a dyad are correlated: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first (or use [`weighted_reciprocity`](@ref)).
 
-*Note*: `Graphs.jl` also exports a `reciprocity` function. When both packages are loaded with `using`,
-the function must be qualified (`MaxEntropyGraphs.reciprocity` / `Graphs.reciprocity`).
-
 # Examples
 ```jldoctest
 julia> G = MaxEntropyGraphs.Graphs.SimpleDiGraph(rhesus_macaques());

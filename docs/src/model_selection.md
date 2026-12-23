@@ -32,9 +32,10 @@ document the mathematics and the API.
 
 ## Does reciprocity matter for my network?
 
-Directed networks range from fully anti-reciprocal (e.g. food webs, ``r_t \approx 0.02``–``0.12`` for the
-bundled demo food webs) to fully reciprocal (e.g. the `taro_exchange()` gift network, ``r_t = 1``).
-Two quick diagnostics:
+The reciprocity of directed networks ranges from almost zero (e.g. food webs, ``r_t \approx 0.02``–``0.12`` for the
+bundled demo food webs) to one (e.g. the `taro_exchange()` gift network). The value alone does not tell whether it is low or high:
+the Chesapeake Bay and Maspalomas food webs have as many reciprocated links as the DBCM expects from their degrees
+(``z = 0.5`` and ``0.2``), and only the other food webs have fewer (``z`` between ``-2.0`` and ``-5.2``). Two quick diagnostics:
 
 ```julia
 using MaxEntropyGraphs
@@ -117,7 +118,7 @@ comparison as undecided if they disagree.
 
 Once a model is chosen and solved, the typical pattern-detection workflow is:
 
-- **Binary triadic motifs**: observed [`motifs`](@ref)`(G)` vs the model expectation `motifs(model)`
+- **Binary triadic motifs**: observed [`motifs`](@ref)`(adjacency_matrix(G))` vs the model expectation `motifs(model)`
   (exact for DBCM and RBCM) with the exact standard deviation from
   [`metric_sigma`](@ref)`(model, motifs, method=:exact)`, or with sampling-based z-scores via [`motif_zscores`](@ref). For the
   DBCM, [`σₓ`](@ref MaxEntropyGraphs.σₓ(::DBCM, ::Function)) gives a lower bound of the standard deviation. Do not use it

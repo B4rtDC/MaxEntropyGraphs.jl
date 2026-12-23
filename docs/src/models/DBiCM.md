@@ -74,6 +74,13 @@ The layer membership is read off the **undirected skeleton**: `Graphs.bipartite_
 `outneighbors` only, so on a directed graph it would explore just the out-reachable set of its seed
 while `Graphs.is_bipartite` still reported `true`.
 
+!!! warning "Networks that consist of several parts"
+
+    The layers are derived from the links. If the network is not connected, each connected component has two possible assignments, and the links do not
+    tell which one you mean: the node with the lowest number in a component is placed in the layer ``\bot``. Check `model.⊥nodes` and
+    `model.⊤nodes` for such a network. If they are not what you intended, renumber the nodes so that the nodes of ``\bot`` come first, or build
+    the model from the degree sequences.
+
 A model can equally be built from the four sequences alone, in which case the partition is stated by
 the caller and zero entries (dead channels) are allowed:
 

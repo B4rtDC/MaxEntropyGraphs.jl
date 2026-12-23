@@ -17,5 +17,14 @@ The variance is a first-order estimate. It is a lower bound for metrics such as 
 ### Simulation
 The simulation approach involves generating a large number of random graphs from the ensemble and computing the value of the metric(s) for each graph. This method can be more efficient for large graphs where the analytical method becomes computationally expensive. For more details, see the [Simulation](./simulated.md) section.
 
+!!! note "Names that also exist in Graphs.jl"
+
+    `triangles`, `indegree` and `outdegree` are exported by this package and by Graphs.jl, and they are different functions. If you load both
+    packages with `using`, Julia does not choose between them and reports that the name is not defined. Choose one yourself:
+    ```julia
+    using Graphs, MaxEntropyGraphs
+    using MaxEntropyGraphs: triangles      # or write MaxEntropyGraphs.triangles
+    ```
+
 ### Examples
 The same examples are provided for both approaches.
