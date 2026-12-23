@@ -397,7 +397,22 @@ The motifs with the largest z-scores show why this matters. The last column is t
 | `M12` | 6 | 1.10  | 0.94 | 5.20  | 1.50 | 3.27  | 1.52 |
 | `M13` | 0 | 0.20  | 0.26 | -0.80 | 1.15 | -0.18 | 1.14 |
 
-`M9` looks significant with the first-order standard deviation, but not with the exact one. `M12` remains unusual, although less so.
+With the first-order standard deviation, `M9` has ``|z| > 3``. With the exact one it has not. `M12` remains unusual, although less so.
+
+!!! warning "The parameters are fitted to the same network"
+    The usual limits for a z-score, such as ``|z| > 2``, assume that the parameters of the model are known. Here they are estimated from the network that is tested. This changes the distribution of the z-score under the null model: its mean is no longer zero, and it is usually narrower. To take this into account, repeat the complete analysis, including the fit, for networks sampled from the fitted model (a *parametric bootstrap*):
+
+    ```julia
+    z = metric_zscore(model, M9, method=:exact)          # -1.45
+    z_null = map(rand(model, 10_000)) do g
+        m = DBCM(g)
+        solve_model!(m)
+        metric_zscore(m, M9, method=:exact)
+    end
+    (count(<=(z), z_null) + 1) / (length(z_null) + 1)     # about 0.0015
+    ```
+
+    ``z = -1.45`` seems harmless, but only about 15 in 10,000 networks have such a low z-score. About 7 % of the sampled networks have no `M9` either. Their own fit expects 6 on average, however, and not 10.55, so their z-score is closer to zero. After a correction for 13 motifs and two sides, the p-value is about 0.04: a borderline case. The shift can also make a z-score look too large: in a network with 10,000 nodes and strong hubs, networks sampled from the null model itself had a mean ``z`` of -2.7 for the number of triangles.
 
 !!! note "What is counted"
     The motif functions count ordered triples of nodes, so an occurrence is counted once for every symmetry of the pattern. A fully reciprocated triangle contributes 6 to `M13`: the expected value of 0.20 stands for 0.034 triangles, and only 3 % of the sampled networks contain one. The factors for all motifs are listed in the documentation of [`motifs`](@ref). They cancel in a z-score.

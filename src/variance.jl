@@ -688,7 +688,9 @@ z-score of the metric `X` of the observed network `m.G` under the model `m`: `(o
 the ``N×N`` matrices of the model. See [`metric_sigma`](@ref) for the available metrics and the arguments.
 
 A z-score only translates into a probability when the metric is close to normally distributed. This often fails for counts of
-rare patterns; [`ensemble_zscores`](@ref) and an empirical p-value do not need that assumption. For metrics that are fixed
+rare patterns; [`ensemble_zscores`](@ref) and an empirical p-value do not need that assumption. The parameters are fitted to
+the same network, which also changes the distribution of the z-score: it is usually narrower than a standard normal distribution,
+and its mean is not zero. The manual shows how to correct for this with a parametric bootstrap. For metrics that are fixed
 by the constraints, such as the degrees, the z-score is zero up to the tolerance of the solver. It is `NaN` if the standard deviation
 is zero, for example for the outdegree of a node without outgoing links.
 

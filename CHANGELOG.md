@@ -87,6 +87,8 @@ findings, with evidence, is in `validation/math_audit.md`.
 
 - The analytical page explains when the expected value of a metric is exact, and when `σₓ` is a lower bound or unreliable.
   For motifs under the `RBCM`, use `metric_sigma` or sampling.
+- The analytical page explains that a z-score changes because the parameters are fitted to the same network, and how to correct for it
+  with a parametric bootstrap.
 - The food-web example reported a highly significant number of reciprocated triangles that came from a single self-loop.
 - The z-scores of the sum of the squared weights had the wrong sign on all five pages of the weighted models.
 - To compare the `DCReM` with the `CRWCM`, add the criterion of the binary layer.
