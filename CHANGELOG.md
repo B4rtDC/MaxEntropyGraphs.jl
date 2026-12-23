@@ -70,6 +70,22 @@ findings, with evidence, is in `validation/math_audit.md`.
   compute the result again. The rate of a direction without links is `Inf` (it used to be an arbitrary number).
 - `constraint_residual` and the analytical gradients of the `CReM` and the `DCReM` lost precision, or returned `NaN`, for solutions with a rate (or a
   sum of the two rates of a node) close to zero and for nodes with an extreme fitness.
+- **`UECM` and `DECM`: a gradient-based method could report success for a wrong solution if the weights are very large** (from about 10⁶). The
+  parameters of the strengths are then so small that a step of the optimiser leaves the domain of the model, after which it stops. `solve_model!` now compares the solution with the constraints. If the largest relative
+  residual is above 0.001, it solves the model again with the strength parameters in units of one over the mean weight and from a better starting point. This works for weights up to about
+  10¹¹, or 10⁹ if the weights differ by many orders of magnitude. If the residual remains above 0.001 there is a warning, and above 0.1 a `ConvergenceError`. If you fitted a `UECM` or `DECM` to such weights
+  before, please check it with `constraint_residual`. The second attempt also helps if the first one fails, for example for networks with isolated nodes: of 125 test
+  networks for the `DECM` 41 could not be solved, now 1, and of 124 for the `UECM` 31, now 3.
+- `constraint_residual` returned `NaN` for some good solutions of the `UECM`, mostly for networks in which all weights are 1.
+- **The default method of the binary models (`UBCM`, `DBCM`, `RBCM`, `BiCM`, `DBiCM`) solves more networks.** It failed for some networks with a node that is linked to
+  all others (small wheel and star graphs), for most very dense networks (48 random graphs with link probability 0.95: 5 solved, now all 48), and for `RBCM` networks in which all nodes have the
+  same three degrees with both one-way and reciprocated links. If the accelerated iteration does not converge, the solver now continues with a shorter memory
+  and finally with half steps, which never decrease the likelihood. Networks that were already solved give exactly the same result.
+- If `:fixedpoint` still does not converge for one of these five models, a warning describes the cause where it can be identified. This mainly happens for nested networks, in
+  which many links are certain and the parameters are infinite.
+- **All gradient-based methods compare their solution with the constraints.** They could report success for a wrong solution or for `NaN`, for example for nested
+  networks and for the `CReM`, `DCReM` and `CRWCM` with very small weights (about 10⁻⁸). A largest relative residual above 0.001 now gives a warning, and above 0.1 a `ConvergenceError`. If you set
+  a tolerance of the optimiser yourself (`abstol`, `reltol` or `g_tol`), a finite residual only gives the warning.
 - Networks with a tree-like structure could fail to solve, because the automatic derivative of `softplus` was wrong at 0.
 - `project` returns a graph without edges if no two nodes share a neighbour. It used to throw an error.
 - `AIC`, `AICc` and `BIC` of the `UECM` and the `DECM` returned `NaN` for a network with a constraint equal to zero.

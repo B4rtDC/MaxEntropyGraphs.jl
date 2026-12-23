@@ -21,6 +21,16 @@ Computing the parameters of a model can be done with different approaches. Eithe
 
     Although it is technically possible to run the computation of the likelihood maximizing parameters in a precision lower than `Float64`, experiments have shown that this might leads to convergence problems.
 
+### When a model cannot be solved
+`solve_model!` throws a `ConvergenceError` if it finds no solution, usually with a warning that describes the cause. Compute [`constraint_residual`](@ref)`(model, relative = true)` after every solve to see how well the constraints are met.
+
+* **Constraints at the edge of what is possible.** The usual example is a node that is linked to all other nodes, such as the hub of a wheel or star graph. Its links then have probability 1, which requires an infinite parameter. The solver usually stops at a large, finite value for which the constraints are met. The expected values are then accurate, but the value of that parameter has no meaning. In a nested network, where many links are certain, the default method can approach the limit too slowly. A warning then names nodes whose links are certain. Try `method = :BFGS`, or a larger tolerance such as `ftol = 1e-3`.
+* **All nodes have the same three degrees, with both one-way and reciprocated links (`RBCM`).** The plain fixed point iteration can then jump between two points for ever. The solver detects this and continues with a safer variant. No action is needed.
+* **Nodes without links (`UBCM` and `CReM`).** Their parameter is infinite, which the default method of the `UBCM` cannot handle. Remove these nodes: they have no influence on the other ones.
+* **Very large weights (`UECM` and `DECM`).** From weights of about ``10^6``, the parameters for the strengths are so much smaller than those for the degrees that an optimiser can stop at a wrong point and report success. If the result does not match the constraints, `solve_model!` repeats the solve in better units and from a better starting point. `:fixedpoint` is not suited for such weights.
+
+The gradient-based methods (`:BFGS`, `:LBFGS` and `:Newton`) compare their result with the constraints, in all models. There is a warning if the largest relative residual is above 0.001, and an error above 0.1. If you set a tolerance of the optimiser yourself, a large residual only gives the warning.
+
 
 ## Sampling
 We have extend ```Base.rand``` to accept substypes of `::AbstractMaxEntropyModel`. When working with larger network, it might not always be desirable to keep the entire expected adjacency matrix in memory, so by default this option is not used. Specifying a number of samples will return a vector of the appropriate substype of  `::AbstractGraph`. Multithreading will be used if available to generate multiple graphs in parallel.
