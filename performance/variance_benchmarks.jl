@@ -119,7 +119,7 @@ end
 # ---- DBCM -----------------------------------------------------------------------------------------
 # X₁ = sum(A); entries independent: σ²[X] = Σ_{i≠j} σ²_ij (∂_ij)².
 function dbcm_analytic_sum(m::DBCM)
-    n = Int(m.status[:d])
+    n = m.status[:d]::Int   # type-assert, otherwise the loop below allocates
     acc = 0.0
     for i in 1:n, j in 1:n
         i == j && continue

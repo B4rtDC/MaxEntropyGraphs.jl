@@ -1,5 +1,63 @@
 # Changelog
 
+## v0.9.0 (unreleased)
+
+A review of the mathematics. **Several results change**, because the previous ones were wrong. The complete list of
+findings, with evidence, is in `validation/math_audit.md`.
+
+### Results that change
+
+- **`project` for the `BiCM` and the `DBiCM` validates fewer links.** The correction for multiple testing now covers all
+  pairs of nodes in the layer. It used to cover only the pairs that share a neighbour, which made it too lenient, above
+  all for sparse networks: on a random graph without any structure (200 × 100 nodes, link probability 0.005), 214 of the
+  219 pairs that share a neighbour were validated, and now none. If you published a validated projection, please compute
+  it again.
+- **Self-loops are ignored.** The models never described self-loops, but the constructors counted them in the degrees and
+  the motif functions gave wrong counts. Constructors now remove them with a warning (your graph is not modified), and
+  `motifs`, `M1` to `M13`, `motif_fluxes`, `reciprocity`, `triangles` and `wedges` ignore them. This affects four of the
+  food webs in the package: `chesapeakebay`, `everglades`, `littlerock` and `stmarks`.
+- **`ANND_in`** averages over the in-neighbours. It used to average over the out-neighbours.
+- **`wedges(m::UBCM)`** returns the expected number of wedges. It used to return the observed number. Values for graphs are
+  unchanged; the standard deviation from `σₓ` changes slightly.
+- **`UBCM` with a directed graph** uses the number of distinct neighbours. A reciprocated link used to count twice.
+- **`Vn_sigma` and `Vn_zscore` with `method=:delta`** include the nodes with a degree below `n`. The default,
+  `method=:exact`, is unchanged.
+- **`V_motifs(m::BiCM, layer=:⊥, precomputed=false)`** used the wrong layer. For `i == j`, `V_motifs(m, i, j)` and
+  `V_PB_parameters` now return the values that belong to the degree of the node.
+- **`AICc`** returns `Inf`, with a warning, if there are not more than `k + 1` observations. It used to return a negative
+  correction.
+
+### Changes that can require an adaptation of your code
+
+- `UECM` and `CReM` throw an `ArgumentError` for a directed graph, unless you pass both `d` and `s`.
+- A wrong type of input for a constructor always gives a `TypeError`.
+
+### Added
+
+- `AIC`, `AICc` and `BIC` accept `identifiable=true`, which leaves out redundant parameters and parameters that are fixed by
+  a constraint equal to zero. The default is unchanged. The criteria give a warning if more than a quarter of the
+  constraints is zero, because the choice can then change the ranking of models.
+- `DBCM` and `DECM` give a warning if the out- and in-sequences have different sums.
+
+### Fixed
+
+- Networks with a tree-like structure could fail to solve, because the automatic derivative of `softplus` was wrong at 0.
+- `project` returns a graph without edges if no two nodes share a neighbour. It used to throw an error.
+- `AIC`, `AICc` and `BIC` of the `UECM` and the `DECM` returned `NaN` for a network with a constraint equal to zero.
+- `rand(m::DBiCM)` no longer builds the dense probability matrices. The samples are the same for the same seed.
+- `initial_guess(m, method=:chung_lu)` returns the Chung-Lu values for the `UBCM`, `DBCM` and `RBCM`, and no longer needs a
+  graph.
+
+### Documentation
+
+- The analytical page explains when the expected value of a metric is exact, and when `σₓ` is a lower bound or unreliable.
+  For motifs under the `RBCM`, use sampling.
+- The food-web example reported a highly significant number of reciprocated triangles that came from a single self-loop.
+- The z-scores of the sum of the squared weights had the wrong sign on all five pages of the weighted models.
+- To compare the `DCReM` with the `CRWCM`, add the criterion of the binary layer.
+- The entry for v0.8.1 states that the `UBCM`, `DBCM` and `RBCM` have no gauge freedom. That is true for the `UBCM` only. The
+  `DBCM` and the `RBCM` have one redundant parameter. The fix described there is not affected.
+
 ## v0.8.1
 
 A patch release: solver robustness on the default path, and the harness that measures it.

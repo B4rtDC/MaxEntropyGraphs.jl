@@ -62,6 +62,8 @@ Conventions:
 ### EXP-003  Matrix-free Ĝ audit (Phase 6c)
 - Question: the dense expected-adjacency matrix is O(n²) (~500 GB at n=250k Float64). How much of
   the package forces materializing it?
+- Correction (v0.9.0): the finding below is too broad. `ANND`, `wedges`, `triangles`, `squares` and the motifs of a
+  model need the stored `Ĝ`, and `V_motifs(m)` does by default. `docs/src/performance.md` has the correct list.
 - Finding (code audit + measurement): **metric values and sampling are already matrix-free**: they
   use the element accessors `A(m,i,j)` / `f_UBCM`/`f_DBCM`/`f_BiCM` over the reduced parameters, never
   the matrix. Measured at n=8000: `degree(m)` allocates 0.25 MB, one `A(m,i,j)` call allocates 0 bytes
@@ -156,6 +158,8 @@ Conventions:
   * **Dense materialization wall.** `setup` (`set_Ĝ!`+`set_σ!`) is O(n²): 152 MiB / 0.16 s at N=1000,
     2.16 GiB / 2.5 s at N=3162, **16.2 GiB / 17.7 s at N=10 000**, the practical ceiling for the
     stored path is ≈ n = 5–8 k on a 16 GB machine (two dense matrices + the AD tape).
+    Correction (v0.9.0): these are cumulative *allocations*. The two stored matrices take 16n² bytes, i.e. 1.6 GB at
+    N=10 000, and `σₓ` of `triangles` allocates about 80n² bytes more (1.3 GB measured at N=4000).
   * **stored vs fresh.** Reusing the materialized matrices is ~100× faster per call than rebuilding
     them (UBCM sum N=1000: 2.4 ms stored vs 160 ms fresh). Materialize once if you evaluate `σₓ` for
     more than one or two metrics.
@@ -164,7 +168,8 @@ Conventions:
     896 B (N=100) → 8 KiB (N=1000) → **28 KiB (N=3162)**, i.e. O(n) memory and O(n³) time, versus
     Zygote's 1.38 TiB at the same size. (The DBCM/DCReM analytic variants call the package accessor
     `A(m,i,j)` and still allocate ≈ n²·8 B because that accessor is not allocation-free (an
-    independent minor follow-up.)
+    independent minor follow-up.) Correction (v0.9.0): the accessor allocates nothing. The benchmark loop was
+    type-unstable, because `m.status[:d]` was read without a type assertion.
 - Decision: **keep `:ReverseDiff` as the σₓ default** (documented in `docs/src/performance.md`). Ship the
   materialized path as-is for n ≲ 5 k. A **matrix-free `σₓ` fast path** (closed-form `∂X/∂g_ij` for
   degree / edge-count / ANND / triangles) is now benchmark-justified (it lifts the size ceiling by
