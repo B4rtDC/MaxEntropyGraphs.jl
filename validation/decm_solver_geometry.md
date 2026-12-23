@@ -171,8 +171,9 @@ repelled from it. (Outside `D` the code returns `NaN`, which is what the line se
 ### 3.1 The tempting wrong move
 
 The `UECM` (v0.7.1) has the analogous problem and *is* solved with a box: there the diagonal self-pair
-term is evaluated for every class, so its domain is exactly the box `βᵢ > 0 ∀i`, and `Fminbox` keeps
-every iterate feasible.
+term bounds every class with at least two nodes, `βᵢ > 0`, and `Fminbox` keeps the iterates away from that bound. (A class with a
+single node has no such term, and its `βᵢ` can be negative. This was corrected later, see
+[`uecm_decm_fixedpoint.md` §6](uecm_decm_fixedpoint.md).)
 
 **That must not be transplanted to the DECM.** Using the gauge of §2, a feasible θ can be shifted into
 the box `{β_out > 0, β_in > 0}` if and only if
@@ -339,6 +340,9 @@ larger change.
 **So the existing documentation is correct**, and its second sentence is verified too: starting the fixed
 point *at* a converged `BFGS` solution (constraint residual `9.6e-8`) keeps every iterate finite, so it does
 work to fine-tune an existing solution — it simply cannot find one from a cold start.
+
+*This section describes the recipe that `:fixedpoint` used before v0.8.0. Since then it is a block coordinate ascent, which does find the
+solution from a cold start, see [`uecm_decm_fixedpoint.md`](uecm_decm_fixedpoint.md).*
 
 ---
 
