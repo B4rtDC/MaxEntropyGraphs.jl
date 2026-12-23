@@ -11,17 +11,7 @@ std(x) = sqrt(sum(abs2, x .- mean(x)) / (length(x) - 1))
 L(m) = M._ic_inputs(m, false)[3]                                           # log-likelihood
 nominal(m) = M._ic_inputs(m, false)[1]; identifiable(m) = M._ic_inputs(m, true)[1]
 n_obs(m) = Int(M._ic_inputs(m, false)[2])
-fallbacks = 0
-function fit(Model, G)
-    m = Model(G)
-    try
-        solve_model!(m)
-    catch
-        global fallbacks += 1
-        m = Model(G); solve_model!(m, method=:BFGS)
-    end
-    return m
-end
+const fit = fitted
 joint(Model, G) = (m = Model(G); solve_model!(m, method=:BFGS, analytical_gradient=true); m)
 LR(G) = 2 * (L(fit(RBCM, G)) - L(fit(DBCM, G)))
 upper_p(sample, x) = (count(>=(x), sample) + 1) / (length(sample) + 1)
@@ -207,5 +197,5 @@ numbers("ch11") do
     for (s, m) in (("D", a), ("R", b))
         val!("masp-chosen-$s", 100 * mean([BIC(fit(RBCM, g), identifiable=true) < BIC(fit(DBCM, g), identifiable=true) for g in rand(m, 1000; rng=Xoshiro(7))]); digits=0)
     end
-    println("solved with the second method: ", fallbacks)
+    println("solved with the second method: ", FALLBACKS[])
 end

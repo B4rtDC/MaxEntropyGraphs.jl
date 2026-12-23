@@ -69,15 +69,25 @@ rhesus_binary() = Graphs.SimpleDiGraph(rhesus())
 rhesus_undirected() = SimpleWeightedGraphs.SimpleWeightedGraph(rhesus()) # undirected, integer weights
 # `corporateclub()` is the bipartite example
 
-"Solve a binary model for a sampled network; if the default method fails (possible if many links are certain), use BFGS"
+const FALLBACKS = Ref(0)     # how often the default method was not enough
+
+"""
+Solve a model for a sampled network. A few of the many samples have a node that is linked to (almost) all others, so that a parameter is (almost)
+infinite. The default method can then fail, and which method succeeds can depend on the processor. The last attempt has a relative error of the
+constraints of at most 1e-4.
+"""
 function fitted(Model, G)
-    m = Model(G)
-    try
-        Base.CoreLogging.with_logger(() -> solve_model!(m), Base.CoreLogging.NullLogger())
-    catch
-        m = Model(G); solve_model!(m, method=:BFGS)
+    for (attempt, options) in enumerate(((;), (method=:BFGS, analytical_gradient=true), (ftol=1e-4,)))
+        m = Model(G)
+        try
+            Base.CoreLogging.with_logger(() -> solve_model!(m; options...), Base.CoreLogging.NullLogger())
+            attempt > 1 && (FALLBACKS[] += 1)
+            return m
+        catch e
+            println("$(nameof(Model)) with $(Graphs.ne(G)) links, attempt $attempt: ", sprint(showerror, e))
+        end
     end
-    return m
+    error("a sampled network could not be solved: ", collect(Graphs.edges(G)))
 end
 
 "Solve the model and compute all matrices that σₓ needs"
