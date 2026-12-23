@@ -161,8 +161,8 @@ undirected_checks = (check_dimensions = false, check_directed = false)
         same(x, y) = isapprox(x, y; rtol=1e-9)
         rhesus = MEG.rhesus_macaques()
         # undirected
-        for m in (UBCM(MEG.Graphs.smallgraph(:karate)), UBCM(MEG.Graphs.SimpleGraph(rhesus)))
-            solve_model!(m)
+        for m in (UBCM(MEG.Graphs.smallgraph(:karate)), UECM(MEG.SimpleWeightedGraphs.SimpleWeightedGraph(rhesus)), CReM(MEG.SimpleWeightedGraphs.SimpleWeightedGraph(rhesus)))
+            m isa UECM ? solve_model!(m, method=:BFGS, analytical_gradient=true) : solve_model!(m)
             set_Ĝ!(m); set_σ!(m)
             n = size(m.Ĝ, 1)
             @test same(metric_sigma(m, sum), σₓ(m, sum))
@@ -180,10 +180,19 @@ undirected_checks = (check_dimensions = false, check_directed = false)
                 @test same(metric_sigma(m, degree, i), σₓ(m, A -> sum(A[i, :])))
             end
             @test same(metric_sigma(m, gradient = (i, j) -> i * j / 10), σₓ(m, A -> sum(A[i, j] * i * j / 10 for i in 1:n, j in 1:n)))
+            if !(m isa UBCM)
+                set_Ŵ!(m); set_σʷ!(m)
+                @test same(metric_mean(m, sum, layer=:weighted), sum(m.Ŵ))
+                @test same(metric_sigma(m, sum, layer=:weighted), σₓ(m, sum, layer=:weighted))
+                @test same(metric_mean(m, strength, 3), sum(m.Ŵ[3, :]))
+                @test same(metric_sigma(m, strength, 3), σₓ(m, W -> sum(W[3, :]), layer=:weighted))
+                @test metric_sigma(m, strength)[3] == metric_sigma(m, strength, 3)
+                @test same(metric_sigma(m, layer=:weighted, gradient = (i, j) -> i - j / 3), σₓ(m, A -> sum(A[i, j] * (i - j / 3) for i in 1:n, j in 1:n), layer=:weighted))
+            end
         end
         # directed
-        for m in (DBCM(MEG.chesapeakebay()), RBCM(MEG.Graphs.SimpleDiGraph(rhesus)))
-            solve_model!(m)
+        for m in (DBCM(MEG.chesapeakebay()), RBCM(MEG.Graphs.SimpleDiGraph(rhesus)), DECM(rhesus), DCReM(rhesus), CRWCM(rhesus))
+            m isa DECM ? solve_model!(m, method=:BFGS, analytical_gradient=true) : solve_model!(m)
             set_Ĝ!(m); set_σ!(m)
             n = size(m.Ĝ, 1)
             for (X, Y) in ((outdegree, A -> sum(A[2, :])), (indegree, A -> sum(A[:, 2])), (degree, A -> sum(A[2, :]) + sum(A[:, 2])))
@@ -193,10 +202,10 @@ undirected_checks = (check_dimensions = false, check_directed = false)
             end
             @test same(metric_sigma(m, sum), σₓ(m, sum))
             @test same(metric_sigma(m, gradient = (i, j) -> i + 3j), σₓ(m, A -> sum(A[i, j] * (i + 3j) for i in 1:n, j in 1:n)))
-            if m isa RBCM
+            if m isa Union{RBCM, CRWCM}
                 # correlated directions: linearisation in the states of a dyad, which is not what σₓ does
                 @test !isapprox(metric_sigma(m, M13), σₓ(m, M13); rtol=0.05)
-                @test all(same.(metric_mean(m, motifs), motifs(m)))
+                m isa RBCM && @test all(same.(metric_mean(m, motifs), motifs(m)))
             else
                 σ = metric_sigma(m, motifs)
                 @test all(same.(metric_mean(m, motifs), motifs(m.Ĝ)))
@@ -209,7 +218,17 @@ undirected_checks = (check_dimensions = false, check_directed = false)
                 end
                 @test same(metric_mean(m, ANND_in, 2), ANND_in(m.Ĝ, 2))
             end
-            @test same(metric_mean(m, reciprocity), reciprocity(m))
+            @test same(metric_mean(m, reciprocity), m isa DECM ? reciprocity(m.Ĝ) : reciprocity(m))
+            if m isa Union{DECM, DCReM, CRWCM}
+                set_Ŵ!(m); set_σʷ!(m)
+                for (X, Y) in ((outstrength, W -> sum(W[2, :])), (instrength, W -> sum(W[:, 2])), (strength, W -> sum(W[2, :]) + sum(W[:, 2])))
+                    @test same(metric_mean(m, X, 2), Y(m.Ŵ))
+                    @test same(metric_sigma(m, X, 2), σₓ(m, Y, layer=:weighted))
+                    @test metric_sigma(m, X)[2] == metric_sigma(m, X, 2)
+                end
+                @test same(metric_sigma(m, sum, layer=:weighted), σₓ(m, sum, layer=:weighted))
+                @test same(metric_sigma(m, layer=:weighted, gradient = (i, j) -> i + 3j), σₓ(m, W -> sum(W[i, j] * (i + 3j) for i in 1:n, j in 1:n), layer=:weighted))
+            end
         end
         # bipartite
         m = BiCM(corporateclub()); solve_model!(m); set_Ĝ!(m); set_σ!(m)
@@ -239,18 +258,45 @@ undirected_checks = (check_dimensions = false, check_directed = false)
 
     @testset "Classes and nodes give the same sums" begin
         rhesus = MEG.rhesus_macaques()
-        models = Any[]
+        # A star-like weighted network: the class of the hub has one node. In the UECM, the parameters of a heavy node can then give a
+        # negative variance for the pair (hub, hub), which does not exist.
+        m = UECM(d = [6, 2, 2, 2, 2, 2, 2], s = [600, 101, 101, 101, 101, 101, 101])
+        hub = m.dᵣ_ind[1]
+        m.xᵣ .= 1.0; m.yᵣ .= 0.5; m.yᵣ[hub] = 1.4
+        m.status[:params_computed] = true
+        @test MEG._entry(MEG._moments(m, :weighted), hub, hub)[2] < 0 || MEG._entry(MEG._moments(m, :binary), hub, hub)[2] < 0
+        models = Any[(m, (:binary, :weighted))]
+        # at the edge, the moments of that pair are infinite or NaN, so a kernel must not even multiply them by zero
+        for (x, y) in ((1.0, 1.0), (0.6, 1.25))
+            m = UECM(d = [6, 2, 2, 2, 2, 2, 2], s = [600, 101, 101, 101, 101, 101, 101])
+            m.xᵣ .= 1.0; m.yᵣ .= 0.5; m.xᵣ[hub] = x; m.yᵣ[hub] = y; m.status[:params_computed] = true
+            @test any(l -> !all(isfinite, MEG._entry(MEG._moments(m, l), hub, hub)), (:binary, :weighted))
+            push!(models, (m, (:binary, :weighted)))
+        end
+        m = DECM(d_out = [4, 1, 1, 1, 1], d_in = [4, 1, 1, 1, 1], s_out = [40, 9, 9, 9, 9], s_in = [40, 9, 9, 9, 9])
+        hub = m.dᵣ_ind[1]
+        m.xᵣ_out .= 0.7; m.xᵣ_in .= 1.2; m.yᵣ_out .= 0.4; m.yᵣ_in .= 0.6; m.yᵣ_out[hub] = 1.25; m.yᵣ_in[hub] = 1.3
+        m.status[:params_computed] = true
+        push!(models, (m, (:binary, :weighted)))
+        for (x, y) in ((1.0, 1.0), (0.6, 1.25))
+            m = DECM(d_out = [4, 1, 1, 1, 1], d_in = [4, 1, 1, 1, 1], s_out = [40, 9, 9, 9, 9], s_in = [40, 9, 9, 9, 9])
+            m.xᵣ_out .= 0.7; m.xᵣ_in .= 1.2; m.yᵣ_out .= 0.4; m.yᵣ_in .= 0.6
+            m.xᵣ_out[hub] = m.xᵣ_in[hub] = x; m.yᵣ_out[hub] = m.yᵣ_in[hub] = y; m.status[:params_computed] = true
+            @test any(l -> !all(isfinite, MEG._entries(MEG._moments(m, l), hub, hub)), (:binary, :weighted))
+            push!(models, (m, (:binary, :weighted)))
+        end
         for (m, method) in ((UBCM(MEG.Graphs.smallgraph(:karate)), :fixedpoint), (DBCM(MEG.maspalomas()), :fixedpoint), (RBCM(MEG.Graphs.SimpleDiGraph(rhesus)), :fixedpoint),
                             (BiCM(corporateclub()), :fixedpoint), (DBiCM(MEG.Graphs.SimpleDiGraph(corporateclub())), :fixedpoint))
             solve_model!(m, method=method)
-            push!(models, m)
+            push!(models, (m, (:binary,)))
         end
         undirected = (sum, degree, wedges, triangles, squares, ANND)
         directed = (sum, reciprocated_links, degree, outdegree, reciprocated_degree, reciprocity, ANND_in, ANND_out, motifs)
-        for m in models
-            M = MEG._moments(m, :binary)
+        for (m, layers) in models, layer in layers
+            M = MEG._moments(m, layer)
             M̃ = per_node(M)
-            Xs = m isa BiCM ? (sum, degree) : m isa DBiCM ? directed[1:6] : M isa MEG._Undirected ? undirected : directed
+            Xs = layer === :weighted ? (m isa DECM ? (sum, strength, outstrength, instrength) : (sum, strength)) :
+                 m isa BiCM ? (sum, degree) : m isa DBiCM ? directed[1:6] : M isa MEG._Undirected ? undirected : directed
             for X in Xs, method in (Val(:delta), Val(:exact))
                 method === Val(:exact) && X in (squares, ANND, ANND_in, ANND_out, reciprocity) && continue
                 a, b = flat(MEG._metric(M, X, nothing, method)), flat(MEG._metric(M̃, X, nothing, method))
@@ -262,31 +308,40 @@ undirected_checks = (check_dimensions = false, check_directed = false)
 
     @testset "z-scores and observed values" begin
         rhesus = MEG.rhesus_macaques()
-        B = Int.(Matrix(transpose(rhesus.weights)) .> 0)
-        m = RBCM(MEG.Graphs.SimpleDiGraph(rhesus)); solve_model!(m)
-        obs(X, args...) = MEG._observed_metric(m, X, isempty(args) ? nothing : args[1], :binary, nothing)
-        @test obs(sum) == sum(B)
+        W = Matrix(transpose(rhesus.weights)); B = Int.(W .> 0)
+        m = CRWCM(rhesus); solve_model!(m)
+        obs(X, args...; layer=MEG._default_layer(X)) = MEG._observed_metric(m, X, isempty(args) ? nothing : args[1], layer, nothing)
+        @test obs(sum) == sum(B) && obs(sum, layer=:weighted) == sum(W)
         @test obs(motifs) == motifs(B) && obs(M4) == M4(B)
-        @test obs(outdegree, 2) == sum(B[2, :]) && obs(indegree) == vec(sum(B, dims=1))
+        @test obs(outstrength, 2) == sum(W[2, :]) && obs(instrength) == vec(sum(W, dims=1))
         @test obs(reciprocity) == reciprocity(B) && obs(reciprocated_links) == reciprocated_links(B)
         @test obs(ANND_in) ≈ ANND_in(B) && obs(ANND_out, 3) ≈ ANND_out(B, 3)
         @test metric_zscore(m, motifs, method=:exact) ≈ (motifs(B) .- metric_mean(m, motifs)) ./ metric_sigma(m, motifs, method=:exact)
         @test metric_zscore(m, M13) ≈ (M13(B) - metric_mean(m, M13)) / metric_sigma(m, M13)
         @test maximum(abs, metric_zscore(m, outdegree)) < 1e-5     # fixed by the constraints
+        @test maximum(abs, metric_zscore(m, outstrength)) < 1e-5
         m = DBCM(maspalomas()); solve_model!(m)     # nodes 23 and 24 have no outgoing links
         z = metric_zscore(m, outdegree)
         @test findall(isnan, z) == [23, 24] && maximum(abs, filter(!isnan, z)) < 1e-5
+        m = DCReM(rhesus); solve_model!(m)
+        @test obs(strength) == vec(sum(W, dims=1)) .+ vec(sum(W, dims=2)) && obs(strength, 3) == sum(W[3, :]) + sum(W[:, 3])
+        @test maximum(abs, metric_zscore(m, strength)) < 1e-5
 
-        Gu = MEG.Graphs.SimpleGraph(rhesus)
-        m = UBCM(Gu); solve_model!(m)
-        Bu = Matrix(MEG.Graphs.adjacency_matrix(Gu))
-        @test obs(sum) == sum(Bu)
-        @test obs(triangles) == triangles(Bu) && obs(wedges) == wedges(Bu)
+        Gu = MEG.SimpleWeightedGraphs.SimpleWeightedGraph(rhesus)
+        m = CReM(Gu); solve_model!(m)
+        Wu = Matrix(Gu.weights); Bu = Int.(Wu .> 0)
+        @test obs(sum) == sum(Bu) && obs(sum, layer=:weighted) == sum(Wu)
+        @test obs(triangles) == triangles(Bu) && obs(wedges) == wedges(Bu) && obs(strength, 4) == sum(Wu[4, :])
         @test metric_zscore(m, triangles) ≈ (triangles(Bu) - metric_mean(m, triangles)) / metric_sigma(m, triangles)
         @test obs(ANND) ≈ ANND(Bu) && obs(ANND, 2) ≈ ANND(Bu, 2) && obs(squares) == squares(Bu)
 
         # a directed model reads every link of an undirected graph in both directions
-        m = with_logger(() -> DBCM(Gu), NullLogger()); solve_model!(m, method=:BFGS)
+        for model in (DCReM, CRWCM)
+            m = with_logger(() -> model(Gu), NullLogger()); solve_model!(m, method_conditional=:BFGS)
+            @test obs(strength) ≈ 2 .* vec(sum(Wu, dims=1)) && obs(sum) == sum(Bu) && obs(outdegree) == vec(sum(Bu, dims=2))
+            @test maximum(abs, metric_zscore(m, strength)) < 1e-4 && maximum(abs, metric_zscore(m, sum)) < 1e-4
+        end
+        m = with_logger(() -> DBCM(MEG.Graphs.SimpleGraph(Gu)), NullLogger()); solve_model!(m, method=:BFGS)
         @test obs(motifs) == motifs(Bu) && obs(sum) == sum(Bu) && obs(reciprocity) == 1
 
         G = MEG.Graphs.SimpleDiGraph(corporateclub())
@@ -322,14 +377,10 @@ undirected_checks = (check_dimensions = false, check_directed = false)
         @test_throws ArgumentError metric_sigma(karate, sum, channel=:both)
         @test_throws ArgumentError metric_sigma(karate, gradient = (i, j) -> 1, channel=:both)
         @test_throws UndefKeywordError metric_sigma(karate)
-        d = DBCM(MEG.Graphs.SimpleDiGraph(MEG.rhesus_macaques())); solve_model!(d)
+        d = DECM(MEG.rhesus_macaques()); solve_model!(d, method=:BFGS, analytical_gradient=true)
         @test occursin("ANND_in", message(() -> metric_sigma(d, ANND)))
-        @test occursin("needs weights", message(() -> metric_sigma(d, strength, layer=:binary)))
-        for model in (UECM, DECM, CReM, DCReM, CRWCM)
-            G = MEG.rhesus_macaques()
-            w = model(model in (UECM, CReM) ? MEG.SimpleWeightedGraphs.SimpleWeightedGraph(G) : G)
-            @test occursin("not supported", message(() -> metric_sigma(w, sum)))
-        end
+        @test occursin("weighted layer", message(() -> metric_sigma(d, motifs, layer=:weighted)))
+        @test occursin("weighted layer", message(() -> metric_sigma(d, strength, layer=:binary)))
         b = BiCM(corporateclub()); solve_model!(b)
         @test occursin("Vn_sigma", message(() -> metric_sigma(b, V_motifs)))
         for X in (triangles, wedges, squares, ANND)

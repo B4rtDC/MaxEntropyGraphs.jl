@@ -112,7 +112,12 @@ _state_values(::typeof(nonreciprocated_indegree)) = (0, 1, 0, 0)
 _state_values(::typeof(sum)) = (1, 1, 2, 0)
 _state_values(::typeof(reciprocated_links)) = (0, 0, 2, 0)
 
+# weight given to (w_ij, w_ji)
 const _DyadWeight = Union{typeof(strength), typeof(outstrength), typeof(instrength)}
+_direction_values(::typeof(strength)) = (1, 1)
+_direction_values(::typeof(outstrength)) = (1, 0)
+_direction_values(::typeof(instrength)) = (0, 1)
+_direction_values(::typeof(sum)) = (1, 1)
 
 # `sum` adds all entries of the matrix that describes the network: every link of an undirected network counts twice in an
 # adjacency matrix and once in a biadjacency matrix
@@ -129,7 +134,7 @@ end
 
 _undirected_node(M::_Undirected, a::Int) = _sum_others(c -> _entry(M, a, c), M, a)
 _metric(M::_Undirected{K, :binary}, ::typeof(degree), i::Union{Nothing, Int}, ::_AnyMethod) where {K} = _per_node(_undirected_node, M, i)
-
+_metric(M::_Undirected{K, :weighted}, ::typeof(strength), i::Union{Nothing, Int}, ::_AnyMethod) where {K} = _per_node(_undirected_node, M, i)
 
 @inline function _state_moments(M::_Directed, a::Int, b::Int, g::NTuple{4, T}, method) where {T}
     p = _dyad(M, a, b)
@@ -144,6 +149,21 @@ end
 function _metric(M::_Directed{K, :binary, T}, X::_DyadCount, i::Union{Nothing, Int}, method::_AnyMethod) where {K, T}
     g = map(T, _state_values(X))
     return _per_node((M, a) -> _sum_others(c -> _state_moments(M, a, c, g, method), M, a), M, i)
+end
+
+@inline function _weight_moments(M::_Directed, a::Int, b::Int, (α, β))
+    μ₁, μ₂, v₁, v₂, c = _entries(M, a, b)
+    return α * μ₁ + β * μ₂, α^2 * v₁ + β^2 * v₂ + 2α * β * c
+end
+
+function _metric(M::_Directed{K, :weighted}, X::typeof(sum), ::Nothing, ::_AnyMethod) where {K}
+    g = _direction_values(X)
+    return _sum_pairs((a, b) -> _weight_moments(M, a, b, g), M)
+end
+
+function _metric(M::_Directed{K, :weighted}, X::_DyadWeight, i::Union{Nothing, Int}, ::_AnyMethod) where {K}
+    g = _direction_values(X)
+    return _per_node((M, a) -> _sum_others(c -> _weight_moments(M, a, c, g), M, a), M, i)
 end
 
 # ---- reciprocity: a ratio of two sums over dyads --------------------------------------------------------------
@@ -538,7 +558,8 @@ function _no_kernel(M::_DyadMoments, X::Function, i)
     bipartite = _model_name(M) in (:BiCM, :DBiCM)
     hint = X === ANND && M isa _Directed && !bipartite && _layer_name(M) === :binary ? "Use `ANND_in` or `ANND_out` for a directed model. " :
            (X === V_motifs || X === Vn_motifs) && bipartite ? "Use `Vn_motifs`, `Vn_sigma` and `Vn_zscore` for this family. " :
-           X isa _DyadWeight ? "This metric needs weights, i.e., a weighted model. " : ""
+           X isa _DyadWeight && _layer_name(M) === :binary ? "This metric needs weights, i.e., the weighted layer of a weighted model. " :
+           _layer_name(M) === :weighted && !(X isa _DyadWeight) ? "In the weighted layer, only `sum` and the strengths have a closed form. " : ""
     throw(ArgumentError(string("No matrix-free formula for ", what, " in the ", _layer_name(M), " layer of the ", _model_name(M), ". ", hint,
         "Alternatives: supply the derivatives with the `gradient` keyword of `metric_sigma` (no matrices), use `σₓ` ",
         "(stored matrices and automatic differentiation) or `ensemble_zscores` (sampling).")))
@@ -594,31 +615,35 @@ interchangeable, so the work depends on the number ``U`` of distinct constraint 
 
 | `X` | models | `:exact` | time |
 |:--- |:--- |:--- |:--- |
-| `sum` (sum of the matrix entries) | all | same as `:delta` | ``U^2`` |
+| `sum` (sum of the matrix entries) | all, both layers | same as `:delta` | ``U^2`` |
 | `degree` | all | same as `:delta` | ``U`` per node |
 | `outdegree`, `indegree` | directed | same as `:delta` | ``U`` per node |
+| `strength` | weighted | same as `:delta` | ``U`` per node |
+| `outstrength`, `instrength` | directed weighted | same as `:delta` | ``U`` per node |
 | `reciprocated_links` | directed | yes | ``U^2`` |
 | `reciprocated_degree`, `nonreciprocated_outdegree`, `nonreciprocated_indegree` | directed | yes | ``U`` per node |
 | `reciprocity` | directed | no | ``U^2`` |
-| `ANND` | `UBCM` | no | ``U^2`` per node |
-| `ANND_in`, `ANND_out` | `DBCM`, `RBCM` | no | ``U^2`` per node |
-| `wedges` | `UBCM` | yes | ``U^2`` |
-| `triangles` | `UBCM` | yes | ``U^3`` |
-| `squares` | `UBCM` | no | ``U^4`` |
-| `M1`, …, `M13`, `motifs` | `DBCM`, `RBCM` | yes | ``U^3`` |
+| `ANND` | `UBCM`, `UECM`, `CReM` | no | ``U^2`` per node |
+| `ANND_in`, `ANND_out` | `DBCM`, `RBCM`, `DECM`, `DCReM`, `CRWCM` | no | ``U^2`` per node |
+| `wedges` | `UBCM`, `UECM`, `CReM` | yes | ``U^2`` |
+| `triangles` | `UBCM`, `UECM`, `CReM` | yes | ``U^3`` |
+| `squares` | `UBCM`, `UECM`, `CReM` | no | ``U^4`` |
+| `M1`, …, `M13`, `motifs` | `DBCM`, `RBCM`, `DECM`, `DCReM`, `CRWCM` | yes | ``U^3`` |
 
 The metrics with a value per node accept a node `i`. Without it, they return the values for all nodes. `motifs` returns the
-values of the 13 motifs. Only the binary models (`UBCM`, `DBCM`, `RBCM`, `BiCM` and `DBiCM`) are supported. For any other metric, use the `gradient` keyword, `σₓ` or [`ensemble_zscores`](@ref). The co-occurrence
+values of the 13 motifs. The strengths, and `sum` with `layer=:weighted`, refer to the weights. All other metrics refer to the
+links, also in a weighted model. In the weighted layer of the two-step models (`CReM`, `DCReM` and `CRWCM`) every node has its
+own parameter, so there ``U = N``. For any other metric, use the `gradient` keyword, `σₓ` or [`ensemble_zscores`](@ref). The co-occurrence
 motifs of the bipartite models have their own functions, see [`Vn_sigma`](@ref).
 
 # Arguments
 - `method`:
     - `:delta` (default): first order. The result is equal to that of `σₓ(m, X)` (for the `DBiCM`: with the same `channel`), with one
-      exception: in the `RBCM` the two directions of a dyad are correlated, and metrics that contain the product
+      exception: in the `RBCM` and the `CRWCM` the two directions of a dyad are correlated, and metrics that contain the product
       ``a_{ij}a_{ji}`` are linearised in the state of the dyad (link one way, the other way, both or none) instead of in the entries
       ``a_{ij}``. The result is then never larger than the exact one, whereas `σₓ` can be several times too small or too large.
     - `:exact`: the exact standard deviation. It is never smaller than the first-order result (for metrics other than ratios).
-- `layer`: only `:binary`, the binary models have no other layer.
+- `layer`: `:binary` or `:weighted`. The default follows from the metric.
 - `gradient`: a function `(i, j) -> ∂X/∂M[i,j]` with the derivative of the metric with respect to the entry `(i, j)` of the
   expected matrix, for a metric that is not in the table. All entries count as separate variables, exactly as in `σₓ`: for an undirected
   model, the number of links `sum(A)/2` has gradient `1/2`. The result is that of `σₓ`. The time is of order ``N^2``. For the `BiCM` and the `DBiCM`, `(i, j)`
@@ -690,7 +715,13 @@ end
 # ---- value of the metric in the observed network, from the graph ---------------------------------------------------------------
 function _observed_metric(m, X::Function, i, layer::Symbol, channel)
     X === sum && return _observed_sum(m, layer, channel)
-    G = _binary_graph(m)
+    G = layer === :weighted ? m.G : _binary_graph(m)
+    if X isa _DyadWeight
+        observed(dir) = isnothing(i) ? strength(G, dir=dir) : strength(G, i, dir=dir)
+        # a directed model reads every link of an undirected graph in both directions
+        return X === outstrength ? observed(:out) : X === instrength ? observed(:in) :
+               _is_directed_model(m) ? observed(:out) .+ observed(:in) : observed(:both)
+    end
     X === motifs && return [M(G) for M in (M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13)]
     X isa _PerNode || return X(G)
     return isnothing(i) ? [_observed_node(X, G, j) for j in Graphs.vertices(G)] : _observed_node(X, G, i)
@@ -702,15 +733,16 @@ _observed_node(::typeof(outdegree), G, i::Int) = Graphs.outdegree(G, i)
 _observed_node(::typeof(indegree), G, i::Int) = Graphs.indegree(G, i)
 
 function _observed_sum(m, layer::Symbol, channel)
+    layer === :weighted && return sum(m.G.weights)
     G = _binary_graph(m)
     if m isa DBiCM && !isnothing(channel) && channel !== :both
         from_bottom = _channel_id(channel) === :plus
         return count(e -> m.is⊥[Graphs.src(e)] == from_bottom, Graphs.edges(G))
     end
-    return Graphs.ne(G) * (m isa UBCM ? 2 : 1)
+    return Graphs.ne(G) * (m isa Union{UBCM, UECM, CReM} ? 2 : 1)
 end
 
-_is_directed_model(m) = m isa Union{DBCM, RBCM, DBiCM}
+_is_directed_model(m) = m isa Union{DBCM, RBCM, DBiCM, DECM, DCReM, CRWCM}
 
 # the links of the observed network, as an unweighted graph of the kind that the model describes
 function _binary_graph(m)
