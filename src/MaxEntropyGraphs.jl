@@ -75,6 +75,7 @@ module MaxEntropyGraphs
     export motif_fluxes, motif_flux, motif_intensities # weighted triadic statistics
     export ensemble_zscores, motif_zscores, flux_zscores # sampling-based significance
     export metric_mean, metric_sigma, metric_zscore # expected value and standard deviation without N×N matrices
+    export taylor_error # what the first-order expansion of a metric leaves out
     export project # bipartite graph or BiCM projection
 
     ## common model functions

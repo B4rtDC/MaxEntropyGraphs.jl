@@ -10,6 +10,7 @@ using MaxEntropyGraphs
     include("./ensemble_validation.jl")
     include("./math_audit.jl")
     include("./variance.jl")
+    include("./taylor.jl")
     include("./aqua.jl")
 end
 
