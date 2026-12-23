@@ -874,6 +874,16 @@ degree(m::DBiCM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:reduced
 # Sampling
 ##############################################################################################
 
+# draw the links of both channels; `prob⁺` and `prob⁻` map a (⊥, ⊤) pair to its link probability
+function _sample_dibipartite(m::DBiCM, prob⁺::F⁺, prob⁻::F⁻, rng::AbstractRNG) where {F⁺, F⁻}
+    edges = Graphs.SimpleDiGraphEdge{Int}[]
+    @inbounds for (i, or⊥) in enumerate(m.⊥nodes), (j, or⊤) in enumerate(m.⊤nodes)
+        rand(rng) < prob⁺(i, j) && push!(edges, Graphs.SimpleDiGraphEdge(or⊥, or⊤))
+        rand(rng) < prob⁻(i, j) && push!(edges, Graphs.SimpleDiGraphEdge(or⊤, or⊥))
+    end
+    return edges
+end
+
 """
     rand(m::DBiCM; precomputed::Bool=false, rng::AbstractRNG=default_rng())
 
@@ -887,14 +897,10 @@ function rand(m::DBiCM; precomputed::Bool=false, rng::AbstractRNG=default_rng())
     if precomputed
         m.status[:G_computed] ? nothing : throw(ArgumentError("The expected biadjacency matrices have not been computed yet"))
         P⁺, P⁻ = m.Ĝ⁺, m.Ĝ⁻
+        edges = _sample_dibipartite(m, (i, j) -> P⁺[i,j], (i, j) -> P⁻[i,j], rng)
     else
         m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-        P⁺, P⁻ = Ĝ(m, channel=:to_top), Ĝ(m, channel=:to_bottom)
-    end
-    edges = Graphs.SimpleDiGraphEdge{Int}[]
-    @inbounds for (i, or⊥) in enumerate(m.⊥nodes), (j, or⊤) in enumerate(m.⊤nodes)
-        rand(rng) < P⁺[i,j] && push!(edges, Graphs.SimpleDiGraphEdge(or⊥, or⊤))
-        rand(rng) < P⁻[i,j] && push!(edges, Graphs.SimpleDiGraphEdge(or⊤, or⊥))
+        edges = _sample_dibipartite(m, (i, j) -> p⁺(m, i, j), (i, j) -> p⁻(m, i, j), rng)
     end
     G = Graphs.SimpleDiGraphFromIterator(edges)
     # a vertex may end up with no sampled links at all, in which case it is missing from the iterator

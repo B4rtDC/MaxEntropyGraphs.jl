@@ -433,7 +433,7 @@ The methods available are:
 - `:degrees_minor`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta_{i} = -\\log(d_{i}/(\\sqrt{E} + 1))``
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta_{i} = -\\log(d_{i}/(2E))``
+- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta_{i} = -\\log(d_{i}/\\sqrt{2E})``, so that ``x_ix_j = d_id_j/(2E)`` is the Chung-Lu probability
 
 # Examples
 ```jldoctest
@@ -475,8 +475,7 @@ function initial_guess(m::UBCM; method::Symbol=:degrees)
     elseif isequal(method, :uniform)
         return Vector{N}(-log.(0.5 .* ones(N, length(m.dᵣ))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{N}(-log.(m.dᵣ ./ (2 * Graphs.ne(m.G))))
+        return Vector{N}(-log.(m.dᵣ ./ sqrt(sum(m.d)))) # sum(d) = 2E
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end

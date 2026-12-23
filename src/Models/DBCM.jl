@@ -500,10 +500,10 @@ Compute an initial guess for the maximum likelihood parameters of the DBCM model
 
 The methods available are: 
 - `:degrees` (default): the initial guess is computed using the degrees of the graph, i.e. ``\\theta = [-\\log(d_{out}); -\\log(d_{in})]`` 
-- `:degrees_minor`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/(\\sqrt{E} + 1)); -\\log(d_{in}//(\\sqrt{E} + 1) )]``
+- `:degrees_minor`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/(\\sqrt{E} + 1)); -\\log(d_{in}/(\\sqrt{E} + 1))]``
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/(2E)); -\\log(d_{in}/(2E))]``
+- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/\\sqrt{E}); -\\log(d_{in}/\\sqrt{E})]``, so that ``x_iy_j = d_{out,i}d_{in,j}/E`` is the directed Chung-Lu probability
 
 # Examples
 ```jldoctest
@@ -533,8 +533,7 @@ function initial_guess(m::DBCM; method::Symbol=:degrees)
     elseif isequal(method, :uniform)
         return Vector{precision(m)}(-log.(0.5 .* ones(precision(m), 2*length(m.dᵣ_out))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (2 * Graphs.ne(m.G))), -log.(m.dᵣ_in ./ (2 * Graphs.ne(m.G)))))
+        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ sqrt(sum(m.d_out))), -log.(m.dᵣ_in ./ sqrt(sum(m.d_in))))) # both sums equal E
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end

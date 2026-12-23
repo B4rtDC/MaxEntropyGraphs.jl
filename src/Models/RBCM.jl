@@ -508,7 +508,7 @@ The methods available are:
 - `:degrees_minor`: the initial guess is computed using the degree sequences and the number of edges, i.e. ``\\theta_{ch} = -\\log(k_{ch}/(\\sqrt{E} + 1))``
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degree sequences and the number of edges, i.e. ``\\theta_{ch} = -\\log(k_{ch}/(2E))``
+- `:chung_lu`: the Chung-Lu probabilities of each channel, i.e. ``\\theta_{ch} = -\\log(k_{ch}/\\sqrt{\\sum_i k_{ch,i}})``, so that for example ``x_iy_j = k^{→}_ik^{←}_j/L^{→}``
 
 Entries whose constraint is zero get an infinite parameter (their fitness is exactly zero); the solution methods
 handle these separately.
@@ -540,8 +540,9 @@ function initial_guess(m::RBCM; method::Symbol=:degrees)
     elseif isequal(method, :uniform)
         return Vector{precision(m)}(-log.(0.5 .* ones(precision(m), 3*length(m.dᵣ_out))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (2 * Graphs.ne(m.G))), -log.(m.dᵣ_in ./ (2 * Graphs.ne(m.G))), -log.(m.dᵣ_rec ./ (2 * Graphs.ne(m.G)))))
+        # `max(…, 1)`: an empty channel keeps its infinite parameters instead of producing 0/0
+        chung_lu(kᵣ, k) = -log.(kᵣ ./ sqrt(max(sum(k), 1)))
+        return Vector{precision(m)}(vcat(chung_lu(m.dᵣ_out, m.d_out), chung_lu(m.dᵣ_in, m.d_in), chung_lu(m.dᵣ_rec, m.d_rec)))
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end

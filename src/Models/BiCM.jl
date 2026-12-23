@@ -599,7 +599,7 @@ The methods available are:
 - `:degrees` (default): the initial guess is computed using the degrees of the graph, i.e. ``\\theta = [-\\log(d_{\bot}); -\\log(d_{\top})]`` 
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{\bot}/(2E)); -\\log(d_{\top}/(2E))]``
+- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{\\bot}/\\sqrt{E}); -\\log(d_{\\top}/\\sqrt{E})]``
 
 # Examples
 ```jldoctest

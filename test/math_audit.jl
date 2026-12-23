@@ -385,4 +385,30 @@ end # module
         @test_logs min_level=Base.CoreLogging.Warn BIC(m, identifiable=true)
     end
 
+    @testset ":chung_lu gives the Chung-Lu probabilities" begin
+        k = Gr.smallgraph(:karate); m = UBCM(k); x = exp.(-initial_guess(m, method=:chung_lu))[m.dᵣ_ind]
+        @test x * x' ≈ m.d * m.d' ./ (2 * Gr.ne(k))
+        g = Gr.SimpleDiGraph(rhesus_macaques()); m = DBCM(g); θ = initial_guess(m, method=:chung_lu); n = length(m.f)
+        @test exp.(-θ[1:n]) * exp.(-θ[n+1:2n])' ≈ m.dᵣ_out * m.dᵣ_in' ./ Gr.ne(g)
+        m = RBCM(g); θ = initial_guess(m, method=:chung_lu); n = length(m.f)
+        @test exp.(-θ[1:n]) * exp.(-θ[n+1:2n])' ≈ m.dᵣ_out * m.dᵣ_in' ./ sum(m.d_out)
+        @test exp.(-θ[2n+1:3n]) * exp.(-θ[2n+1:3n])' ≈ m.dᵣ_rec * m.dᵣ_rec' ./ sum(m.d_rec)
+        # the degrees suffice, no graph is needed; an empty channel stays at infinity
+        @test all(isfinite, initial_guess(UBCM(d=[1, 1, 2, 2]), method=:chung_lu))
+        @test all(isfinite, initial_guess(DBCM(d_out=[1, 1, 2], d_in=[2, 1, 1]), method=:chung_lu))
+        @test all(isfinite, initial_guess(RBCM(d_out=ones(Int, 6), d_in=ones(Int, 6), d_rec=[1, 1, 2, 2, 1, 1]), method=:chung_lu))
+        star = Gr.SimpleDiGraph(5); for j in 2:5; Gr.add_edge!(star, 1, j); end
+        @test !any(isnan, initial_guess(RBCM(star), method=:chung_lu))
+    end
+
+    @testset "DBiCM: sampling does not build the probability matrices" begin
+        rng = M.Xoshiro(1); N1, N2 = 600, 400; g = Gr.SimpleDiGraph(N1 + N2)
+        for i in 1:N1, j in N1+1:N1+N2; rand(rng) < 0.01 && Gr.add_edge!(g, i, j); rand(rng) < 0.01 && Gr.add_edge!(g, j, i); end
+        for v in 1:N1+N2; isempty(Gr.all_neighbors(g, v)) && Gr.add_edge!(g, v, v ≤ N1 ? N1 + 1 : 1); end
+        m = DBiCM(g); solve_model!(m)
+        rand(m, rng=M.Xoshiro(3))
+        @test (@allocated rand(m, rng=M.Xoshiro(3))) < 2 * N1 * N2 * 8             # the size of the two dense matrices
+        set_Ĝ!(m)
+        @test rand(m, rng=M.Xoshiro(3)) == rand(m, precomputed=true, rng=M.Xoshiro(3))
+    end
 end
