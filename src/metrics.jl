@@ -1846,8 +1846,16 @@ function ensemble_zscores(m::AbstractMaxEntropyModel, X::Function; n::Int=500, r
     # observed value
     obs = weighted ? X(_weight_matrix(m.G)) : X(_binary_matrix(m.G))
     # ensemble values
-    sample = rand(m, n; rng=rng)
-    vals = [weighted ? X(_weight_matrix(g)) : X(_binary_matrix(g)) for g in sample]
+    # draw a few graphs at a time (one per thread), so that the memory does not grow with the ensemble size. The seeds are
+    # those of `rand(m, n; rng=rng)`, so the sample is the same.
+    batches = map(Iterators.partition(rand(rng, UInt64, n), Threads.nthreads())) do seeds
+        sample = Vector{Any}(undef, length(seeds))
+        Threads.@threads for i in eachindex(seeds)
+            sample[i] = rand(m; rng=Xoshiro(seeds[i]))
+        end
+        [weighted ? X(_weight_matrix(g)) : X(_binary_matrix(g)) for g in sample]
+    end
+    vals = reduce(vcat, batches)
     # elementwise mean / std / z (works for scalar- and vector-valued metrics alike)
     μ = sum(vals) ./ n
     σ = sqrt.(sum(v -> (v .- μ) .^ 2, vals) ./ (n - 1))
