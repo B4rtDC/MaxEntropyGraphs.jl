@@ -1,0 +1,108 @@
+\section*{\Cref{ch:variance}}
+
+\begin{solution}{ex:ch08-ring4}
+(a)~All nodes have degree 2, so all link probabilities are equal. Each node has three possible links and two expected ones: $p=\tfrac23$.
+
+(b)~There are $\binom43=4$ groups of three nodes, so $\avg{T}=4\cdot\bigl(\tfrac23\bigr)^3=\tfrac{32}{27}=1.19$. The ring has no triangle. A node has $\binom32=3$ pairs of possible links, so $\avg{V}=4\cdot3\cdot\bigl(\tfrac23\bigr)^2=\tfrac{16}{3}=5.33$. The ring has 4 wedges. The difference is $\tfrac43$, the variance of the number of links: $6\cdot\tfrac23\cdot\tfrac13=\tfrac43$.
+
+(c)~The variance of an entry is $v=\tfrac23\cdot\tfrac13=\tfrac29$, and there are 6 pairs. For the triangles, two nodes have two possible common neighbours, so $D=2\cdot\tfrac49=\tfrac89$ and
+\begin{equation*}
+  \sigd^2[T]=6\cdot\tfrac29\cdot\tfrac{64}{81}=\tfrac{256}{243},\qquad \sigd[T]=1.03 .
+\end{equation*}
+For the wedges, a new link between $i$ and $j$ forms a wedge with each of the other links of $i$ and of $j$. Both nodes have two other possible links, so $D=2\cdot2\cdot\tfrac23=\tfrac83$ and
+\begin{equation*}
+  \sigd^2[V]=6\cdot\tfrac29\cdot\tfrac{64}{9}=\tfrac{256}{27},\qquad \sigd[V]=3.08 .
+\end{equation*}
+\end{solution}
+
+\begin{solution}{ex:ch08-forms}
+(a)~Not exact: $k_i^2$ contains the squares $a_{ij}^2$. Replace each square by $a_{ij}$. Then $\avg{k_i^2}=\avg{k_i}^2+\sum_jp_{ij}(1-p_{ij})$, which is the well-known $\avg{k_i}^2+\Var[k_i]$.
+
+(b)~Exact. For a fixed $i$ the product contains $N-1$ different pairs, each once. In the karate club, the expected number of members without any link is $\sum_i\prod_{j\neq i}(1-p_{ij})=\val{ch08:isolated}$. The observed network has none, because the constraints fix the degrees on average only.
+
+(c)~Exact. The four nodes are different, so the pairs $\{i,j\}$, $\{j,k\}$ and $\{k,l\}$ are different. The restriction is essential. If the sum also contained terms with $l=i$, a triangle would be counted, and terms with $k=i$ would contain $a_{ij}a_{ji}=a_{ij}^2$.
+
+(d)~Not exact. The plug-in value is the largest of the average degrees. The expected value is the average of the largest degree. It is larger, because the node with the largest degree is not the same in every network. The maximum is not a smooth function either, so the delta method is not suitable. Use a sample.
+
+(e)~Not exact, because it is a ratio, and $L$ contains $k_1$. The denominator is a sum of many terms and its relative fluctuation is small, so the error will be small. Check this with \code{taylor\_error}.
+\end{solution}
+
+\begin{solution}{ex:ch08-cross}
+Let $v_{ij}=p_{ij}(1-p_{ij})$. The correct variance is $\Var[L]=\sum_{i<j}v_{ij}$.
+
+For $X$, the derivative with respect to $a_{ij}$ is $1$ if $i<j$ and $0$ if $i>j$. The first term of \cref{eq:delta-method} gives $\sum_{i<j}v_{ij}$. The product of the two derivatives is always zero, so the second term vanishes and the result is correct.
+
+For $X'$ both derivatives are $\tfrac12$. The first term gives $\sum_{i\neq j}\tfrac14v_{ij}=\tfrac12\sum_{i<j}v_{ij}$, and the second term, with $\Cov[a_{ij},a_{ji}]=v_{ij}$, gives the same amount. Together they give the correct variance.
+
+Without the second term, $X$ would have the variance $\sum_{i<j}v_{ij}$ and $X'$ half of it. The two formulas describe the same metric, but $\sigd[X']$ would be too small by a factor $\sqrt2$. The second term makes the result independent of the way in which the formula reads the symmetric matrix.
+\end{solution}
+
+\begin{solution}{ex:ch08-dyad}
+(a)~$X$ is $1$ with probability $0.08$ and $0$ otherwise. So $\avg{X}=0.08$, $\Var[X]=0.08\cdot0.92=0.0736$ and $\sigma=0.271$.
+
+(b)~The plug-in value is $0.1\cdot0.1=0.01$, eight times too small. The derivatives are $\partial X/\partial a_{12}=p_{21}=0.1$ and $\partial X/\partial a_{21}=0.1$. The variances are $0.09$ and the covariance is $0.08-0.01=0.07$. In \cref{eq:delta-method} the pair occurs as $(1,2)$ and as $(2,1)$:
+\begin{equation*}
+  \sigd^2[X]=2\cdot(0.09\cdot0.01+0.07\cdot0.01)=0.0032,\qquad \sigd=0.057,
+\end{equation*}
+which is \val{ch08:dyad-ratio} times too small.
+
+(c)~There is only one dyad, so fixing its state fixes $X$: $h(\rr)=1$, and $h(s)=0$ for the other states. Then \cref{eq:ch08-states} is the exact variance, $0.0736$.
+
+(d)~The entries describe the dyad as if a link in one direction said little about the other direction. The derivative of $a_{12}a_{21}$ with respect to $a_{12}$ is small, because $a_{21}$ is probably $0$. But the two links mostly occur together: if one of them is present, the other one is present with probability $0.8$. The state of the dyad contains this information, and $\avg{A}$ does not.
+\end{solution}
+
+\begin{solution}{ex:ch08-share}
+(a)~Let $v=p(1-p)$. For a single pair, $D=(N-2)p^2=c$. There are $\binom N2$ pairs, so the terms with $|S|=1$ add up to $\binom N2\,v\,c^2$.
+
+Two pairs give a non-zero mixed derivative only if they belong to the same triple of nodes. Then the derivative is the probability $p$ of the third link. A set of three pairs only counts if they form a triangle, with derivative $1$. As in \cref{ex:ch08-one-triangle}, each triple contributes $3p^2v^2+v^3$. The number of triples is $\binom N3=\binom N2\frac{N-2}3$, so
+\begin{equation*}
+  \sigma^2[T]=\tbinom N2\Bigl[v\,c^2+\tfrac{N-2}3\,v^2(3p^2+v)\Bigr].
+\end{equation*}
+Divide the two parts by $\binom N2\,v\,\frac{c}{3}$, and use $N-2=c/p^2$ in the second one. The first part becomes $3c$. The second one becomes $v(3p^2+v)/p^2=(1-p)(3p+1-p)=(1-p)(1+2p)$. The share of the first part is \cref{eq:ch08-share}.
+
+(b)~Here $p=\tfrac12$ and $c=3\cdot\tfrac14=\tfrac34$. The share is $\frac{9/4}{9/4+1}=\frac9{13}$. With $\sigd^2=1.40625$ from \cref{ex:ch08-triangles}, $\sigma^2=1.40625\cdot\frac{13}9=2.03125$.
+
+(c)~The expected number of triangles does not tell whether $\sigd$ is accurate. Two nodes have on average $998\cdot0.01^2=\val{ch08:er-common}$ common neighbours. With this value, \cref{eq:ch08-share} gives a share of \val{ch08:er-share}\,\% of the variance and $\sigd/\sigma=\val{ch08:er-ratio}$. The z-score with the correct standard deviation is about $2.6\cdot\val{ch08:er-ratio}\approx\val{ch08:er-z}$, which is not significant. She should repeat the calculation with \code{method=:exact}. Also, a z-score that is close to the chosen threshold deserves a check of the distribution, see \cref{sec:zscore}.
+\end{solution}
+
+\begin{solution}{ex:ch08-annd}
+(a)~In a network, $a_{ij}k_j=a_{ij}\bigl(1+\sum_{l\neq i,j}a_{jl}\bigr)$. If $a_{ij}=1$, the link to $i$ gives the $1$, and if $a_{ij}=0$ both sides are zero. So
+\begin{equation*}
+  X_i=\sum_{j\neq i}\frac{a_{ij}}{k_i}\Bigl(1+\sum_{l\neq i,j}a_{jl}\Bigr),
+\end{equation*}
+with $a_{ij}/k_i=0$ if $k_i=0$. The fraction depends only on the links of $i$, and the sum in brackets only on links between other nodes. They are independent, so the expected value of the product is the product of the expected values $\avg{a_{ij}/k_i}$ and $m_j$.
+
+(b)~The fraction is zero if $a_{ij}=0$. If $a_{ij}=1$, which has the probability $p_{ij}$, then $k_i=1+K_{ij}$, and $K_{ij}$ is independent of $a_{ij}$. Hence $\avg{a_{ij}/k_i}=p_{ij}\avg{1/(1+K_{ij})}$. The variable $K_{ij}$ is a sum of independent Bernoulli variables with different probabilities. \Cref{sec:poisson-binomial} explains how to compute its distribution. The column ``exact'' of \cref{tab:ch08-annd} was computed in this way.
+
+(c)~Here $m_j=1+3\cdot\tfrac12=\tfrac52$, and $K_{ij}$ is binomial with 3 trials and probability $\tfrac12$. It takes the values $0,1,2,3$ with probabilities $\tfrac18,\tfrac38,\tfrac38,\tfrac18$, so
+\begin{equation*}
+  \avg{\tfrac1{1+K_{ij}}}=\tfrac18\cdot1+\tfrac38\cdot\tfrac12+\tfrac38\cdot\tfrac13+\tfrac18\cdot\tfrac14=\tfrac{15}{32}.
+\end{equation*}
+With four nodes $j$, $\avg{X_i}=4\cdot\tfrac52\cdot\tfrac12\cdot\tfrac{15}{32}=\tfrac{75}{32}=2.34$. The plug-in value is $\sum_jp_{ij}\avg{k_j}/\avg{k_i}=2$, which is too low.
+\end{solution}
+
+\begin{solution}{ex:ch08-control}
+(a)~The derivative of $\sigma^2-2b\Cov[X,X_1]+b^2\sigd^2$ with respect to $b$ is zero for $b=\beta=\Cov[X,X_1]/\sigd^2$. The second derivative is $2\sigd^2>0$, so this is a minimum. The value at the minimum is $\sigma^2-\Cov[X,X_1]^2/\sigd^2$. Since $\Cov[X,X_1]^2=\rho^2\sigma^2\sigd^2$, this is $\sigma^2(1-\rho^2)$. Also, $\Cov[X,X_1]^2/\sigd^2=\beta^2\sigd^2$, which gives $\sigma^2=\Var[X-\beta X_1]+\beta^2\sigd^2$.
+
+(b)~The factor is $1/(1-\rho^2)$. For $\rho=0.99$ it is $1/0.0199\approx50$, so about 50\,000 networks. For $\rho=0.3$ it is $1/0.91\approx1.1$, so about 1100 networks: the control variate hardly helps.
+
+(c)~For multilinear metrics the best slope is $1$, but not for others. With $b=1$ the variance of $X-X_1$ is $\sigma^2-2\Cov[X,X_1]+\sigd^2$. If $\sigd$ is much larger than $\sigma$, as for $M_9$ in \cref{tab:ch08-rhesus}, this is much larger than $\sigma^2$, and the ``improved'' estimate is worse than the ordinary mean. The estimated slope adapts to the metric. It is about $\rho\,\sigma/\sigd$, so it is small if $\sigd$ is much larger than $\sigma$. In a large sample the estimate is then never less precise than the ordinary mean. For $M_9$ the correlation $\rho$ is close to zero as well, and the result is almost that of an ordinary sample.
+\end{solution}
+
+\begin{solution}{ex:ch08-julia}
+(a)~The number of wedges must be written without a hidden square, \cref{eq:ch08-wedge-linear}. The function \code{wedges} of the package does this. The numerator and the denominator then have their exact expected values, and only the division is approximate.
+
+(b)~The function accepts a matrix of real numbers, so \code{taylor\_error} can use it.
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: smallgraph, adjacency_matrix
+G = smallgraph(:karate)
+m = UBCM(G); solve_model!(m); set_Ĝ!(m); set_σ!(m)
+C(A) = 3 * triangles(A, check_directed=false) / wedges(A, check_directed=false)
+r = taylor_error(m, C; n=2000, rng=MaxEntropyGraphs.Xoshiro(1))
+C(adjacency_matrix(G)), r.plugin, r.σ_delta, r.plugin + r.bias, r.σ
+\end{jl}
+The plug-in value is \val{ch08:C-plugin} with $\sigd=\val{ch08:C-sd1}$. The corrected values are \val{ch08:C-mean} (standard error \val{ch08:C-mean-se}) and $\sigma=\val{ch08:C-sd}$. The bias of the plug-in value is small, but $\sigd$ is too small by about a quarter.
+
+(c)~The observed value is \val{ch08:C-obs}, and the z-score is $\val{ch08:C-z}$. The clustering is slightly below the expected value, and well within the fluctuations of the ensemble. The global clustering coefficient of the karate club is large compared with a network in which all pairs have the same link probability, where it is about $78/561=\val{ch08:C-er}$. It is not large for a network with these degrees. This holds for the global coefficient only: the average of the local coefficients is larger than expected (\cref{ex:ch01-z}).
+\end{solution}

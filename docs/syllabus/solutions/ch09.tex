@@ -1,0 +1,103 @@
+\section*{\Cref{ch:motifs}}
+
+\begin{solution}{ex:ch09-combinations}
+(a)~$M_9$ is a cycle and can run in two directions: 2 combinations. $M_{13}$ needs three reciprocated dyads: 1 combination. In $M_5$ the three nodes have different roles (one has two outgoing links, one has two incoming links, one has one of each), so all $3!=6$ orders give different combinations. In $M_4$ two nodes point to the third one, and the two can be exchanged. There are 3 choices for the node with two incoming links, so 3 combinations.
+
+(b)~A motif that is counted $m$ times has $6/m$ combinations. The sum is $3+6+6+3+6+3+6+3+2+6+3+6+1=54$.
+
+(c)~The other 10 combinations do not connect the three nodes: no links at all (1 combination), and links in only one dyad ($3$ dyads with $3$ possible states each, 9 combinations).
+\end{solution}
+
+\begin{solution}{ex:ch09-ring4}
+Here $v=\tfrac29$ and $D=2\cdot\tfrac49=\tfrac89$. With 6 pairs the first order is $6\cdot\tfrac29\cdot\tfrac{64}{81}=\tfrac{256}{243}=\tfrac{768}{729}$. Each of the 4 triples adds
+\begin{equation*}
+  r=3v^2p^2+v^3=3\cdot\tfrac4{81}\cdot\tfrac49+\tfrac8{729}=\tfrac{56}{729}.
+\end{equation*}
+So $\Var[T]=\tfrac{768+224}{729}=\tfrac{992}{729}=1.36$ and $\sigma[T]=1.17$. The first order contains $768/992=77\,\%$ of the variance.
+
+Check: two nodes have $c=\tfrac89$ expected common neighbours, so $3c=\tfrac{24}9$ and $(1-p)(1+2p)=\tfrac13\cdot\tfrac73=\tfrac79$. \Cref{eq:ch08-share} gives $\tfrac{24}{24+7}=\tfrac{24}{31}=\tfrac{768}{992}$.
+\end{solution}
+
+\begin{solution}{ex:ch09-m13}
+(a)~The triangle is reciprocated in one of the 64 networks, so $\pi=\tfrac1{64}$ and $\Var[I]=\tfrac1{64}\cdot\tfrac{63}{64}=\tfrac{63}{4096}$.
+
+(b)~If one dyad is in the state $\rr$, the other two are also in this state with probability $\tfrac1{16}$. In all other states $h=0$. So $h$ has the average $\tfrac14\cdot\tfrac1{16}=\tfrac1{64}$ and the variance $\tfrac14\cdot\tfrac1{256}-\tfrac1{4096}=\tfrac3{4096}$. The three dyads give $\tfrac9{4096}$, one seventh of the exact variance.
+
+(c)~The indicator is the product of the six entries. Each derivative is $\bigl(\tfrac12\bigr)^5=\tfrac1{32}$, and each entry has the variance $\tfrac14$. The result is $6\cdot\tfrac14\cdot\tfrac1{1024}=\tfrac6{4096}$. As expected, it is smaller than the first order in the states of the dyads, which is smaller than the exact value.
+
+(d)~The package counts a reciprocated triangle six times. The expected value is $\tfrac6{64}=0.094$ and the variance $36\cdot\tfrac{63}{4096}=0.554$, so $\sigma=0.74$.
+\end{solution}
+
+\begin{solution}{ex:ch09-wedges}
+(a)~\emph{First order.} If the link between $i$ and $j$ is added, $I_t$ increases by $a_{ik}+a_{jk}$, with the expected value $p_{ik}+p_{jk}$. The sum over all $k\neq i,j$ is $\bigl(\avg{k_i}-p_{ij}\bigr)+\bigl(\avg{k_j}-p_{ij}\bigr)=D_{ij}$. For a dyad with two states, $\Var[h_d]=v_{ij}D_{ij}^2$.
+
+\emph{Single triples.} Put $a=p+\varepsilon$ in $I_t$. Besides a constant and terms with one deviation, there are three terms with two deviations: $\varepsilon_{ij}\varepsilon_{ik}$, $\varepsilon_{ij}\varepsilon_{jk}$ and $\varepsilon_{ik}\varepsilon_{jk}$, each with coefficient~1. There is no term with three. So $r_t=v_{ij}v_{ik}+v_{ij}v_{jk}+v_{ik}v_{jk}$. Each of these products belongs to one node (the common node of the two dyads) and two of its possible neighbours. The sum over all triples is therefore $\sum_i\sum_{j<l}v_{ij}v_{il}$.
+
+(b)~$D=2+2-2\cdot\tfrac12=3$, so the first sum is $10\cdot\tfrac14\cdot9=22.5$. The second sum has $5\cdot6=30$ terms of $\tfrac1{16}$, which is $1.875$. Hence $\Var[V]=24.375$ and $\sigma[V]=4.94$. The gap between the first order and the exact value is small, because a link is part of many wedges.
+\end{solution}
+
+\begin{solution}{ex:ch09-classes}
+(a)~The classes are $H$ with $n_H=1$ and $O$ with $n_O=n$. For the hub and another node, the hub is no longer available and $n-1$ other nodes are: $D_{HO}=0+(n-1)\,q\,p$. For two other nodes, the hub is available and $n-2$ other nodes are: $D_{OO}=q^2+(n-2)p^2$.
+
+(b)~There are $n$ pairs with the hub and $n(n-1)/2$ pairs without it. So
+\begin{equation*}
+  \avg{T}=\tfrac13\Bigl[n\,q\,(n-1)qp+\tfrac{n(n-1)}2\,p\bigl(q^2+(n-2)p^2\bigr)\Bigr]
+  =\tfrac{n(n-1)}2\,q^2p+\tfrac{n(n-1)(n-2)}6\,p^3 .
+\end{equation*}
+The first term counts the triangles with the hub and the second term those without it.
+
+(c)~Without corrections, $D_{HO}=q\,p_{HH}+n\,q\,p$ and $D_{OO}=q^2+n\,p^2$. The formula needs a probability $p_{HH}$ for a link of the hub with itself, which has no meaning. If you insert $x_H^2/(1+x_H^2)$, the value is close to~1 for a node with a large $x_H$. The result then contains many false triangles that consist of the hub, the hub again, and one of its neighbours.
+\end{solution}
+
+\begin{solution}{ex:ch09-interpretation}
+(a)~The z-score uses the first-order standard deviation, which is a lower bound and much too small for this motif. With the exact value, $z=\val{ch09:fw-M9-z}$. This value is inside the usual limits, so it does not support the word ``significantly''. It does not prove the opposite either. The z-score ignores that the parameters were fitted to this food web. \Cref{sec:ch10-fitted} explains the correction, and for $M_9$ the corrected p-value is small. The correct conclusion from the z-score alone is: the number of cycles is lower than expected, by about 1.4 standard deviations and not by 3.1. Whether this is unusual needs a p-value with the correction for the fit.
+
+(b)~No. A z-score of $-3.1$ would say that the degrees alone do not explain the absence of cycles. It does not say what does. For example, if larger species eat smaller ones, cycles are rare without any ``avoidance''. Two other points need attention. Thirteen motifs were tested, so one large value is less surprising than for a single test (\cref{sec:fdr}). And with only \val{ch09:fw-M9-triples} expected cycles, the distribution is not symmetric, so a p-value should not be computed from a normal distribution (\cref{sec:pvalue}).
+
+(c)~The matrix is not needed. Nodes with the same in- and out-degree are interchangeable, and \code{metric\_zscore(d, motifs, method=:exact)} adds over classes of nodes. The memory grows as $N$, and the computing time depends on the number of classes.
+\end{solution}
+
+\begin{solution}{ex:ch09-covariance}
+(a)~Repeat the proof with $\Cov[I_t,J_{t'}]$ in place of $\Cov[I_t,I_{t'}]$. Let $h^X_d$ and $h^Y_d$ be the conditional averages of $X$ and $Y$, and $h^I_{t,d}$ and $h^J_{t,d}$ those of $I_t$ and $J_t$. Two different triples share at most one dyad, so $\Cov[I_t,J_{t'}]=\Cov[h^I_{t,d},h^J_{t',d}]$, and
+\begin{equation*}
+  \Cov[X,Y]=\sum_d\Cov[h^X_d,h^Y_d]+\sum_t\Bigl(\Cov[I_t,J_t]-\sum_{d\in t}\Cov[h^I_{t,d},h^J_{t,d}]\Bigr).
+\end{equation*}
+A covariance can have both signs, so the extra terms can be negative.
+
+(b)~For a pair of nodes, the effect of a link is $\tfrac34$ on the triangles and $3$ on the wedges (\cref{ex:ch08-triangles,ex:ch09-wedges}). The first sum is $10\cdot\tfrac14\cdot\tfrac34\cdot3=5.625$. In a single triple, both indicators contain the products of two deviations, with coefficient $p=\tfrac12$ for the triangle and $1$ for the wedges. Each of the three products gives $\tfrac12\cdot1\cdot v^2=\tfrac1{32}$. The triangle also has a term with three deviations, but the wedges do not, so this term adds nothing. Ten triples give $10\cdot\tfrac3{32}=0.9375$. In total $\Cov[T,V]=6.5625$, and the correlation is $6.5625/\sqrt{2.03125\cdot24.375}=\val{ch09:ring5-correlation}$.
+
+(c)~In this ensemble, networks with many wedges are almost always networks with many triangles: both have many links. Two tests on such metrics are two looks at nearly the same fact, and not two independent pieces of evidence.
+\end{solution}
+
+\begin{solution}{ex:ch09-bound}
+There are $s+1$ pairs with $\kout+\kin=s$. The sum of $\kout+\kin$ over all nodes is $2L$, so the network has the most classes if it uses the pairs with the smallest sums. Let $S$ be the largest integer for which all pairs with $s\le S$ fit in $U$ classes, i.e.\ $(S+1)(S+2)/2\le U$. Add $\kout+\kin$ over one node of each class. The result is at least
+\begin{equation*}
+  \sum_{s=0}^{S}s(s+1)=\frac{S(S+1)(S+2)}3 .
+\end{equation*}
+This is at most $2L$, so $S^3<6L$. By the choice of $S$, also $U<(S+2)(S+3)/2$. For large $L$ this gives $U$ of at most about $\tfrac12(6L)^{2/3}$.
+
+The cost $U^3$ then grows at most as $L^2$. In a sparse network this is $N^2$, which is much less than $N^3$, and the matrix is never stored. In practice many nodes have the same small degrees, and $U$ is smaller than the bound.
+\end{solution}
+
+\begin{solution}{ex:ch09-julia}
+(a)~The following lines compute both sets of z-scores and compare the conclusions.
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: vertices, has_edge, rem_edge!, adjacency_matrix
+S = stmarks()
+foreach(v -> has_edge(S, v, v) && rem_edge!(S, v, v), vertices(S))
+m = DBCM(S); solve_model!(m)
+z1 = metric_zscore(m, motifs)                      # first order
+z  = metric_zscore(m, motifs, method=:exact)
+findall((abs.(z1) .> 2) .!= (abs.(z) .> 2))        # motifs with another conclusion
+\end{jl}
+The conclusion changes for two motifs: $M_8$, from $\val{ch09:st-M8-z1}$ to $\val{ch09:st-M8-z}$, and $M_{11}$, from $\val{ch09:st-M11-z1}$ to $\val{ch09:st-M11-z}$. The motifs $M_2$, $M_3$, $M_6$ and $M_9$ keep $|z|>2$, but with smaller values. For $M_9$ it is $\val{ch09:st-M9-z}$ instead of $\val{ch09:st-M9-z1}$.
+
+(b)~We take $M_8$, one of the two motifs for which the conclusion changes.
+\begin{jl}
+x = [M8(adjacency_matrix(g)) for g in rand(m, 5000)]
+sqrt(sum(abs2, x .- sum(x) / 5000) / 4999)
+metric_sigma(m, M8, method=:exact)
+\end{jl}
+For a normal distribution, the relative error of a sample standard deviation is about $1/\sqrt{2n}$, which is 1\,\% for $n=5000$. This count is skewed, so the error is somewhat larger. We found $\val{ch09:st-M8-sample}$ with a standard error of \val{ch09:st-M8-sample-se}. The exact value is \val{ch09:st-M8-sd}, and the first-order value \val{ch09:st-M8-sd1}. The sample confirms the exact value and rejects the first-order one.
+\end{solution}
