@@ -23,8 +23,6 @@ if !("--no-numbers" in ARGS)
     isempty(failed) || error("The numbers of some chapters could not be computed, see " * join(failed, ", "))
     # the versions that produced the numbers, for the preface
     package = only(d for d in values(Pkg.dependencies()) if d.name == "MaxEntropyGraphs").version
-    # until the release, the development code of 0.9.0 still has the number of the previous version
-    package < v"0.9.0" && (package = "0.9.0 (in development)")
     write(joinpath(mkpath(joinpath(HERE, "generated")), "build.tex"),
           "\\defval{build:package}{$package}\n\\defval{build:julia}{$(VERSION.major).$(VERSION.minor)}\n")
 end

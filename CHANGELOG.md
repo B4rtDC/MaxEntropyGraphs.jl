@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.9.0 (unreleased)
+## v0.9.0
 
 A review of the mathematics. **Several results change**, because the previous ones were wrong. The complete list of
 findings, with evidence, is in `validation/math_audit.md`.
