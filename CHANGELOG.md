@@ -85,6 +85,9 @@ findings, with evidence, is in `validation/math_audit.md`.
 
 ### Documentation
 
+- **A syllabus for Master and PhD students** (PDF, on the page "Syllabus" of the documentation): the theory of all models, how they are solved,
+  the expected value and variance of metrics, significance and model comparison, with worked examples, exercises and solutions. All numbers
+  in the text are computed with the package. The source is in `docs/syllabus`.
 - The analytical page explains when the expected value of a metric is exact, and when `σₓ` is a lower bound or unreliable.
   For motifs under the `RBCM`, use `metric_sigma` or sampling.
 - The analytical page explains that a z-score changes because the parameters are fitted to the same network, and how to correct for it

@@ -93,6 +93,7 @@ The tests also run automatically on every push and pull request via GitHub Actio
 
 ## Getting help
 * Documentation: <https://B4rtDC.github.io/MaxEntropyGraphs.jl/stable/>
+* Theory: the [syllabus](https://B4rtDC.github.io/MaxEntropyGraphs.jl/stable/syllabus/) explains the models from the beginning, with examples, exercises and solutions
 * Questions and discussion: [GitHub Discussions](https://github.com/B4rtDC/MaxEntropyGraphs.jl/discussions)
 * Bug reports and feature requests: [GitHub Issues](https://github.com/B4rtDC/MaxEntropyGraphs.jl/issues)
 * Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md)

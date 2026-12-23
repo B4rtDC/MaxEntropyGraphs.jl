@@ -114,8 +114,42 @@ jobs:
           # floors and forcing latest cannot both hold, so pin the input off here.
           force_latest_compatible_version: false
 
+  # The syllabus computes all its numbers with the package and compiles without a LaTeX installation
+  # (see docs/syllabus/README.md). The PDF is an artifact of every run, and the docs job publishes it.
+  # The Julia version is fixed, because random networks and samples can differ between versions, and the
+  # text was reviewed with the numbers of this one.
+  syllabus:
+    name: Syllabus
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v2
+      - name: Cache the LaTeX packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Tectonic
+          key: tectonic-${{ hashFiles('docs/syllabus/preamble.tex') }}
+          restore-keys: tectonic-
+      - name: Instantiate syllabus environment
+        run: |
+          julia --project=docs/syllabus -e '
+            using Pkg
+            Pkg.develop(PackageSpec(path=pwd()))
+            Pkg.instantiate()'
+      - name: Build the PDF
+        run: julia --project=docs/syllabus docs/syllabus/make.jl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syllabus
+          path: docs/syllabus/build/syllabus.pdf
+          if-no-files-found: error
+
   docs:
     name: Documentation
+    needs: syllabus
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -132,6 +166,10 @@ jobs:
             using Pkg
             Pkg.develop(PackageSpec(path=pwd()))
             Pkg.instantiate()'
+      - uses: actions/download-artifact@v4
+        with:
+          name: syllabus
+          path: docs/syllabus/build
       - name: Build and deploy
         run: julia --project=docs docs/make.jl
         env:

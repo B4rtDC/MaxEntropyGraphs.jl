@@ -20,6 +20,16 @@ using MaxEntropyGraphs
 # to give all docstrings access to the package, we need to import it
 DocMeta.setdocmeta!(MaxEntropyGraphs, :DocTestSetup, :(using MaxEntropyGraphs); recursive=true)
 
+# the syllabus is a PDF with its own build (docs/syllabus/make.jl); the page syllabus.md links to it
+syllabus = joinpath(@__DIR__, "syllabus", "build", "syllabus.pdf")
+if isfile(syllabus)
+    cp(syllabus, joinpath(mkpath(joinpath(@__DIR__, "src", "assets")), "syllabus.pdf"); force=true)
+elseif ci
+    error("The syllabus has not been built, so the link to it would be dead")
+end
+syllabus_available = isfile(joinpath(@__DIR__, "src", "assets", "syllabus.pdf"))
+syllabus_available || @warn "The syllabus has not been built: its link in this local build is dead, and dead links only give a warning"
+
 # makedocs will run all docstrings in the package
 makedocs(sitename="MaxEntropyGraphs.jl",
          authors="Bart De Clerck",
@@ -44,6 +54,7 @@ makedocs(sitename="MaxEntropyGraphs.jl",
                              "Analytical" => "exact.md", 
                              "Simulation" => "simulated.md"],
             "Performance and scalability" => "performance.md",
+            "Syllabus" => "syllabus.md",
             "API" => Any[   "Shared" =>"API/API.md",
                             "Metrics" => "API/API_metrics.md",
                             "Significance" => "API/API_significance.md",
@@ -75,6 +86,7 @@ makedocs(sitename="MaxEntropyGraphs.jl",
          # whole parameter vector any more - each number there was another chance to straddle.
          doctestfilters=[r"(\d+\.\d{5})\d+" => s"\1"],
          checkdocs=:exports,   # only require exported symbols in the manual (internal helpers like `softplus` are fine)
+         warnonly = syllabus_available ? false : [:cross_references],
          build=joinpath(dirname(@__FILE__), "build")
 )
 
