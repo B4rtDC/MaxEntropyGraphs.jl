@@ -732,23 +732,7 @@ motifs) are propagated.
 The absence of covariance terms is exact. The delta method itself is exact only when `X` is linear in the
 entries; for any other metric it is a first-order approximation.
 """
-function σₓ(m::DBiCM, X::Function; channel::Symbol=:to_top, gradient_method::Symbol=:ReverseDiff)
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ⁺/m.Ĝ⁻) must be computed for `m` first, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ⁺/m.σ⁻) must be computed for `m` first, see `set_σ!`"))
-    Ĝ_ = channel === :both ? vcat(m.Ĝ⁺, m.Ĝ⁻) : (_channel_id(channel) === :plus ? m.Ĝ⁺ : m.Ĝ⁻)
-    σ_ = channel === :both ? vcat(m.σ⁺, m.σ⁻) : (_channel_id(channel) === :plus ? m.σ⁺ : m.σ⁻)
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, Ĝ_)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, Ĝ_)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, Ĝ_)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-    # independent entries throughout: no covariance terms
-    return sqrt(sum((σ_ .* ∇X) .^ 2))
-end
+σₓ(m::DBiCM, X::Function; channel::Symbol=:to_top, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary, channel), X, gradient_method)
 
 """
     reciprocity(m::DBiCM)

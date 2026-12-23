@@ -910,35 +910,7 @@ both triangles of the matrix.
 Metrics mixing the two layers (functions of both the adjacency and the weight matrix) are not supported
 by this per-layer propagation; use ensemble sampling instead.
 """
-function σₓ(m::UECM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
-    # checks
-    if layer == :binary
-        m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-        m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-        M, S = m.Ĝ, m.σ
-    elseif layer == :weighted
-        m.status[:W_computed] ? nothing : throw(ArgumentError("The expected weights (m.Ŵ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ŵ!`"))
-        m.status[:σʷ_computed] ? nothing : throw(ArgumentError("The weight standard deviations (m.σʷ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σʷ!`"))
-        M, S = m.Ŵ, m.σʷ
-    else
-        throw(ArgumentError("Invalid layer, only :binary and :weighted are accepted"))
-    end
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, M)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, M)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, M)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # delta method over ordered pairs; g_ij ≡ g_ji (undirected), so Cov(g_ij, g_ji) = σ²[g_ij]:
-    # σ²[X] = Σ σ²∇² + Σ σ²∇∇ᵀ = Σ σ² ∇ (∇ + ∇ᵀ), fused into a single broadcast
-    return sqrt( sum(S .^ 2 .* ∇X .* (∇X .+ transpose(∇X))) )
-end
+σₓ(m::UECM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, layer), X, gradient_method)
 
 
 """

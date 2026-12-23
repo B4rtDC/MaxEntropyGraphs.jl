@@ -679,31 +679,7 @@ method of Squartini & Garlaschelli (2011)).
 
 Under the conditional DBCM binary layer all matrix entries are independent (no covariance terms).
 """
-function σₓ(m::DCReM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
-    if layer == :binary
-        m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-        m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-        M, S = m.Ĝ, m.σ
-    elseif layer == :weighted
-        m.status[:W_computed] ? nothing : throw(ArgumentError("The expected weights (m.Ŵ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ŵ!`"))
-        m.status[:σʷ_computed] ? nothing : throw(ArgumentError("The weight standard deviations (m.σʷ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σʷ!`"))
-        M, S = m.Ŵ, m.σʷ
-    else
-        throw(ArgumentError("Invalid layer, only :binary and :weighted are accepted"))
-    end
-
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, M)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, M)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, M)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    return sqrt( sum((S .* ∇X) .^ 2) )
-end
+σₓ(m::DCReM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, layer), X, gradient_method)
 
 
 """

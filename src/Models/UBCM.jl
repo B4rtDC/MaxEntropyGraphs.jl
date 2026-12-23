@@ -1007,23 +1007,4 @@ For an undirected network ``a_{ij}`` and ``a_{ji}`` denote the same random varia
 ``\\mathrm{Cov}(a_{ij}, a_{ji}) = σ^{2}[a_{ij}]``. The covariance cross-term makes the result
 independent of whether `X` is written using one or both triangles of the adjacency matrix.
 """
-function σₓ(m::UBCM, X::Function; gradient_method::Symbol=:ReverseDiff)
-    # checks
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, m.Ĝ)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # delta method over ordered pairs; a_ij ≡ a_ji, so Cov(a_ij, a_ji) = σ²[a_ij]:
-    # σ²[X] = Σ σ²∇² + Σ σ²∇∇ᵀ = Σ σ² ∇ (∇ + ∇ᵀ), fused into a single broadcast
-    return sqrt( sum(m.σ .^ 2 .* ∇X .* (∇X .+ transpose(∇X))) )
-end
+σₓ(m::UBCM, X::Function; gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary), X, gradient_method)

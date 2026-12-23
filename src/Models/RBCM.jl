@@ -1681,25 +1681,4 @@ the DBCM. This requires that both the expected values (m.Ĝ) and standard deviat
     also when the covariance term is included. For these metrics, use [`metric_sigma`](@ref) with `method=:exact`, or sampling (see
     [`ensemble_zscores`](@ref) and [`motif_zscores`](@ref)).
 """
-function σₓ(m::RBCM, X::Function; gradient_method::Symbol=:ReverseDiff)
-    # checks
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, m.Ĝ)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # within-dyad covariance matrix (recomputed on demand)
-    C = _cov_dyads(m)
-
-    # return value: variance term + covariance cross-term (both sums run over ordered pairs)
-    return sqrt( sum((m.σ .* ∇X) .^ 2) + sum(C .* ∇X .* transpose(∇X)) )
-end
+σₓ(m::RBCM, X::Function; gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary), X, gradient_method)

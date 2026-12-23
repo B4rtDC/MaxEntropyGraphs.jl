@@ -768,25 +768,7 @@ For the statistical significance of projection-related quantities, the exact Poi
 (cf. [`project`](@ref MaxEntropyGraphs.project) and [`V_PB_parameters`](@ref MaxEntropyGraphs.V_PB_parameters))
 is preferable to the delta method.
 """
-function σₓ(m::BiCM, X::Function; gradient_method::Symbol=:ReverseDiff)
-    # checks
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, m.Ĝ)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # independent entries: no covariance terms
-    return sqrt( sum((m.σ .* ∇X) .^ 2) )
-end
+σₓ(m::BiCM, X::Function; gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary), X, gradient_method)
 
 
 """

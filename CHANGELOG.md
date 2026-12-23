@@ -70,6 +70,9 @@ findings, with evidence, is in `validation/math_audit.md`.
 - Networks with a tree-like structure could fail to solve, because the automatic derivative of `softplus` was wrong at 0.
 - `project` returns a graph without edges if no two nodes share a neighbour. It used to throw an error.
 - `AIC`, `AICc` and `BIC` of the `UECM` and the `DECM` returned `NaN` for a network with a constraint equal to zero.
+- `σₓ` threw a `DomainError` for some metrics of the `RBCM` and the `CRWCM` that do not vary at all, such as the difference between the out- and the
+  in-degree of a node that only has reciprocated links. With `gradient_method=:Zygote`, it failed for metrics without a gradient, and a metric that
+  works in place changed the expected matrix of the model.
 - `ensemble_zscores`, `motif_zscores` and `flux_zscores` no longer keep the complete sample in memory. The results are the same for the same seed.
 - `rand(m::DBiCM)` no longer builds the dense probability matrices. The samples are the same for the same seed.
 - `initial_guess(m, method=:chung_lu)` returns the Chung-Lu values for the `UBCM`, `DBCM` and `RBCM`, and no longer needs a

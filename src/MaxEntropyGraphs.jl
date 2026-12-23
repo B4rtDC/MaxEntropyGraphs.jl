@@ -46,6 +46,7 @@ module MaxEntropyGraphs
     include("constraints.jl")
     include("utils.jl")
     include("metrics.jl")
+    include("taylor.jl")
     include("moments.jl")
     include("variance.jl")
     include("smallnetworks.jl")
