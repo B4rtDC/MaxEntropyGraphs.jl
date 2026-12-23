@@ -540,6 +540,8 @@ function initial_guess(m::DBCM; method::Symbol=:degrees)
 end
 
 
+_links_overflow(m::DBCM) = (n = length(m.θᵣ) ÷ 2; @views _overflows(m.θᵣ[1:n], m.θᵣ[n+1:end], m.f))
+
 """
     set_xᵣ!(m::DBCM)
 

@@ -613,13 +613,20 @@ function solve_model!(m::DBiCM;  method::Symbol=:fixedpoint,
     if method ≠ :fixedpoint
         # the return code of an optimiser is not enough to accept the solution, see `_store_checked!`
         residual = constraint_residual(m, relative=true); strict = all(isnothing, (abstol, reltol, g_tol))
-        if _rejected(residual, strict)
+        overflow = _links_overflow(m)
+        if overflow || _rejected(residual, strict)
             m.θᵣ .= before[1]; foreach(k -> m.status[k] = before[2][k], keys(before[2]))
         end
+        overflow && (_warn_overflow(method); throw(ConvergenceError(method, nothing)))
         _report_residual(residual, method, nothing, strict)
     end
     set_xᵣ!(m)
     return m, (out = sols[:out], in = sols[:in])
+end
+
+function _links_overflow(m::DBiCM)
+    n⁺ = m.status[:n⁺]::Int; n1 = length(m.d⊥ᵣ_out); n3 = length(m.d⊥ᵣ_in)
+    @views return _overflows(m.θᵣ[1:n1], m.θᵣ[n1+1:n⁺], nothing) || _overflows(m.θᵣ[n⁺+1:n⁺+n3], m.θᵣ[n⁺+n3+1:end], nothing)
 end
 
 """

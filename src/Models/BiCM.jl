@@ -631,6 +631,8 @@ function initial_guess(m::BiCM; method::Symbol=:degrees)
 end
 
 
+_links_overflow(m::BiCM) = (n = length(m.xᵣ); @views _overflows(m.θᵣ[1:n], m.θᵣ[n+1:end], nothing))
+
 """
     set_xᵣ!(m::BiCM)
 

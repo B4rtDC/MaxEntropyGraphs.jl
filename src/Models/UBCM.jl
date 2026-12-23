@@ -482,6 +482,8 @@ function initial_guess(m::UBCM; method::Symbol=:degrees)
 end
 
 
+_links_overflow(m::UBCM) = _overflows(m.θᵣ, m.θᵣ, m.f)
+
 """
     set_xᵣ!(m::UBCM)
 

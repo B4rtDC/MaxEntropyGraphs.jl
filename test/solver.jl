@@ -497,7 +497,7 @@ end
     # a nested network: all links are certain. With automatic derivatives the optimiser reports success for a wrong solution
     nested = Graphs.SimpleGraph(40); for i in 1:40, j in i+1:40; i + j > 40 && Graphs.add_edge!(nested, i, j); end
     m = UBCM(nested); before = copy(m.θᵣ)
-    @test_logs (:warn, r"does not reproduce the constraints: .* rejected") match_mode = :any (@test_throws M.ConvergenceError solve_model!(m, method = :BFGS))
+    @test_logs (:warn, r"probability of some links cannot be computed") match_mode = :any (@test_throws M.ConvergenceError solve_model!(m, method = :BFGS))
     @test !m.status[:params_computed] && isequal(m.θᵣ, before)
     @test_logs (:warn, r"linked to all other nodes: node 40.*larger `ftol`"s) match_mode = :any (@test_throws M.ConvergenceError solve_model!(m))
     solve_model!(m, ftol = 1e-3)
@@ -564,6 +564,35 @@ end
         W = zeros(Int, 12, 12); for i in 1:12, s in 1:2; j = mod1(i + s, 12); W[i, j] = W[j, i] = scale; end
         m = UECM(SWG.SimpleWeightedGraph(W)); solve_model!(m)
         @test constraint_residual(m, relative = true) < 1e-3
+    end
+
+    @testset "parameters for which a link probability overflows are rejected" begin
+        # exp(-(θᵢ + θⱼ)) = Inf for the links between the two nodes of degree 2: the probability is 1, but it was computed as NaN
+        Graphs = M.Graphs; paw = Graphs.SimpleGraph(4); foreach(e -> Graphs.add_edge!(paw, e...), ((1, 2), (2, 3), (3, 4), (2, 4)))
+        success = M.Optimization.SciMLBase.ReturnCode.Success
+        m = UBCM(paw); before = copy(m.θᵣ); good = [28.6, -9.5, -47.6]; bad = [442.9, -283.9, -607.7]
+        store(θ; strict = true) = M._store_checked!(() -> (m.θᵣ .= θ), m, m.θᵣ, (u = θ, retcode = success, stats = (; time = 0.0)), :BFGS, strict, false)
+        for strict in (true, false)
+            @test_logs (:warn, r"probability of some links cannot be computed") (@test_throws M.ConvergenceError store(bad; strict))
+            @test isequal(m.θᵣ, before) && !m.status[:params_computed]     # `before` is uninitialised memory and can contain NaN
+        end
+        @test_logs (:warn, r"does not reproduce the constraints: .* rejected") (@test_throws M.ConvergenceError store(zeros(3)))
+        store(good); M.set_xᵣ!(m)
+        @test all(isfinite, M.Ĝ(m)) && constraint_residual(m, relative = true) < 1e-3
+        # only pairs that exist count: a class of one node has no pair with itself
+        @test !M._overflows([-400.0, 0.0], [-400.0, 0.0], [1, 3]) && M._overflows([-400.0, 0.0], [-400.0, 0.0], [2, 3])
+        @test M._overflows([-400.0, 0.0], [-400.0, 0.0], nothing) && M._overflows([-800.0, 900.0], [900.0, 900.0], nothing)
+        @test !M._overflows([Inf, 1.0], [Inf, 2.0], nothing) && M._overflows(Float32[-50, 0], Float32[-50, 0], nothing)
+        # all binary models: the answer agrees with the matrices of the model
+        directed = Graphs.SimpleDiGraph(6); foreach(e -> Graphs.add_edge!(directed, e...), ((1, 2), (2, 1), (2, 3), (3, 4), (4, 3), (4, 5), (5, 6), (6, 2), (1, 4)))
+        bipartite = Graphs.SimpleGraph(7); foreach(e -> Graphs.add_edge!(bipartite, e...), ((1, 4), (1, 5), (2, 5), (2, 6), (3, 6), (3, 7), (1, 7)))
+        sending = Graphs.SimpleDiGraph(7); foreach(e -> Graphs.add_edge!(sending, e...), ((1, 4), (5, 1), (2, 5), (6, 2), (3, 6), (7, 3), (1, 7), (4, 2)))
+        for model in (UBCM(paw), DBCM(directed), RBCM(directed), BiCM(bipartite), DBiCM(sending)), scale in (1, 20, 300, 340)
+            spread = range(-1.2, 1.2, length = length(model.θᵣ)); model.θᵣ .= scale .* spread; model.status[:params_computed] = true
+            M.set_xᵣ!(model); hasproperty(model, :yᵣ) && M.set_yᵣ!(model); hasproperty(model, :zᵣ) && M.set_zᵣ!(model)
+            matrices = model isa DBiCM ? (M.Ĝ(model, channel = :to_top), M.Ĝ(model, channel = :to_bottom)) : (M.Ĝ(model),)
+            @test M._links_overflow(model) == any(A -> any(!isfinite, A), matrices)
+        end
     end
 
     @testset "checks on the result of the optimiser" begin

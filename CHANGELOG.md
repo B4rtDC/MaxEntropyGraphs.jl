@@ -85,7 +85,8 @@ findings, with evidence, is in `validation/math_audit.md`.
   which many links are certain and the parameters are infinite.
 - **All gradient-based methods compare their solution with the constraints.** They could report success for a wrong solution or for `NaN`, for example for nested
   networks and for the `CReM`, `DCReM` and `CRWCM` with very small weights (about 10⁻⁸). A largest relative residual above 0.001 now gives a warning, and above 0.1 a `ConvergenceError`. If you set
-  a tolerance of the optimiser yourself (`abstol`, `reltol` or `g_tol`), a finite residual only gives the warning.
+  a tolerance of the optimiser yourself (`abstol`, `reltol` or `g_tol`), a finite residual only gives the warning. A solution with parameters that are so large that
+  the probability of a link overflows is always rejected: for nested networks, the expected matrix contained `NaN` for links that are certain, and samples did not contain these links.
 - Networks with a tree-like structure could fail to solve, because the automatic derivative of `softplus` was wrong at 0.
 - `project` returns a graph without edges if no two nodes share a neighbour. It used to throw an error.
 - `AIC`, `AICc` and `BIC` of the `UECM` and the `DECM` returned `NaN` for a network with a constraint equal to zero.

@@ -705,21 +705,45 @@ end
 
 
 """
+    _overflows(a, b, f)
+
+Whether `exp(-(a[i] + b[j]))` is too large for a floating-point number, for a pair of classes `i` and `j` that exists. The link is then certain, but
+its probability `x / (1 + x)` is computed as `NaN`. `f` contains the number of nodes per class: a class of one node has no pair with itself. Use
+`nothing` if `a` and `b` belong to different layers.
+"""
+function _overflows(a::AbstractVector{N}, b::AbstractVector{N}, f::Union{Nothing, AbstractVector{Int}}) where {N<:Real}
+    (isempty(a) || isempty(b)) && return false
+    limit = -log(floatmax(N)); lowest = (minimum(a), minimum(b))
+    any(<(limit), lowest) && return true
+    sum(lowest) < limit || return false
+    return any(a[i] + b[j] < limit && (isnothing(f) || i != j || f[i] > 1) for i in eachindex(a), j in eachindex(b))
+end
+
+# Whether the parameters `m.θᵣ` give link probabilities that cannot be computed. One method for each binary model.
+_links_overflow(::AbstractMaxEntropyModel) = false
+
+"Warning for a solution that is rejected because of [`_overflows`](@ref)"
+_warn_overflow(method::Symbol) = @warn "$(method) stopped at parameters that are so large that the probability of some links cannot be computed. The solution is rejected. The usual cause is a network in which many links are certain (a nested network), so that the parameters are infinite. A larger tolerance (`g_tol`, or `ftol` with `:fixedpoint`) stops the solver earlier."
+
+
+"""
     _store_checked!(store!, m, θ, sol, method, strict, verbose)
 
 Store the solution `sol` of a gradient-based method in the parameters `θ` of the model `m`, by calling `store!()`, and compare it with the
 constraints (see [`_report_residual`](@ref)). The return code of an optimiser says why it stopped, not that the solution is correct: with parameters that
-overflow, or with very small or large weights, it can report success for a wrong one. If the solution is rejected, `θ` is restored.
+overflow, or with very small or large weights, it can report success for a wrong one. A solution with link probabilities that cannot be computed is
+rejected as well. If the solution is rejected, `θ` is restored.
 """
 function _store_checked!(store!, m::AbstractMaxEntropyModel, θ::AbstractVector, sol, method::Symbol, strict::Bool, verbose::Bool)
     Optimization.SciMLBase.successful_retcode(sol.retcode) || throw(ConvergenceError(method, sol.retcode))
     before = (copy(θ), m.status[:params_computed])
     store!()
     m.status[:params_computed] = true
-    residual = constraint_residual(m, relative=true)
-    if _rejected(residual, strict)
+    residual = constraint_residual(m, relative=true); overflow = _links_overflow(m)
+    if overflow || _rejected(residual, strict)
         θ .= before[1]; m.status[:params_computed] = before[2]
     end
+    overflow && (_warn_overflow(method); throw(ConvergenceError(method, sol.retcode)))
     _report_residual(residual, method, sol.retcode, strict)
     verbose && @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
     return nothing
