@@ -9,6 +9,9 @@
 #   fresh    : one-shot cost — rebuild Ĝ(m)/σˣ(m) on every call + AD gradient (no struct storage)
 #   analytic : matrix-free streaming with the hand-derived ∂X/∂g_ij and the element accessor
 #              A(m, i, j) — O(1)/O(N) live memory, no AD
+#   streaming: metric_sigma(m, X) — the shipped matrix-free path, with sums over classes of nodes
+#
+# A second table measures the exact standard deviations of `metric_sigma` for large networks, where no other strategy fits.
 #
 # Every strategy is cross-checked against the stored-path value at every size (isapprox).
 #
@@ -159,7 +162,7 @@ end
 # ---- generic sweep driver --------------------------------------------------------------------------
 # `undirected_cov`: whether the model's σₓ includes the identity-covariance cross-term (g_ij ≡ g_ji);
 # must match the model's own convention so the `fresh` re-implementation cross-checks exactly.
-function sweep!(name, build, X, Xname; layer=nothing, analytic=nothing, cap_zy=MAXN, cap_analytic=MAXN,
+function sweep!(name, build, X, Xname; layer=nothing, streaming=nothing, analytic=nothing, cap_zy=MAXN, cap_analytic=MAXN,
                 cap_rd=CAP_RD, weighted_setup=false, undirected_cov=false)
     header("$name — X = $Xname")
     rows = []
@@ -193,6 +196,7 @@ function sweep!(name, build, X, Xname; layer=nothing, analytic=nothing, cap_zy=M
         if !isnothing(analytic) && N ≤ cap_analytic
             push!(candidates, ("analytic", "closed-form", () -> analytic(m)))
         end
+        isnothing(streaming) || push!(candidates, ("streaming", "metric_sigma", () -> streaming(m)))
         isempty(candidates) && continue
 
         # correctness anchor = first runnable strategy; every other strategy must agree
@@ -210,17 +214,52 @@ end
 # ---- run ------------------------------------------------------------------------------------------
 println("Delta-method variance benchmarks — sizes: $SIZES  (BLAS threads: $BLAS_THREADS)")
 
-sweep!("UBCM", ubcm_model, sum, "sum(A) [edge count ×2]"; analytic=ubcm_analytic_sum, undirected_cov=true)
+sweep!("UBCM", ubcm_model, sum, "sum(A) [edge count ×2]"; analytic=ubcm_analytic_sum, undirected_cov=true,
+       streaming=m -> metric_sigma(m, sum))
 # check_directed=false: ForwardDiff's chunked dual perturbations break exact symmetry of the input.
 # cap_rd=316: ReverseDiff records the triangles kernel as an O(N³) SCALAR tape (dispatch-heavy
 # TrackedReal ops) — at N=1000 that is ~10⁹ tape nodes and runs for hours (measured by sampling).
 tri_nocheck(A) = triangles(A; check_directed=false)
 sweep!("UBCM", ubcm_model, tri_nocheck, "triangles(A)"; analytic=ubcm_analytic_triangles,
-       cap_zy=1000, cap_analytic=CAP_CUBIC, cap_rd=316, undirected_cov=true)
-sweep!("DBCM", dbcm_model, sum, "sum(A) [arc count]"; analytic=dbcm_analytic_sum)
-sweep!("BiCM", bicm_model, sum, "sum(B) [edge count]"; analytic=bicm_analytic_sum)
+       cap_zy=1000, cap_analytic=CAP_CUBIC, cap_rd=316, undirected_cov=true,
+       streaming=m -> metric_sigma(m, triangles))
+sweep!("DBCM", dbcm_model, sum, "sum(A) [arc count]"; analytic=dbcm_analytic_sum, streaming=m -> metric_sigma(m, sum))
+sweep!("BiCM", bicm_model, sum, "sum(B) [edge count]"; analytic=bicm_analytic_sum, streaming=m -> metric_sigma(m, sum))
 sweep!("DCReM", dcrem_model, sum, "sum(W) [total weight]"; layer=:weighted,
        analytic=dcrem_analytic_sumW, weighted_setup=true)
+
+# ---- exact standard deviations without matrices -----------------------------------------------------
+# Heavy-tailed directed network with different in- and out-degrees; one connected pair in five has a link in both directions.
+function directed_graph(N)
+    rng, G = Xoshiro(166), Graphs.SimpleDiGraph(N)
+    for e in Graphs.edges(Graphs.barabasi_albert(N, 6, seed=166))
+        u, v, r = Graphs.src(e), Graphs.dst(e), rand(rng)
+        r < 0.6 && Graphs.add_edge!(G, u, v)
+        r > 0.4 && Graphs.add_edge!(G, v, u)
+    end
+    return G
+end
+solved(m) = (solve_model!(m); m)
+
+function exact_sweep!(name, build, metrics; sizes=(1000, 10_000))
+    println("\n### $name — exact σ, $(Threads.nthreads()) thread(s)")
+    rows = []
+    for N in (QUICK ? sizes[1:1] : sizes)
+        m = build(N)
+        for X in metrics
+            f = () -> metric_sigma(m, X, method=:exact)
+            f()
+            t, b = @elapsed(f()), @allocated(f())
+            @printf("%8d | U = %5d | %-10s | %12.3e %12s\n", N, length(m.f), nameof(X), t, Base.format_bytes(b)); flush(stdout)
+            push!(rows, Dict("N"=>N, "classes"=>length(m.f), "metric"=>string(nameof(X)), "threads"=>Threads.nthreads(), "time_s"=>t, "bytes"=>b))
+        end
+    end
+    RESULTS[name * " | exact"] = rows
+end
+
+exact_sweep!("UBCM", ubcm_model, (wedges, triangles); sizes=(1000, 10_000, 100_000))
+exact_sweep!("DBCM", N -> solved(DBCM(directed_graph(N))), (M13, motifs))
+exact_sweep!("RBCM", N -> solved(RBCM(directed_graph(N))), (M13, motifs))
 
 # ---- persist --------------------------------------------------------------------------------------
 outdir = joinpath(@__DIR__, "benchmarks", "Julia-$(VERSION)")

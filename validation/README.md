@@ -75,6 +75,11 @@ exponentials, joint MGF for the reciprocal coupling).
 
 ## numeric/ — Monte-Carlo gates for the changes introduced in v0.6.0
 
+### `streaming_variance.jl` — exact variance of `metric_sigma` (v0.9.0) — ALL PASS (41)
+The exact standard deviations of triangles, wedges and the 13 motifs against 20,000 sampled networks: UBCM (karate), DBCM (Chesapeake,
+maspalomas) and RBCM (rhesus). Mean and variance agree within 4.5 standard errors, and the first-order value is never above the exact one. The
+formulas themselves are checked in `test/variance.jl` against a complete enumeration of all graphs with 5 nodes and all digraphs with 4 nodes.
+
 ### `undirected_dyad_factor.jl` — the within-dyad covariance bug (FIXED in v0.6.0) — ALL PASS (14/14)
 Confirmed (UBCM karate 20k samples; UECM/CReM binary layers on symmetrised rhesus, 10k):
 the pre-0.6.0 `σₓ` omitted the cross-term `sum((σ.^2).*∇X.*∇X')` required because a_ij ≡ a_ji.
