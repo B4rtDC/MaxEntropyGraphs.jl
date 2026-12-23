@@ -1,0 +1,83 @@
+\section*{\Cref{ch:continuous-weights}}
+
+\begin{solution}{ex:ch06-triangle}
+The expected weights $m_{ij}=f_{ij}/r_{ij}$ must satisfy $m_{12}+m_{13}=5$, $m_{12}+m_{23}=3$ and $m_{13}+m_{23}=4$. Adding the first two equations and subtracting the third gives $m_{12}=2$, and then $m_{13}=3$ and $m_{23}=1$. With $f=1/2$, the rates $r=f/m$ are
+\[
+  r_{12}=\frac14,\qquad r_{13}=\frac16,\qquad r_{23}=\frac12 .
+\]
+The parameters follow in the same way from $\theta_i+\theta_j=r_{ij}$:
+\[
+  \theta_1=\frac{r_{12}+r_{13}-r_{23}}{2}=-\frac1{24},\quad
+  \theta_2=\frac{r_{12}+r_{23}-r_{13}}{2}=\frac7{24},\quad
+  \theta_3=\frac{r_{13}+r_{23}-r_{12}}{2}=\frac5{24}.
+\]
+$\theta_1$ is negative. This is allowed, because all sums are positive. For $w_{12}$ the mean is $2$ and the variance is $f(2-f)/r_{12}^2=\frac12\cdot\frac32\cdot16=12$.
+\end{solution}
+
+\begin{solution}{ex:ch06-variance}
+We have $f+f(1-f)=2f-f^2=f(2-f)$, which proves the identity. It is the law of total variance, $\Var[w]=\E\bigl[\Var[w\mid a]\bigr]+\Var\bigl[\E[w\mid a]\bigr]$. If the link exists ($a=1$), the weight has variance $1/r^2$, otherwise 0. The average is $f/r^2$. This part comes from the weight. The conditional mean is $1/r$ or 0, so its variance is $f(1-f)/r^2$. This part comes from the link.
+
+The second part is $1-f$ times the first part, so it is always the smaller one. If links are rare ($f\to0$), both parts are nearly equal. If the link is certain ($f=1$), only the first part remains.
+\end{solution}
+
+\begin{solution}{ex:ch06-maxent}
+Let $q_0(w)=\frac1\mu e^{-w/\mu}$. The relative entropy of $q$ with respect to $q_0$ is not negative:
+\[
+  0\le\int q\ln\frac{q}{q_0}\,\mathrm{d}w=\int q\ln q\,\mathrm{d}w+\int q(w)\Bigl(\ln\mu+\frac{w}{\mu}\Bigr)\mathrm{d}w=\int q\ln q\,\mathrm{d}w+\ln\mu+1 .
+\]
+So $-\int q\ln q\le1+\ln\mu$, with equality only if $q=q_0$.
+
+The maximum $1+\ln\mu$ is negative for $\mu<1/e\approx0.37$. This is not a problem. The entropy of a density depends on the unit in which $w$ is measured, and can have any sign. Only differences between densities in the same unit have a meaning.
+\end{solution}
+
+\begin{solution}{ex:ch06-star}
+(a) The strengths are 6 for the centre and 1, 2, 3 for the leaves. In the model, $\avg{s_1}+\avg{s_2}+\avg{s_3}-\avg{s_{\mathrm{centre}}}$ is twice the total expected weight between the leaves. In the data it is $1+2+3-6=0$. All pairs of leaves have $f_{ij}>0$ and a positive expected weight for all finite parameters, so the equality is impossible. The solver would increase $\theta$ for the leaves, to make the weights between them small, and decrease it for the centre. The sums for the links of the centre stay finite, the parameters do not. (If the first step is the UBCM, it has no finite solution for a star either.)
+
+(b) Yes. The leaves then have a total strength of $6+2\varepsilon$ and the centre has 6, which is less than half of the total. The other nodes also satisfy the condition. Given a first step with $f_{ij}>0$ for all pairs, a solution exists for every $\varepsilon>0$, but its parameters are large if $\varepsilon$ is small. (The UBCM is still not such a first step: the centre is linked to all other nodes, so the UBCM has no finite solution for this network.)
+\end{solution}
+
+\begin{solution}{ex:ch06-special}
+Write $f=f_{ij}$, $f'=f_{ji}$, $r=r_{ij}$ and $r'=r_{ji}$. The two conditions on the probabilities give $f^{\ro}_{ij}+f^{\rr}_{ij}=f(1-f')+ff'=f$. Then
+\[
+  \avg{w_{ij}}=\frac{f^{\ro}_{ij}+f^{\rr}_{ij}}{r}=\frac fr,\quad
+  \Var[w_{ij}]=\frac{2f}{r^2}-\frac{f^2}{r^2}=\frac{f(2-f)}{r^2},\quad
+  \Cov[w_{ij},w_{ji}]=\frac{ff'}{rr'}-\frac fr\cdot\frac{f'}{r'}=0 .
+\]
+These are the moments of the DCReM. The first condition says that the two links of a dyad are independent. The second says that a link has the same weight distribution, whether it is answered or not. Both conditions must hold. If the network has no reciprocated links, then the CRWCM has $f^{\rr}_{ij}=0$, and the first condition is violated for all pairs with $f_{ij}f_{ji}>0$.
+\end{solution}
+
+\begin{solution}{ex:ch06-onestep}
+The new parameters are $\beta_i'=\beta_i/c$ and $x_i'=x_i/\sqrt c$. Then $r_{ij}'=r_{ij}/c$ and $x_i'x_j'=x_ix_j/c$, so
+\[
+  p_{ij}'=\frac{x_ix_j/c}{r_{ij}/c+x_ix_j/c}=p_{ij},\qquad
+  \avg{w_{ij}}'=\frac{p_{ij}}{r_{ij}/c}=c\,\avg{w_{ij}} .
+\]
+The degrees are unchanged and the strengths are multiplied by $c$, so the new parameters satisfy the new constraints. This model is as independent of the unit as the CReM. It is the use of real numbers that removes the dependence on the unit, and not the use of two steps.
+\end{solution}
+
+\begin{solution}{ex:ch06-interpretation}
+(a) Justified, with $z=(0.40-0.10)/0.02=15$. The DCReM contains the numbers of partners and the amounts, and the observed share is far above what it predicts.
+
+(b) Not justified. The CRWCM reproduces the weighted reciprocity because its constraints contain it. $z=0$ is a property of the model and holds for every network. To judge the fit, use quantities that are not constraints.
+
+(c) Not justified by these numbers. The DCReM shows that numbers of partners and amounts are not enough to explain the reciprocity. It does not say what the explanation is. Trust is one possibility. Others are that companies in the same group pay each other, or that two companies are each other's customers.
+
+(d) Not justified. The value under the CRWCM is not a test of reciprocity, see (b). The DCReM is the null model for the question whether there is reciprocity.
+\end{solution}
+
+\begin{solution}{ex:ch06-julia}
+\begin{jl}
+using MaxEntropyGraphs, Random, SimpleWeightedGraphs
+G = rhesus_macaques()
+W = Matrix(transpose(G.weights))      # i → j is stored in column i
+m = DCReM(G); solve_model!(m)
+m60 = DCReM(SimpleWeightedDiGraph(60 .* W)); solve_model!(m60)
+z(m) = ensemble_zscores(m, weighted_reciprocity; n=1000, weighted=true,
+                        rng=Xoshiro(1)).z
+z(m), z(m60)
+L_DCReM(m), L_DCReM(m60)
+\end{jl}
+(a) Both z-scores are equal, $\val{ch06:unit-z}$ with these random numbers. The link probabilities are the same, all sampled weights are multiplied by 60, and the weighted reciprocity is a ratio of weights. Small differences in the last digits come from rounding and from the tolerance of the solver.
+
+(b) The values are $\val{ch06:dcrem-lik}$ and $\val{ch06:dcrem-lik60}$. By the argument of \cref{th:ch06-scaling}, the difference is $\ln60$ times the expected number of links, $\val{ch06:Ld}\cdot\ln60=\val{ch06:dcrem-shift60}$. It says nothing about the quality of the fit. The density of a weight is per unit of weight, and the unit has become smaller.
+\end{solution}

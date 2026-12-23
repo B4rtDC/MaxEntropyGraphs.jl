@@ -1,0 +1,378 @@
+\chapter{Integer weights: UECM and DECM}\label{ch:integer-weights}
+
+\begin{goals}
+\begin{itemize}
+  \item explain why a null model that keeps only the strengths of the nodes does not keep their degrees;
+  \item derive the distribution of the weight of a pair of nodes if both the degrees and the strengths are constraints;
+  \item calculate the mean, the variance and the covariances of the links and the weights;
+  \item say for which networks the model has a finite solution;
+  \item judge whether an observed weight is unusually large, with a tail probability;
+  \item decide whether the unit of the weights allows the use of an integer model.
+\end{itemize}
+\end{goals}
+
+During two months in 1963, observers on the island of Cayo Santiago counted how often each of 16 rhesus macaques groomed each of the others \cite{sade1972sociometrics}. Monkeys 1 and 2 form the strongest relation: \val{ch05:link-1-2-w} episodes. Is this relation special? Both monkeys spend much time on grooming with all their partners, so a large number is what one would expect. Monkeys 6 and 8 have \val{ch05:link-6-8-w} episodes, which is much less, but monkey 8 has only \val{ch05:s8} episodes in total. A null model must tell us which weights follow from the activity of the monkeys, and which do not.
+
+The models of the previous chapters only decide whether two nodes are linked. In this chapter the links carry a weight that is a count: $0,1,2,\ldots$ We derive the maximum-entropy model for such networks in one step, for links and weights together. \Cref{ch:continuous-weights} treats weights that are real numbers, and does so in two steps. A theme of both chapters is which information about a network one must keep. We start with the obvious choice, the strengths, and find that it is not enough.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Networks with integer weights}\label{sec:ch05-setting}
+
+Let $w_{ij}\in\{0,1,2,\ldots\}$ be the weight of the pair of nodes $i,j$. In an undirected network $w_{ij}=w_{ji}$. The weights determine the links: $a_{ij}=1$ if $w_{ij}>0$, and $a_{ij}=0$ if $w_{ij}=0$. Every node has a degree and a strength,
+\[
+  k_i=\sum_{j\neq i}a_{ij},\qquad s_i=\sum_{j\neq i}w_{ij}.
+\]
+The degree is the number of partners, the strength is the total activity. Both are sums over the pairs that contain $i$. Because the weights are at least 1 on a link, $s_i\ge k_i$.
+
+The set $\G$ now contains all symmetric matrices of non-negative integers with a zero diagonal. This set is infinite. The results of \cref{ch:maximum-entropy} still hold, but only for parameters for which the partition function is finite. This condition was not needed for binary networks. It will appear below as the condition $y_iy_j<1$.
+
+In the examples until \cref{sec:ch05-decm} we use the grooming network without directions: $w_{ij}$ is the number of episodes in which $i$ groomed $j$ or $j$ groomed $i$. It has $N=\val{ch05:N}$ nodes, $\val{ch05:L}$ links among $\val{ch05:npairs}$ pairs, and a total weight of $\val{ch05:W}$.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Only the strengths: too many partners}\label{sec:ch05-strengths}
+
+Suppose that we keep the expected strengths equal to the observed ones, and nothing else. By \cref{th:maxent} the solution is $\Prob(W)=e^{-H(W)}/Z$ with one parameter $\beta_i$ per node:
+\[
+  H(W)=\sum_i\beta_i s_i(W)=\sum_{i<j}(\beta_i+\beta_j)\,w_{ij}.
+\]
+Each weight $w_{ij}$ appears in one term only, so the pairs are independent (\cref{prop:factorisation}). With $y_i=e^{-\beta_i}$, the contribution of one pair to $e^{-H}$ is $(y_iy_j)^{w_{ij}}$. We write $y=y_iy_j$ when only one pair is considered. The partition function of the pair is a geometric series,
+\[
+  Z_{ij}=\sum_{w=0}^{\infty}y^{w}=\frac{1}{1-y},\qquad\text{which is finite only if } y<1,
+\]
+and the weight has a \emph{geometric distribution}:
+\begin{equation}\label{eq:ch05-strengths-only}
+  q_{ij}(w)=(1-y)\,y^{w},\qquad
+  \avg{w_{ij}}=\frac{y}{1-y},\qquad
+  p_{ij}=\Prob(w_{ij}>0)=y=\frac{\avg{w_{ij}}}{1+\avg{w_{ij}}}.
+\end{equation}
+The last expression shows the problem. The probability of a link is a fixed function of the expected weight. A pair with expected weight 1 is linked with probability $1/2$, a pair with expected weight 9 with probability $9/10$. The model has no means to say that a node has few partners but a strong relation with each of them.
+
+\begin{example}[A ring of four nodes]\label{ex:ch05-ring}
+Four nodes form a ring 1--2--3--4--1, with weights $1,3,1,3$. Every node has degree $k=2$ and strength $s=4$. Nodes with the same constraints have the same parameters (\cref{sec:reduction}), so all pairs have the same expected weight. Each node has three possible partners, so $\avg{w}=4/3$. By \cref{eq:ch05-strengths-only} a pair is linked with probability
+\[
+  p=\frac{4/3}{1+4/3}=\frac47,\qquad\text{and the expected degree is } 3\cdot\frac47=\frac{12}{7}\approx1.71 .
+\]
+The observed degree is 2. Now count in units that are ten times smaller, so that all weights become ten times larger. Then $\avg{w}=40/3$, $p=40/43$ and the expected degree is $120/43\approx2.79$. The network is the same, but the expected number of partners is not.
+\end{example}
+
+In the example the model gives too few partners in one unit and too many in the other. In real networks the strengths are usually large compared to the number of nodes, and then nearly all pairs are linked in the model. \Cref{fig:ch05-wcm} shows the grooming network. An average pair has $\val{ch05:mean-pair}$ episodes, and the model expects $\val{ch05:wcm-L}$ links instead of $\val{ch05:L}$. It overestimates the degree of $\val{ch05:wcm-above}$ of the $\val{ch05:N}$ monkeys. Monkey 1 has $\val{ch05:s1}$ episodes with only $\val{ch05:k1}$ partners, and the model expects $\val{ch05:wcm-k1}$ partners.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.52\textwidth,height=0.44\textwidth,xlabel={observed degree $\obs{k}_i$},ylabel={expected degree},
+  xmin=0,xmax=15,ymin=0,ymax=15,legend pos=south east,legend cell align=left]
+\addplot[gray,thick,domain=0:15,samples=2] {x};
+\addlegendentry{degrees and strengths}
+\addplot[only marks,mark=*,mark size=2pt,main] table[x=k,y=e] {generated/ch05-wcm.dat};
+\addlegendentry{strengths only}
+\end{axis}
+\end{tikzpicture}
+\caption{Expected against observed number of partners in the grooming network, one point per monkey. With only the strengths as constraints (points), the expected degree depends on the strength and not on the observed degree. With degrees and strengths as constraints, \cref{sec:ch05-uecm}, all points would lie on the grey line.}
+\label{fig:ch05-wcm}
+\end{figure}
+
+The consequences go beyond the degrees. The observed network has $\val{ch05:triangles}$ triangles, and the model with only the strengths expects $\val{ch05:wcm-triangles}$. Someone who trusts this null model would conclude that monkeys avoid triangles. The simpler explanation is that the model has too many links. The same has been found for other real networks: the strengths alone reproduce the structure poorly, the strengths together with the degrees do much better \cite{mastrandrea2014enhanced}. The package does not contain the model with only the strengths.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Degrees and strengths together: the UECM}\label{sec:ch05-uecm}
+
+The \emph{undirected enhanced configuration model} (UECM) keeps both the expected degrees and the expected strengths. Each node has two parameters, $\alpha_i$ for the degree and $\beta_i$ for the strength:
+\[
+  H(W)=\sum_i\bigl[\alpha_ik_i(W)+\beta_is_i(W)\bigr]=\sum_{i<j}\bigl[(\alpha_i+\alpha_j)\,a_{ij}+(\beta_i+\beta_j)\,w_{ij}\bigr].
+\]
+Again every pair has its own term, because $a_{ij}$ is a function of $w_{ij}$. The pairs are independent, and it is enough to study one pair. Write $x_i=e^{-\alpha_i}$, $y_i=e^{-\beta_i}$, and for the pair $x=x_ix_j$ and $y=y_iy_j$. The contribution of the pair to $e^{-H}$ is $1$ if $w=0$ and $x\,y^{w}$ if $w\ge1$. The partition function of the pair is
+\[
+  Z_{ij}=1+x\sum_{w=1}^{\infty}y^{w}=1+\frac{xy}{1-y}=\frac{1-y+xy}{1-y},\qquad y<1 .
+\]
+Dividing by $Z_{ij}$ gives the distribution of the weight:
+\begin{equation}\label{eq:uecm-q}
+  q_{ij}(w)=
+  \begin{cases}
+    1-p_{ij} & w=0,\\[2pt]
+    p_{ij}\,(1-y_iy_j)\,(y_iy_j)^{w-1} & w=1,2,\ldots
+  \end{cases}
+  \qquad\text{with}\qquad
+  p_{ij}=\frac{x_ix_jy_iy_j}{1-y_iy_j+x_ix_jy_iy_j}.
+\end{equation}
+The second line follows from
+\[
+  \frac{x\,y^w}{Z_{ij}}=\frac{x\,y^w(1-y)}{1-y+xy}=\frac{xy}{1-y+xy}\,(1-y)\,y^{w-1}.
+\]
+
+\Cref{eq:uecm-q} has a clear interpretation. A Bernoulli trial with probability $p_{ij}$ decides whether there is a link. If there is one, its weight starts at 1, and each further unit is added with probability $y$, until the first failure (\cref{fig:ch05-chain}). The distribution is called \emph{Bernoulli-geometric}. The first unit has its own probability because it creates the link: it ``costs'' $\alpha_i+\alpha_j+\beta_i+\beta_j$ in $H$, while a further unit costs $\beta_i+\beta_j$. This difference between the first and the later units was introduced in \cite{garlaschelli2009generalized}.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[>=Stealth,state/.style={circle,draw=main,thick,minimum size=8mm,inner sep=0pt},font=\small]
+\node[state,draw=gray] (s) at (0,0) {};
+\node[state] (one) at (2.3,0) {1};
+\node[state] (two) at (4.6,0) {2};
+\node[state] (three) at (6.9,0) {3};
+\node (dots) at (9.0,0) {$\cdots$};
+\draw[->,main,thick] (s) -- node[above] {$p_{ij}$} (one);
+\draw[->,main,thick] (one) -- node[above] {$y$} (two);
+\draw[->,main,thick] (two) -- node[above] {$y$} (three);
+\draw[->,main,thick] (three) -- node[above] {$y$} (dots);
+\node[align=center] (n0) at (0,-1.5) {no link\\$w=0$};
+\node[align=center] (n1) at (2.3,-1.5) {stop\\$w=1$};
+\node[align=center] (n2) at (4.6,-1.5) {stop\\$w=2$};
+\node[align=center] (n3) at (6.9,-1.5) {stop\\$w=3$};
+\draw[->,gray,thick] (s) -- node[right,black] {$1-p_{ij}$} (n0);
+\draw[->,gray,thick] (one) -- node[right,black] {$1-y$} (n1);
+\draw[->,gray,thick] (two) -- node[right,black] {$1-y$} (n2);
+\draw[->,gray,thick] (three) -- node[right,black] {$1-y$} (n3);
+\end{tikzpicture}
+\caption{The weight of a pair in the UECM, built up unit by unit. The first step has probability $p_{ij}$, every later step has probability $y=y_iy_j$. In the model with only the strengths, the first step also has probability $y$.}
+\label{fig:ch05-chain}
+\end{figure}
+
+Two special cases connect the UECM with models that we know. If $x_i=1$ for all nodes, then $p_{ij}=y$ and the UECM is the model with only the strengths. If all $y_i$ go to zero while the products $x_iy_i$ stay fixed, then $1-y\to1$ and
+\[
+  p_{ij}\to\frac{(x_iy_i)(x_jy_j)}{1+(x_iy_i)(x_jy_j)} .
+\]
+This is the link probability of the UBCM, \cref{eq:ubcm-p}, and every link has weight 1. These are two special cases, not the ends of a scale. If $x_ix_j>1$, the first unit of a pair is cheaper than a further unit, and the UECM has more links than the strengths alone would give. If $x_ix_j<1$, the first unit is more expensive, and there are fewer links. The second case is the usual one in real networks, because the strengths alone give too many links.
+
+\subsection*{Mean, variance and covariance}
+
+A weight that is not zero has the geometric distribution $(1-y)y^{w-1}$ on $1,2,\ldots$ Its moments follow from the sums $\sum_{w\ge1}w\,y^{w-1}=1/(1-y)^2$ and $\sum_{w\ge1}w^2y^{w-1}=(1+y)/(1-y)^3$, which are derivatives of the geometric series:
+\[
+  \E[w\mid w>0]=\frac{1}{1-y},\qquad \E[w^2\mid w>0]=\frac{1+y}{(1-y)^2}.
+\]
+A link exists with probability $p_{ij}$, so $\avg{w_{ij}}=p_{ij}/(1-y)$ and $\langle w_{ij}^2\rangle=p_{ij}(1+y)/(1-y)^2$. The variance is $\langle w_{ij}^2\rangle-\avg{w_{ij}}^2$. For the covariance with the link we use that $a_{ij}w_{ij}=w_{ij}$ in every network: if there is no link, both sides are zero. Hence $\avg{a_{ij}w_{ij}}=\avg{w_{ij}}$. In summary:
+\begin{equation}\label{eq:uecm-moments}
+\begin{aligned}
+  \avg{a_{ij}}&=p_{ij}, & \Var[a_{ij}]&=p_{ij}(1-p_{ij}),\\
+  \avg{w_{ij}}&=\frac{p_{ij}}{1-y_iy_j}, & \Var[w_{ij}]&=\frac{p_{ij}\,(1+y_iy_j-p_{ij})}{(1-y_iy_j)^2},\\
+  &&\Cov[a_{ij},w_{ij}]&=\avg{w_{ij}}\,(1-p_{ij}).
+\end{aligned}
+\end{equation}
+Links and weights of different pairs are independent. The covariance of $a_{ij}$ and $w_{ij}$ is positive: in samples in which a node has more partners than average, it also tends to have more weight than average (\cref{ex:ch05-cov}). \Cref{ch:variance} uses \cref{eq:uecm-moments} to find the standard deviation of any metric.
+
+\begin{example}[The ring again]\label{ex:ch05-ring-uecm}
+We fit the UECM to the ring of \cref{ex:ch05-ring}, with $k=2$ and $s=4$ for all nodes. By symmetry all pairs are equal, and the constraints give the unknowns without any solver:
+\[
+  3p=2\ \Rightarrow\ p=\frac23,\qquad
+  3\,\frac{p}{1-y}=4\ \Rightarrow\ \frac{1}{1-y}=\frac{s}{k}=2\ \Rightarrow\ y=\frac12 .
+\]
+The number $1/(1-y)$ is the expected weight of a link, and here it equals the average observed weight of a link, 2. Solving \cref{eq:uecm-q} for $x$ gives $x=\frac{p}{1-p}\cdot\frac{1-y}{y}=2$, so $x_i=\sqrt2$ and $y_i=1/\sqrt2$. The distribution of the weight of a pair is
+\begin{center}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$w$ & 0 & 1 & 2 & 3 & $\geq4$ \\ \midrule
+$q(w)$ & $1/3$ & $1/3$ & $1/6$ & $1/12$ & $1/12$ \\ \bottomrule
+\end{tabular}
+\end{center}
+The moments follow from \cref{eq:uecm-moments}:
+\[
+  \avg{w}=\frac{2/3}{1/2}=\frac43,\qquad \Var[w]=\frac{\frac23\left(1+\frac12-\frac23\right)}{(1/2)^2}=\frac{20}{9}\approx2.22 .
+\]
+The expected degree is now 2, as observed. If we multiply all weights by 10, then $p$ is still $2/3$ and $y=1-\frac{2}{40}=0.95$. The number of partners no longer depends on the unit.
+\end{example}
+
+\Cref{fig:ch05-chain} is also a recipe to draw a sample from the ensemble. For each pair, draw one random number to decide whether there is a link, and if so, a second one from the geometric distribution for its weight. The pairs can be treated one after the other, because they are independent. This is what \code{rand(m)} does.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Fitting the model}\label{sec:ch05-fit}
+
+The log-likelihood is $-H(\obs{W})-\ln Z$, and $Z$ is the product of the $Z_{ij}$:
+\begin{equation}\label{eq:ch05-likelihood}
+  \Lik(\alpha,\beta)=-\sum_i\bigl(\alpha_i\obs{k}_i+\beta_i\obs{s}_i\bigr)-\sum_{i<j}\ln\Bigl(1+\frac{x_ix_jy_iy_j}{1-y_iy_j}\Bigr).
+\end{equation}
+By \cref{th:likelihood} it is concave, and at its maximum the expected constraints equal the observed ones. These are $2N$ equations with $2N$ unknowns:
+\begin{equation}\label{eq:ch05-system}
+  \obs{k}_i=\sum_{j\ne i}\frac{x_ix_jy_iy_j}{1-y_iy_j+x_ix_jy_iy_j},\qquad
+  \obs{s}_i=\sum_{j\ne i}\frac{x_ix_jy_iy_j}{(1-y_iy_j)(1-y_iy_j+x_ix_jy_iy_j)} .
+\end{equation}
+\Cref{ch:solving} explains how to solve them. The solution must satisfy $y_iy_j<1$ for all pairs. This is a condition on products. A single $y_i$ may be larger than 1, if the $y_j$ of all other nodes are small enough. At most one node can have this property. If a link of this node exists, its expected weight $1/(1-y_iy_j)$ is larger than that of every other link of the partner $j$.
+
+\begin{injulia}[fit a UECM and test one weight]
+\begin{jl}
+using MaxEntropyGraphs, Graphs, SimpleWeightedGraphs
+G = SimpleWeightedGraph(rhesus_macaques())   # weights in both directions are added
+m = UECM(G)
+solve_model!(m)
+constraint_residual(m)                       # largest error in a degree or strength
+
+x = m.xᵣ[m.dᵣ_ind]; y = m.yᵣ[m.dᵣ_ind]       # from classes of nodes to nodes
+i, j = 6, 8
+xx, yy = x[i] * x[j], y[i] * y[j]
+p = xx * yy / (1 - yy + xx * yy)             # probability of a link, also Ĝ(m)[i, j]
+p / (1 - yy)                                 # expected weight, also Ŵ(m)[i, j]
+w = Graphs.weights(G)[i, j]                  # observed weight
+p * yy^(w - 1)                               # probability of this weight or more
+\end{jl}
+\end{injulia}
+
+\subsection*{When is there a finite solution?}
+
+\Cref{sec:finite-optimum} gives the general rule: a finite solution exists if and only if the observed constraints lie in the interior of the convex hull of all possible constraints. The rule also holds for our infinite ensemble, because the parameters with a finite partition function form an open set \cite{barndorff2014information}. For the UECM this can be translated into a condition that is easy to check. The new part concerns the \emph{excess strength} $e_i=s_i-k_i$, the weight that a node has in addition to one unit per link.
+
+\begin{proposition}\label{th:ch05-finite}
+Let $\obs{W}$ be an observed network with $N\ge3$ nodes. The UECM has a finite solution if and only if
+\begin{enumerate}[label=(\roman*)]
+  \item the UBCM has a finite solution for the degrees $\obs{k}$, and
+  \item every node has at least one link with a weight larger than 1, i.e.\ $\obs{s}_i>\obs{k}_i$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+The constraints $(k,s)$ and $(k,e)$ carry the same information, so we study $(k,e)$. Any graph can occur, and any amount of excess weight can be placed on its links. By mixing graphs and by placing very large weights with very small probability, all pairs $(k,e)$ can be reached as averages, or approached, in which $k$ is an average degree sequence and $e$ is any combination $\sum_{i<j}c_{ij}(\mathbf{u}_i+\mathbf{u}_j)$ with $c_{ij}\ge0$, where $\mathbf{u}_i$ is the vector with a 1 at position $i$ and zeros elsewhere. The convex hull together with its boundary points is therefore a product of two sets, and a point is in its interior if and only if $k$ and $e$ are each in the interior of their set. For $k$ this is condition (i). The set of the vectors $e$ consists of all $e$ with $e_i\ge0$ and $e_i\le\sum_{j\ne i}e_j$ for all $i$. These conditions are necessary: the excess weight of node $i$ must find a place at the other nodes. They are also sufficient. If such an $e$ were not a combination of the vectors $\mathbf{u}_i+\mathbf{u}_j$, there would be a direction $v$ with $v_i+v_j\ge0$ for all pairs and $\sum_iv_ie_i<0$. Exactly one component of $v$ is then negative, say $v_1=-t$, and all others are at least $t$. Hence $\sum_iv_ie_i\ge t\bigl(\sum_{j\ne1}e_j-e_1\bigr)\ge0$, a contradiction. In the interior all these inequalities are strict. The first one is condition (ii). So (i) and (ii) are necessary. To show that they are sufficient, we must exclude $e_i=\sum_{j\neq i}e_j$. In an observed network this equality means that all excess weight lies on links of node $i$. By (ii) every other node has some excess weight, so node $i$ would be linked to all of them and $k_i=N-1$. This contradicts (i).
+\end{proof}
+
+The proposition gives two warnings. First, a problem in the binary part remains a problem: there is no finite solution if a node is linked to all others, for example the centre of a star (\cref{sec:finite-optimum}). Second, there is no finite solution if a node has only links of weight 1. The equations show why. If $s_i=k_i$, then
+\[
+  \sum_{j\ne i}\frac{p_{ij}}{1-y_iy_j}=\sum_{j\neq i}p_{ij},
+\]
+which is only possible if $y_iy_j=0$ for all $j$. So $y_i=0$ and $\beta_i=\infty$. To keep $p_{ij}$ positive, $\alpha_i$ must go to $-\infty$ at the same time, such that $\alpha_i+\beta_i$ remains finite. The probabilities have a sensible limit: node $i$ has links with weight 1 only. But the parameters diverge, and an iterative solver only approaches the limit. This situation is common in sparse networks, where many nodes have a single link of weight 1. \Cref{sec:no-finite-optimum} describes what the solvers do.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Example: which grooming relations are unusually strong?}\label{sec:ch05-links}
+
+We return to the question of the introduction. The UECM for the grooming network is solved with a largest error of $\val{ch05:residual}$ in a degree or strength. The expected number of triangles is now $\val{ch05:uecm-triangles}$, close to the observed $\val{ch05:triangles}$.
+
+For each pair we ask how likely the observed weight, or a larger one, is under the null model. This \emph{tail probability} is a p-value for the weight (\cref{sec:pvalue}). It follows from \cref{eq:uecm-q}. The weight is at least $\obs{w}\geq1$ if the first step in \cref{fig:ch05-chain} and $\obs{w}-1$ further steps succeed:
+\begin{equation}\label{eq:ch05-tail}
+  \Prob(w_{ij}\ge\obs{w}_{ij})=p_{ij}\,(y_iy_j)^{\obs{w}_{ij}-1}.
+\end{equation}
+
+\begin{table}[t]
+\centering
+\caption{Six pairs of the grooming network under the UECM: the three largest weights, and the three weights with the smallest tail probability. The value $z$ is $(\obs{w}-\avg{w})/\sigma[w]$.}
+\label{tab:ch05-links}\par\medskip
+\newcommand{\linkrow}[3]{#1--#2 & \val{ch05:link-#1-#2-w} & \val{ch05:link-#1-#2-p} & \val{ch05:link-#1-#2-m} & \val{ch05:link-#1-#2-sd} & \val{ch05:link-#1-#2-z} & \val{ch05:link-#1-#2-tail}#3}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+pair & $\obs{w}$ & $p$ & $\avg{w}$ & $\sigma[w]$ & $z$ & $\Prob(w\ge\obs{w})$ \\ \midrule
+\linkrow{1}{2}{\\}
+\linkrow{2}{3}{\\}
+\linkrow{3}{15}{\\}
+\linkrow{10}{13}{\\}
+\linkrow{6}{8}{\\}
+\linkrow{9}{14}{\\} \bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:ch05-links} shows the result for six pairs. The strongest relation, between monkeys 1 and 2, is not special: given the degrees and strengths, a weight of $\val{ch05:link-1-2-w}$ or more has probability $\val{ch05:link-1-2-tail}$. The second and the third largest weights are only about half a standard deviation above their expected values. The relation between monkeys 6 and 8 is the most surprising one. Its weight is moderate, but the model expects these two monkeys to be linked with probability $\val{ch05:link-6-8-p}$ only, and a link with $\val{ch05:link-6-8-w}$ episodes has probability $\val{ch05:link-6-8-tail}$. For monkey 8 these are $\val{ch05:link-6-8-w}$ of its $\val{ch05:s8}$ episodes.
+
+Is this proof of a special friendship? We looked at $\val{ch05:npairs}$ pairs and picked the most extreme one. If we multiply the smallest tail probability by the number of pairs, a simple correction for many tests, we find $\val{ch05:bonferroni}$. So the most extreme pair is about what one can expect to find somewhere in a network of this size. \Cref{sec:fdr} treats this problem in general.
+
+\begin{pitfall}[a z-score for a single weight]
+Pair 6--8 has $z=\val{ch05:link-6-8-z}$. For a normal distribution, a value six standard deviations above the mean has a probability of about $10^{-9}$. The true probability is $\val{ch05:link-6-8-tail}$. The distribution of a single weight is far from normal: it has a peak at zero and a long tail. Even for a link that is almost certain, the standard deviation is about as large as the mean if the expected weight is not small (pair 2--3 in \cref{tab:ch05-links}), so large deviations are common. For a single weight, always use the tail probability of \cref{eq:ch05-tail}. \Cref{sec:zscore} explains for which quantities a z-score can be trusted.
+\end{pitfall}
+
+% ------------------------------------------------------------------------------------------------------
+\section{Directed networks: the DECM}\label{sec:ch05-decm}
+
+In a directed network $w_{ij}$ is the weight from $i$ to $j$, and $w_{ji}$ is another variable. The \emph{directed enhanced configuration model} (DECM) keeps four numbers per node: the out-degree, the in-degree, the out-strength and the in-strength. The Hamiltonian is a sum over ordered pairs,
+\[
+  H(W)=\sum_{i\neq j}\bigl[(\alpha^{\mathrm{out}}_i+\alpha^{\mathrm{in}}_j)\,a_{ij}+(\beta^{\mathrm{out}}_i+\beta^{\mathrm{in}}_j)\,w_{ij}\bigr].
+\]
+Every ordered pair has its own term of the same form as in the UECM. We can therefore copy the results. With $x^{\mathrm{out}}_i=e^{-\alpha^{\mathrm{out}}_i}$, and similarly for the other three, define $x_{ij}=x^{\mathrm{out}}_ix^{\mathrm{in}}_j$ and $y_{ij}=y^{\mathrm{out}}_iy^{\mathrm{in}}_j$. Then
+\begin{equation}\label{eq:decm-moments}
+\begin{gathered}
+  p_{ij}=\frac{x_{ij}y_{ij}}{1-y_{ij}+x_{ij}y_{ij}},\qquad
+  \avg{w_{ij}}=\frac{p_{ij}}{1-y_{ij}},\qquad
+  \Var[w_{ij}]=\frac{p_{ij}(1+y_{ij}-p_{ij})}{(1-y_{ij})^2},\\
+  \Cov[a_{ij},w_{ij}]=\avg{w_{ij}}(1-p_{ij}),\qquad
+  \Cov[w_{ij},w_{ji}]=\Cov[a_{ij},a_{ji}]=0 .
+\end{gathered}
+\end{equation}
+The last equation says that the two directions are independent, as in the DBCM. Two properties differ from the UECM.
+
+\emph{Redundant parameters.} If we add a constant to all $\alpha^{\mathrm{out}}_i$ and subtract it from all $\alpha^{\mathrm{in}}_j$, nothing changes. The same holds for the $\beta$. So only sums such as $\beta^{\mathrm{out}}_i+\beta^{\mathrm{in}}_j$ have a meaning. In the solution for the grooming network, the largest $y^{\mathrm{out}}_i$ is $\val{ch05:yout-max}$. This is not an error, because the largest product $y^{\mathrm{out}}_iy^{\mathrm{in}}_j$ is $\val{ch05:yy-max}$. \Cref{sec:gauge} explains the consequences.
+
+\emph{Reciprocity.} Independent directions mean that the model does not know that monkeys who are groomed tend to groom in return. A ratio of expected values gives a first impression: the expected number of reciprocated links divided by the expected number of links is $\sum_{i\ne j}p_{ij}p_{ji}/\sum_{i\neq j}p_{ij}=\val{ch05:rec-decm}$, whereas the observed reciprocity is $\val{ch05:rec-obs}$. If mutual links are important in your data, use a model that contains them: the RBCM for the links (\cref{sec:reciprocity}), and the CRWCM of \cref{ch:continuous-weights} for the weights.
+
+\Cref{th:ch05-finite} holds in a similar form: apart from the redundant parameters, there is a finite solution if and only if the DBCM has one for the degrees, and every node has an outgoing and an incoming link with a weight larger than 1. Our example violates the second condition.
+
+\begin{example}[Parameters that run away]\label{ex:ch05-runaway}
+Monkey 4 groomed only one other monkey, one time. Its out-degree and its out-strength are both 1, so $\beta^{\mathrm{out}}_4$ has no finite value. The solver stops at $\alpha^{\mathrm{out}}_4=\val{ch05:a4}$ and $\beta^{\mathrm{out}}_4=\val{ch05:b4}$. These two values depend on when the solver stops. Their sum, $\val{ch05:ab4}$, does not. The probability of a link from monkey 4 to monkey $j$ depends only on this sum and on $\alpha^{\mathrm{in}}_j+\beta^{\mathrm{in}}_j$. (The sum of monkey 4 alone still depends on the starting point of the solver, because of the redundant parameters described above.) The error in the constraints is $\val{ch05:decm-residual}$. The solution can be used, but the separate parameters of monkey 4 must not be interpreted.
+\end{example}
+
+% ------------------------------------------------------------------------------------------------------
+\section{The unit of the weights}\label{sec:ch05-unit}
+
+A grooming episode is a natural unit. For other weights the unit is a choice: trade can be given in euros or in millions of euros, a phone contact in seconds or in minutes. An integer model depends on this choice. The scaled network $c\,\obs{W}$ with $c=10$ describes the same data, but the fitted model is a different one, because it also allows the weights $1,2,\ldots,9$ that can never occur in the data.
+
+What changes is easiest to see in a network in which all nodes have the same degree $k$ and strength $s$. As in \cref{ex:ch05-ring-uecm}, $p=k/(N-1)$ and $y=1-k/s$. The conditional variance of a weight, given that there is a link, is $y/(1-y)^2$, and its conditional mean is $1/(1-y)$. So
+\begin{equation}\label{eq:ch05-relative}
+  \frac{\Var[w\mid w>0]}{\E[w\mid w>0]^2}=y=1-\frac{1}{\E[w\mid w>0]} .
+\end{equation}
+The relative variance of a weight is determined by its mean, and the mean depends on the unit. If all weights are 1, then $y=0$ and the model says that the weights have no variability. If we call the same weights 10, then $y=0.9$ and the model says that the standard deviation is about 95\,\% of the mean. If $c$ is large, $y$ approaches 1 and the geometric distribution approaches the exponential distribution, for which the standard deviation equals the mean.
+
+\begin{table}[t]
+\centering
+\caption{The grooming network with all weights multiplied by $c$. The data are the same in all rows. The last three columns are for the UECM: the average of $y_iy_j$ over all pairs, and the link probability and tail probability of pair 6--8.}
+\label{tab:ch05-unit}\par\medskip
+\newcommand{\unitrow}[2]{#1 & \val{ch05:unit#1-wcm} & \val{ch05:unit#1-uecm} & \val{ch05:unit#1-y} & \val{ch05:unit#1-p} & \val{ch05:unit#1-tail}#2}
+\begin{tabular}{@{}rccccc@{}}
+\toprule
+& \multicolumn{2}{c}{expected number of links} & \multicolumn{3}{c}{UECM} \\ \cmidrule(lr){2-3}\cmidrule(l){4-6}
+$c$ & strengths only & UECM & mean $y_iy_j$ & $p_{6,8}$ & $\Prob(w_{6,8}\ge\obs{w}_{6,8})$ \\ \midrule
+\unitrow{1}{\\}
+\unitrow{10}{\\}
+\unitrow{100}{\\} \bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:ch05-unit} shows the effect for the grooming network. In the model with only the strengths, the number of links depends strongly on the unit and approaches the number of pairs, $\val{ch05:npairs}$. In the UECM the number of links is a constraint and stays the same. The probabilities change little here, because the weights are already large: a link has $\val{ch05:mean-weight}$ episodes on average. The effect is larger if most weights are 1 or 2.
+
+This leads to a simple rule.
+\begin{itemize}
+  \item If the weights count separate events (grooming episodes, papers written together, flights), use the integer models with the count itself as the weight.
+  \item If the weights are measured amounts (money, time, energy), the unit is arbitrary. Use the models of \cref{ch:continuous-weights}, for which the unit does not matter.
+\end{itemize}
+
+\begin{pitfall}[rounding amounts to integers]
+It is tempting to divide amounts by some unit, round them, and use an integer model. Two things then depend on the unit. The variability of the weights does, by \cref{eq:ch05-relative}. And the links do: amounts below half a unit become zero, and their links disappear from the data. Results that change with the unit are not results about the network.
+\end{pitfall}
+
+\begin{keypoints}
+\begin{itemize}
+  \item With only the strengths as constraints, the probability of a link follows from its expected weight. The degrees are not reproduced, and in real networks the model usually has too many links.
+  \item The UECM keeps degrees and strengths. A pair is linked with probability $p_{ij}$, and a link gets each further unit of weight with probability $y_iy_j<1$.
+  \item $\avg{w_{ij}}=p_{ij}/(1-y_iy_j)$, and $\Cov[a_{ij},w_{ij}]=\avg{w_{ij}}(1-p_{ij})$.
+  \item There is a finite solution if and only if the UBCM has one for the degrees and every node has a link with a weight larger than 1.
+  \item The tail probability of a weight is $p_{ij}(y_iy_j)^{\obs{w}-1}$. Do not use a z-score for a single weight.
+  \item The DECM treats the two directions as independent and does not reproduce reciprocity.
+  \item Integer models depend on the unit of the weights. Use them for counts.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch05-ring5}
+Five nodes form a ring in which every link has weight 3. Fit the UECM by hand: find $p$, $y$ and $x$ for a pair. Calculate $\avg{w}$, $\Var[w]$ and $\Prob(w\ge4)$. Which link probability does the model with only the strengths give?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-limits}
+(a) Show from \cref{eq:uecm-q} that the UECM with $x_i=1$ for all $i$ is the model with only the strengths. (b) For which data does the maximum-likelihood solution have $x_i=1$ for all $i$? (c) All weights of a network are 1. Which model does the UECM become, and what happens to $\alpha_i$ and $\beta_i$?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-memory}
+Show that in the UECM $\Prob(w_{ij}\ge m+n\mid w_{ij}\geq m)=(y_iy_j)^n$ for $m\ge1$. What does this say about two pairs with the same $y_iy_j$, one with 1 episode so far and one with 30? Is this realistic for grooming, and is it a problem if it is not?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-cumulants}
+Write $a=\alpha_i+\alpha_j$ and $b=\beta_i+\beta_j$, so that $\ln Z_{ij}=\ln\bigl(1+\tfrac{e^{-a}}{e^{b}-1}\bigr)$. Use \cref{prop:cumulants} to derive $\avg{a_{ij}}$, $\avg{w_{ij}}$, $\Cov[a_{ij},w_{ij}]$ and $\Var[w_{ij}]$ by differentiation.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-finite}
+Does the UECM have a finite solution for the following networks? If not, which parameters diverge? (a) A ring of five nodes 1--2--3--4--5--1 with weights $2,3,1,1,2$. (b) The same ring with weights $2,1,3,1,2$. (c) A star with four leaves and all weights equal to 5. You may use that the UBCM has a finite solution for a ring of five nodes.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-unit}
+All nodes of a network have degree $k$ and strength $s>k$. All weights are multiplied by $c>0$, such that the new weights are again positive integers and $cs>k$. Calculate, as a function of $c$, the link probability in the model with only the strengths and in the UECM, and the relative variance of the weight of a link in the UECM. What are the limits for $c\to\infty$?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-sparse}
+A colleague studies trade between 50 countries. The null model that keeps the strengths, in thousands of euros, gives a network in which 99\,\% of the pairs are linked. In the data 40\,\% of the pairs are linked. The colleague writes: ``Countries avoid trade with each other much more than expected by chance.'' Discuss this statement. What would you do?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-cov}
+(a) Show that $\Cov[k_i,s_i]=\sum_{j\neq i}\avg{w_{ij}}(1-p_{ij})$ in the UECM. (b) Calculate the correlation of the degree and the strength of monkey 1 with the matrices \code{m.Ĝ}, \code{m.Ŵ}, \code{m.σ} and \code{m.σʷ}. (c) Check the result with \code{rand(m, 20\_000)}. (d) The degree and strength are constraints. Why do they vary at all?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch05-tests}
+(Julia) Calculate the tail probability of \cref{eq:ch05-tail} for all $\val{ch05:npairs}$ pairs of the grooming network. A pair without a link has tail probability 1. How many pairs have a value of at most $0.05$? Calculate also the expected number of such pairs if the network were a sample from the model. Hint: for each pair, find the smallest $w$ for which the tail probability is at most $0.05$. What do you conclude?
+\end{exercise}
