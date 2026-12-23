@@ -281,4 +281,40 @@ end # module
         end
     end
 
+    @testset "V-motifs: layer alias and equal nodes" begin
+        m = BiCM(corporateclub()); solve_model!(m); set_Ĝ!(m)
+        for (alias, layer) in ((:⊥, :bottom), (:⊤, :top))
+            @test V_motifs(m, layer=alias, precomputed=false) ≈ V_motifs(m, layer=layer, precomputed=true)
+        end
+        @test_throws ArgumentError V_motifs(m, layer=:sideways, precomputed=false)
+        # a node shares all of its own neighbours with itself: the count is its degree
+        for pre in (true, false)
+            @test V_motifs(m, 3, 3, layer=:bottom, precomputed=pre) ≈ m.d⊥[3] rtol=1e-6
+            @test V_motifs(m, 4, 4, layer=:top, precomputed=pre) ≈ m.d⊤[4] rtol=1e-6
+            @test sum(M.V_PB_parameters(m, 3, 3, layer=:bottom, precomputed=pre)) ≈ m.d⊥[3] rtol=1e-6
+        end
+        g = Gr.SimpleDiGraph(8); for (a,b) in ((1,5),(1,6),(2,6),(2,7),(3,7),(4,8),(5,2),(6,3),(7,4),(8,1)); Gr.add_edge!(g, a, b); end
+        dm = DBiCM(g); solve_model!(dm)
+        @test V_motifs(dm, 1, 1, kind=:out) ≈ dm.d⊥_out[1] rtol=1e-6
+        @test V_motifs(dm, 1, 1, kind=:in) ≈ dm.d⊥_in[1] rtol=1e-6
+        @test V_motifs(dm, 1, 1, kind=:path) ≈ reciprocated_degree(dm, 1)          # two different entries: a product
+    end
+
+    @testset "Vn delta method: nodes with a degree below n" begin
+        # derivative of u(u-1)…(u-n+1)/n!
+        for u in 0:6
+            @test M._binomial_derivative(u, 2) ≈ (2u - 1) / 2
+            @test M._binomial_derivative(u, 3) ≈ (3u^2 - 6u + 2) / 6
+            @test M._binomial_derivative(u, 4) ≈ (4u^3 - 18u^2 + 22u - 6) / 24
+        end
+        # a graph in which most nodes of the aggregated layer have degree 1
+        m = BiCM(MathAudit.random_bipartite(M.Xoshiro(5), 12, 30, 0.08)); solve_model!(m); set_Ĝ!(m); set_σ!(m)
+        @test count(==(1), m.d⊤) > 5
+        s2 = vec(sum(m.σ .^ 2, dims=1))
+        @test Vn_sigma(m, 2, layer=:bottom, method=:delta) ≈ sqrt(sum(((2u - 1) / 2)^2 * v for (u, v) in zip(m.d⊤, s2)))
+        # it now equals the general delta method applied to the same metric
+        @test Vn_sigma(m, 2, layer=:bottom, method=:delta) ≈ σₓ(m, B -> Vn_motifs(B, 2, layer=:bottom, skipchecks=true)) rtol=1e-6
+        @test [Vn_motifs(reshape(Float64.(1:12 .<= u), 12, 1), 3) for u in 0:5] ≈ binomial.(0:5, 3)
+    end
+
 end

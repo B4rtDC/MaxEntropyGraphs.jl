@@ -2594,13 +2594,11 @@ function V_motifs(m::BiCM; layer::Symbol=:bottom, precomputed::Bool=true)
         return V_motifs(m.Ĝ, layer=layer, skipchecks=true)
 
     else
+        layer ∈ (:bottom, :⊥, :top, :⊤) || throw(ArgumentError("The layer must be one of [:bottom, :⊥] for the bottom layer or [:top, :⊤] for the top layer."))
+        n = layer ∈ (:bottom, :⊥) ? length(m.⊥nodes) : length(m.⊤nodes)
         res = zero(precision(m))
-        for i in (layer == :bottom ? eachindex(m.⊥nodes) : eachindex(m.⊤nodes))
-            for j in (layer == :bottom ? eachindex(m.⊥nodes) : eachindex(m.⊤nodes))
-                if j > i
-                    res += V_motifs(m, i, j; layer=layer, precomputed=false)
-                end
-            end
+        for i in 1:n, j in i+1:n
+            res += V_motifs(m, i, j; layer=layer, precomputed=false)
         end
         return res
     end
@@ -2726,10 +2724,11 @@ function V_motifs(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomputed::B
         m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) of the *biadjecency matrix* must be computed for `m` first, see `set_Ĝ!`"))
 
         # compute
-        return V_motifs(m.Ĝ, i, j; layer=layer, skipchecks=true)
+        return i == j ? sum(V_PB_parameters(m, i, i; layer=layer, precomputed=true)) : V_motifs(m.Ĝ, i, j; layer=layer, skipchecks=true)
 
     else
         # compute
+        i == j && return sum(V_PB_parameters(m, i, i; layer=layer, precomputed=false))
         res = zero(eltype(m.θᵣ)) 
         if layer ∈ [:bottom; :⊥]
             i_red = m.d⊥ᵣ_ind[i]
@@ -2763,6 +2762,7 @@ Compute the parameters of the Poisson-Binomial distribution for the number of V-
 
 *Notes*: 
 1. depending on the layer,  the tuple (`i`, `j`) denotes rows (:bottom) or columns (:top) of the biadjacency matrix `m.Ĝ`.
+2. for `i == j` the number of V-motifs is the degree of node `i`, so the parameters are its link probabilities ``p`` and not ``p^2``.
 
 # Examples
 ```jldoctest V_PB_parameters_bicm_local
@@ -2770,7 +2770,7 @@ julia> model = BiCM(corporateclub());
 
 julia> solve_model!(model);
 
-julia> MaxEntropyGraphs.V_PB_parameters(model, 1, 1; layer=:bottom, precomputed=false);
+julia> MaxEntropyGraphs.V_PB_parameters(model, 1, 2; layer=:bottom, precomputed=false);
 
 ```
 """
@@ -2784,9 +2784,9 @@ function V_PB_parameters(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomp
         
         # compute
         if layer ∈ [:bottom; :⊥]
-            return m.Ĝ[i,:] .* m.Ĝ[j,:]
+            return i == j ? m.Ĝ[i,:] : m.Ĝ[i,:] .* m.Ĝ[j,:]
         elseif layer ∈ [:top; :⊤]
-            return m.Ĝ[:,i] .* m.Ĝ[:,j]
+            return i == j ? m.Ĝ[:,i] : m.Ĝ[:,i] .* m.Ĝ[:,j]
         else
             throw(ArgumentError("The layer must be one of [:bottom, :⊥] for the bottom layer or [:top, :⊤] for the top layer."))
         end
@@ -2797,7 +2797,7 @@ function V_PB_parameters(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomp
             i_red = m.d⊥ᵣ_ind[i]
             j_red = m.d⊥ᵣ_ind[j]
             for α in eachindex(res) # instead of all, go only over the reduced ones and impute them => allocations and compute time reduced
-                res[α] = f_BiCM(m.xᵣ[i_red] * m.yᵣ[α]) * f_BiCM(m.xᵣ[j_red] * m.yᵣ[α])
+                res[α] = f_BiCM(m.xᵣ[i_red] * m.yᵣ[α]) * (i == j ? one(eltype(res)) : f_BiCM(m.xᵣ[j_red] * m.yᵣ[α]))
             end
 
             return res[m.d⊤ᵣ_ind]
@@ -2807,7 +2807,7 @@ function V_PB_parameters(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomp
             α_red = m.d⊤ᵣ_ind[i]
             β_red = m.d⊤ᵣ_ind[j]
             for k in eachindex(res) # instead of all, go only over the reduced ones and impute them => allocations and compute time reduced
-                res[k] = f_BiCM(m.xᵣ[k] * m.yᵣ[α_red]) * f_BiCM(m.xᵣ[k] * m.yᵣ[β_red])
+                res[k] = f_BiCM(m.xᵣ[k] * m.yᵣ[α_red]) * (i == j ? one(eltype(res)) : f_BiCM(m.xᵣ[k] * m.yᵣ[β_red]))
             end
 
             return res[m.d⊥ᵣ_ind]
@@ -2823,8 +2823,10 @@ end
 # avoids the OverflowError that factorial(n) throws for n > 20.
 _binomial_poly(u::T, n::Int) where {T<:Real} = binomial(float(u), n)
 
-# harmonic-number difference H_u - H_{u-n} = Σ_{i=u-n+1}^{u} 1/i (zero when u < n), cf. Saracco et al. (2015), SI Eq. III.7
-_harmonic_diff(u::Int, n::Int) = u < n ? 0.0 : sum(1/i for i in (u-n+1):u)
+# Derivative with respect to u of the polynomial binomial(u, n) = u(u-1)…(u-n+1)/n!, by the product rule. For u ≥ n
+# it equals binomial(u, n)·(H_u - H_{u-n}) with H the harmonic numbers, cf. Saracco et al. (2015), SI Eq. III.7. It does
+# NOT vanish for u < n: it is (2u - 1)/2 for n = 2, so a node of degree 1 contributes 1/2 (SI Eq. III.10).
+_binomial_derivative(u::Real, n::Int) = sum(prod((l == k ? one(float(u)) : u - l) / (l + 1) for l in 0:n-1) for k in 0:n-1)
 
 """
     _Vn_aggregation_classes(m::BiCM, layer::Symbol)
@@ -2959,9 +2961,7 @@ function _Vn_delta_sigma(cls::NTuple{5,Any}, n::Int, ::Type{N}) where {N<:Abstra
     uᵣ, fᵣ, s2 = _Vn_delta_inputs(cls, N)
     acc = zero(N)
     for β in eachindex(uᵣ)
-        uᵣ[β] < n && continue
-        deriv = _binomial_poly(N(uᵣ[β]), n) * _harmonic_diff(uᵣ[β], n)
-        acc += fᵣ[β] * deriv^2 * s2[β]
+        acc += fᵣ[β] * _binomial_derivative(N(uᵣ[β]), n)^2 * s2[β]
     end
     return sqrt(acc)
 end
@@ -3004,7 +3004,8 @@ function Vn_motifs(A::T, n::Int; layer::Symbol=:bottom, skipchecks::Bool=false) 
     else
         throw(ArgumentError("The layer must be one of [:bottom, :⊥] for the bottom layer or [:top, :⊤] for the top layer."))
     end
-    return sum(uα < n ? zero(float(eltype(A))) : _binomial_poly(float(uα), n) for uα in u)
+    # the polynomial form vanishes at u = 0, …, n-1, so low-degree nodes need no special case
+    return sum(_binomial_poly(float(uα), n) for uα in u)
 end
 
 """
@@ -3020,7 +3021,8 @@ BiCM model `m` (cf. [`Vn_motifs(::AbstractMatrix, ::Int)`](@ref) for the definit
     - `:exact` (default): exact expectation from the Poisson-binomial distribution of the random
       opposite-layer degrees (see [`_Vn_exact_moments`](@ref MaxEntropyGraphs._Vn_exact_moments)); any `n ≥ 2`.
     - `:delta`: closed-form Taylor expansion around the observed degrees (Saracco et al. (2015), SI
-      Eqs. III.9-III.13); only `n ∈ {2, 3, 4}` (exact for `n = 2`). Accurate when the opposite-layer
+      Eqs. III.9-III.13), which takes the third and fourth moments of the degrees from the normal
+      distribution; only `n ∈ {2, 3, 4}` (exact for `n = 2`). Accurate when the opposite-layer
       degrees are large compared to `n`; for sparse layers prefer `:exact`.
 
 # Examples
@@ -3060,7 +3062,8 @@ Compute the standard deviation ``σ[N_{Vn}]`` of the total number of `Vn`-motifs
       opposite-layer degrees (independent across nodes, see
       [`_Vn_exact_moments`](@ref MaxEntropyGraphs._Vn_exact_moments)); any `n ≥ 2`.
     - `:delta`: first-order delta method around the observed degrees (Saracco et al. (2015), SI
-      Eqs. III.6-III.7): ``σ[N_{Vn}] = \\sqrt{\\sum_α [\\binom{u_α}{n}(H_{u_α} - H_{u_α-n})]^2 σ^2[U_α]}``.
+      Eqs. III.6-III.13): ``σ[N_{Vn}] = \\sqrt{\\sum_α [\\binom{u}{n}'(u_α)]^2 σ^2[U_α]}``, with
+      ``\\binom{u}{n}'`` the derivative of the polynomial ``u(u-1)…(u-n+1)/n!``.
       Accurate when the opposite-layer degrees are large compared to `n`; it *underestimates* the
       variance for sparse layers — prefer `:exact`.
 """
@@ -3453,11 +3456,13 @@ the directed V-motif count between `i` and `j`.
 
 Each `q_α` is a product of two **distinct** Bernoulli entries of the model, which are independent — of
 each other and across `α` — so the Poisson-binomial law is exact, for all three kinds and including the
-`:path` diagonal `i == j`.
+`:path` diagonal `i == j`. For `:out` and `:in` with `i == j` there is only one entry per shared node, the
+count is the out- or in-degree of `i`, and `q_α` is its link probability.
 """
 function V_PB_parameters(m::DBiCM, i::Int, j::Int; layer::Symbol=:bottom, kind::Symbol=:out)
     m.status[:params_computed] || throw(ArgumentError("The parameters must be computed for `m` first, see `solve_model!`"))
     fa, fb, n = _dbicm_v_accessors(m, layer, kind)
+    i == j && kind !== :path && return [fa(i, s) for s in 1:n]
     return [fa(i, s) * fb(j, s) for s in 1:n]
 end
 
@@ -3469,6 +3474,7 @@ the DBiCM model `m`.
 """
 function V_motifs(m::DBiCM, i::Int, j::Int; layer::Symbol=:bottom, kind::Symbol=:out)
     m.status[:params_computed] || throw(ArgumentError("The parameters must be computed for `m` first, see `solve_model!`"))
+    i == j && kind !== :path && return sum(V_PB_parameters(m, i, i; layer=layer, kind=kind))
     fa, fb, n = _dbicm_v_accessors(m, layer, kind)
     res = zero(precision(m))
     @inbounds for s in 1:n

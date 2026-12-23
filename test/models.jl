@@ -894,14 +894,14 @@
             @test Vn_motifs(model, 2, layer=:top) ≈ MaxEntropyGraphs.V_motifs(model, layer=:top, precomputed=false)
             @test Vn_motifs(model, 2, layer=:top, method=:delta) ≈ Vn_motifs(model, 2, layer=:top, method=:exact)
             # the delta σ for n = 2 reproduces the Saracco et al. (2015) SI Eq. III.10 closed form,
-            # recomputed by hand: sqrt(Σ_α ((2u_α - 1)/2)² σ²[U_α]) over the classes with u_α ≥ n.
+            # recomputed by hand: sqrt(Σ_α ((2u_α - 1)/2)² σ²[U_α]) over ALL nodes, also those with u_α < n.
             # CAREFUL with the layer semantics: for layer=:top the aggregation runs over the ⊥ degrees
             # (u = d⊥, σ²[U_α] = Σ_β p_αβ(1 - p_αβ) over the ⊤ nodes) and vice versa for layer=:bottom;
             # with model.σ the biadjacency (n⊥ × n⊤) entry-wise standard deviations, σ²[U] follows
             # from its row (dims=2, :top) or column (dims=1, :bottom) sums of squares.
             for (layer, u, s2) in [(:top, model.d⊥, vec(sum(model.σ .^ 2, dims=2))),
                                    (:bottom, model.d⊤, vec(sum(model.σ .^ 2, dims=1)))]
-                @test Vn_sigma(model, 2, layer=layer, method=:delta) ≈ sqrt(sum(((2 * u[α] - 1) / 2)^2 * s2[α] for α in eachindex(u) if u[α] ≥ 2))
+                @test Vn_sigma(model, 2, layer=layer, method=:delta) ≈ sqrt(sum(((2 * u[α] - 1) / 2)^2 * s2[α] for α in eachindex(u)))
             end
             # value pins (exact Poisson-binomial machinery)
             @test isapprox(Vn_sigma(model, 3, layer=:top), 70.311, rtol=1e-2)
