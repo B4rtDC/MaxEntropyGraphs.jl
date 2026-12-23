@@ -289,14 +289,15 @@ Conventions:
 ### EXP-017  Variance without matrices: `metric_sigma` (0.9.0)
 - Hypothesis: nodes with the same constraints are interchangeable, so the streaming path of EXP-013 can run over the U distinct classes
   instead of over the n nodes. The time then depends on U, and exact variances of triadic counts come within reach.
-- Change / config: `src/moments.jl` (moments of a dyad per pair of classes, for each binary model) and `src/variance.jl` (kernels and
+- Change / config: `src/moments.jl` (moments of a dyad per pair of classes, for each model and layer) and `src/variance.jl` (kernels and
   `metric_mean`/`metric_sigma`/`metric_zscore`). Julia 1.12.6 (aarch64). Barabási–Albert graphs with 6 links per new node; the directed ones have
   a link in both directions for 20 % of the connected pairs (reciprocity 0.33).
 - Correctness: complete enumeration of all graphs with 5 nodes and all digraphs with 4 nodes (`rtol 1e-10`), equality with `σₓ` on real networks
-  (`rtol 1e-9`), 41 comparisons with 20,000 samples (`validation/numeric/streaming_variance.jl`).
+  (`rtol 1e-9`), 54 comparisons with 20,000 samples (`validation/numeric/streaming_variance.jl`).
 - Result (exact σ, one thread unless noted):
   * UBCM `triangles`: n=10,000 (U=125) 0.5 ms / 8 KB; n=100,000 (U=272) 5 ms / 18 KB. The two matrices would take 160 GB.
   * DBCM n=10,000 (U=606): `M13` 0.14 s, all 13 motifs 1.5 s, 0.2 MB. RBCM n=10,000 (U=1,382), 4 threads: 0.4 s and 4.4 s.
+  * DECM n=1,000 (U=925): `M13` 0.5 s, all motifs 5.2 s. Two constraints per direction leave little to compress, and the time grows as U³.
   * User gradient, n=10,000: 0.06 s, 16 bytes.
 - Julia 1.10 and 1.11 do not infer a type that a closure captures (`T = eltype(...)`): the kernels allocated gigabytes and were up to 460 times
   slower there. The number type is now a parameter of the moment types, and the allocation test covers all kernels.

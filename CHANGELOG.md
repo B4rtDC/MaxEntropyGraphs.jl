@@ -42,11 +42,11 @@ findings, with evidence, is in `validation/math_audit.md`.
 ### Added
 
 - **`metric_mean`, `metric_sigma` and `metric_zscore`**: the expected value, the standard deviation and the z-score of a metric without
-  `N×N` matrices, for the five binary models. They support the sum of the entries, degrees, reciprocated links and degrees, `reciprocity`, `ANND`,
+  `N×N` matrices, for all ten models. They support the sum of the entries, degrees, strengths, reciprocated links and degrees, `reciprocity`, `ANND`,
   `ANND_in`, `ANND_out`, `wedges`, `triangles`, `squares`, `M1` to `M13` and `motifs`. Nodes with the same constraints are treated together, so
   large networks are possible: for a UBCM with 100,000 nodes, the exact standard deviation of the number of triangles takes 5 ms
   and 18 KB.
-  - `method=:delta` (default) gives the result of `σₓ`. The `RBCM` is an exception for metrics with reciprocated links:
+  - `method=:delta` (default) gives the result of `σₓ`. The `RBCM` and the `CRWCM` are an exception for metrics with reciprocated links:
     `σₓ` can be several times too small or too large there, and `metric_sigma` uses the states of the dyads instead.
   - `method=:exact` gives the exact standard deviation of wedges, triangles, motifs and reciprocated links.
   - With `gradient=(i, j) -> …` you supply the derivatives of any other metric.

@@ -63,6 +63,9 @@ The gain depends on the number of distinct constraint values:
 
 - The binary models profit most. With more constraints per node there are more distinct combinations: the RBCM has ``U = 1\,382`` for the directed network with 10,000
   nodes above, and all exact motifs take 4 s with four threads.
+- In the UECM and the DECM the strength is a constraint too, so ``U`` is closer to ``n``. For the DECM it is often almost equal to ``n``. The time for motifs grows as ``U^3``: about
+  0.5 s for one motif and 5 s for all of them for ``U = 925`` (one thread).
+- The weighted layer of the CReM, DCReM and CRWCM has a separate parameter for each node. The strengths and the total weight do not need matrices either, but the time grows as ``n^2``.
 
 The loops over classes run in parallel if Julia has several threads and there are more than 100 classes. The result does not depend on the number of threads.
 

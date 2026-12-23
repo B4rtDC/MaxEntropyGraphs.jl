@@ -4,7 +4,7 @@ The maximum likelihood method can be used to compute the expected value and the 
 Some topological properties are available in the package by default (e.g. [`ANND`](@ref) and different network motifs), but you can define additional metrics as well. This allows you to obtain both the expected value and the standard deviation of any metric in a standardized way. In the expression of the variance of a topological property ``X``, we find the partial derivatives ``\frac{\partial X}{\partial g_{ij}}``. We leverage Julia's autodiff capabilities to compute these terms: the `gradient_method` keyword argument of [`σₓ`](@ref MaxEntropyGraphs.σₓ(::UBCM, ::Function)) selects the backend (`:ReverseDiff` (default), `:ForwardDiff` or `:Zygote`). Depending on the size of the problem, different autodiff techniques can give different performance results, so you might want to experiment a bit for your own use case. If desired, you can always compute the gradient of a specific metric by hand and implement it yourself as well.
 
 !!! warning "Memory usage"
-    This approach requires the complete expected adjacency matrix, its entry-wise standard deviations and the (dense) gradient of the metric, i.e. ``O(N^2)`` memory for a graph with ``N`` nodes. It is therefore not suited for the analysis of very large graphs. For the built-in metrics of the binary models, [`metric_sigma`](@ref) gives the same results [without matrices](@ref matrix_free). For other metrics, consider the [sampling-based approach](simulated.md).
+    This approach requires the complete expected adjacency matrix, its entry-wise standard deviations and the (dense) gradient of the metric, i.e. ``O(N^2)`` memory for a graph with ``N`` nodes. It is therefore not suited for the analysis of very large graphs. For the built-in metrics, [`metric_sigma`](@ref) gives the same results [without matrices](@ref matrix_free). For other metrics, consider the [sampling-based approach](simulated.md).
 
 ## Expected value
 Let ``\langle G \rangle`` denote the matrix of expected entries ``\langle g_{ij} \rangle``, which is known in closed form for every model in the package (cf. [the moments table](@ref exact_moments) below). Truncating the multidimensional Taylor expansion of ``X`` around ``\langle G \rangle`` after the first-order term gives the *plug-in* estimate (Eq. (A.3) in [[1](@ref exact_references)]):
@@ -73,7 +73,7 @@ In other cases `σₓ` can be wrong in both directions:
 For reciprocated links, wedges, triangles and motifs, `metric_sigma(model, X, method=:exact)` returns the [exact standard deviation](@ref matrix_free). In the other cases, and whenever a z-score is close to the threshold you use, check the result with [a sample](simulated.md).
 
 ## [Without matrices](@id matrix_free)
-`σₓ` works for any differentiable metric, but it needs matrices with ``N^2`` entries. For the built-in metrics of the binary models, [`metric_mean`](@ref), [`metric_sigma`](@ref) and [`metric_zscore`](@ref) only need a solved model:
+`σₓ` works for any differentiable metric, but it needs matrices with ``N^2`` entries. For the built-in metrics, [`metric_mean`](@ref), [`metric_sigma`](@ref) and [`metric_zscore`](@ref) only need a solved model:
 
 ```jldoctest matrix_free_demo
 using MaxEntropyGraphs
@@ -105,8 +105,8 @@ This rests on two properties of the models:
 With `method=:delta` (the default), `metric_sigma` returns a first-order approximation:
 
 - Undirected models: the first-order term above. It is equal to the result of `σₓ`.
-- Directed models with independent directions (DBCM and DBiCM): the result of `σₓ`, which linearises in ``a_{ij}`` and in ``a_{ji}`` separately. For a metric that contains the product ``a_{ij}a_{ji}``, such as the number of reciprocated links and several motifs, this is less than the first-order term above. `method=:exact` contains the complete term.
-- RBCM: the first-order term above, with the probabilities of the dyad states. It differs from `σₓ`, and it removes the error [described above](@ref delta_accuracy). For `M13` in the rhesus macaques network, `σₓ` returns 56.3, `metric_sigma` 69.3, and the exact value is 72.7.
+- Directed models with independent directions (DBCM, DECM, DCReM and DBiCM): the result of `σₓ`, which linearises in ``a_{ij}`` and in ``a_{ji}`` separately. For a metric that contains the product ``a_{ij}a_{ji}``, such as the number of reciprocated links and several motifs, this is less than the first-order term above. `method=:exact` contains the complete term.
+- RBCM and CRWCM: the first-order term above, with the probabilities of the dyad states. It differs from `σₓ`, and it removes the error [described above](@ref delta_accuracy). For `M13` in the rhesus macaques network, `σₓ` returns 56.3, `metric_sigma` 69.3, and the exact value is 72.7.
 
 For a metric that is not built in, you can supply the derivatives. As for `σₓ`, the entries ``(i,j)`` and ``(j,i)`` of an undirected model count separately:
 

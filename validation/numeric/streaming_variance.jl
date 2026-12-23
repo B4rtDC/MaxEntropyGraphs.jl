@@ -41,7 +41,7 @@ check("UBCM karate", karate, triangles, triangles)
 check("UBCM karate", karate, wedges, wedges)
 chesapeake = chesapeakebay(); Graphs.rem_edge!(chesapeake, 19, 19)
 for (label, m) in (("DBCM chesapeake", DBCM(chesapeake)), ("DBCM maspalomas", DBCM(maspalomas())),
-                   ("RBCM rhesus", RBCM(Graphs.SimpleDiGraph(rhesus_macaques()))))
+                   ("RBCM rhesus", RBCM(Graphs.SimpleDiGraph(rhesus_macaques()))), ("CRWCM rhesus", CRWCM(rhesus_macaques())))
     solve_model!(m)
     check(label, m, motifs, g -> motifs(binary(g)))
 end

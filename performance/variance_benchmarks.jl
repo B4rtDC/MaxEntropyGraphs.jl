@@ -226,7 +226,7 @@ sweep!("UBCM", ubcm_model, tri_nocheck, "triangles(A)"; analytic=ubcm_analytic_t
 sweep!("DBCM", dbcm_model, sum, "sum(A) [arc count]"; analytic=dbcm_analytic_sum, streaming=m -> metric_sigma(m, sum))
 sweep!("BiCM", bicm_model, sum, "sum(B) [edge count]"; analytic=bicm_analytic_sum, streaming=m -> metric_sigma(m, sum))
 sweep!("DCReM", dcrem_model, sum, "sum(W) [total weight]"; layer=:weighted,
-       analytic=dcrem_analytic_sumW, weighted_setup=true)
+       analytic=dcrem_analytic_sumW, weighted_setup=true, streaming=m -> metric_sigma(m, sum, layer=:weighted))
 
 # ---- exact standard deviations without matrices -----------------------------------------------------
 # Heavy-tailed directed network with different in- and out-degrees; one connected pair in five has a link in both directions.
@@ -257,9 +257,20 @@ function exact_sweep!(name, build, metrics; sizes=(1000, 10_000))
     RESULTS[name * " | exact"] = rows
 end
 
+# Integer weights between 1 and 5. The time does not depend on the values of the parameters, so they are drawn instead of solved for.
+function decm_model(N)
+    rng, G = Xoshiro(166), directed_graph(N)
+    links = collect(Graphs.edges(G))
+    m = DECM(MEG.SimpleWeightedGraphs.SimpleWeightedDiGraph(Graphs.src.(links), Graphs.dst.(links), Float64.(rand(rng, 1:5, length(links)))))
+    foreach(v -> v .= 0.05 .+ 0.4 .* rand(rng, length(v)), (m.xᵣ_out, m.xᵣ_in, m.yᵣ_out, m.yᵣ_in))
+    m.status[:params_computed] = true
+    return m
+end
+
 exact_sweep!("UBCM", ubcm_model, (wedges, triangles); sizes=(1000, 10_000, 100_000))
 exact_sweep!("DBCM", N -> solved(DBCM(directed_graph(N))), (M13, motifs))
 exact_sweep!("RBCM", N -> solved(RBCM(directed_graph(N))), (M13, motifs))
+exact_sweep!("DECM", decm_model, (M13, motifs); sizes=(1000,))
 
 # ---- persist --------------------------------------------------------------------------------------
 outdir = joinpath(@__DIR__, "benchmarks", "Julia-$(VERSION)")
