@@ -14,6 +14,7 @@ came from one-off scripts that were never committed, so the tables in `validatio
 ```bash
 julia --project=. robustness/sweep.jl      # the model x method x guess grid
 julia --project=. robustness/ladder.jl     # the BiCM Anderson-accelerator study
+julia --project=. robustness/rates.jl      # CReM, DCReM and CRWCM with heterogeneous weights
 julia --project=. robustness/report.jl     # render the newest of each into markdown + a figure
 ```
 
@@ -28,13 +29,14 @@ julia --project=. robustness/report.jl     # render the newest of each into mark
 | `ROB_OUT` | timestamped file in `results/` | Output path. |
 | `ROB_VERBOSE` | `0` | `1` prints every row as it lands. |
 
-`ladder.jl` takes `ROB_NDRAWS` (default `200`) and `ROB_OUT`.
+`ladder.jl` takes `ROB_NDRAWS` (default `200`) and `ROB_OUT`. `rates.jl` takes `ROB_NGRAPHS` (default `20`),
+`ROB_METHODS` (default `fixedpoint BFGS`) and `ROB_OUT`.
 
 ## The corpora
 
 Every corpus is built from one seed and repairs isolated vertices deterministically. That repair is
 not cosmetic: the framework models connected graphs, the `BiCM` rejects isolated vertices outright,
-and `CReM`/`DCReM` raise `NLsolve.IsFiniteException` on a zero-strength node, so a corpus that
+and the `CReM` rejects a node without strength, so a corpus that
 leaked one would measure input rejection rather than solver robustness.
 
 | Corpus | Used by | Draw ranges | Seed |
@@ -87,6 +89,49 @@ complement of the gauge direction.
 Before the block-coordinate-ascent rewrite in v0.8.0 the `:fixedpoint` column was **0** in all four
 rows.
 
+## Weights that span many orders of magnitude
+
+`rates.jl` studies the weighted layer of the CReM, the DCReM and the CRWCM. The corpora above use weights between 1 and
+8, for which failures are rare (default solver before v0.9.0: 9 of 150 graphs for the CReM, none for the DCReM and 4 of 150 for
+the CRWCM). `rates.jl` concentrates on the hard cases: networks in which a node has a large strength compared to that of its
+neighbours. Its rate is then negative, which the default solver before v0.9.0 could not represent.
+
+Each row covers 40 networks (2 sizes, 20 seeds), except those whose binary layer could not be solved. Solved means a largest
+relative strength mismatch below 1e-6.
+
+| model | networks | `:fixedpoint`, v0.8.1 | `:fixedpoint` | iterations (median, max) | `:BFGS` | `:BFGS`, wrong |
+| --- | --- | --- | --- | --- | --- | --- |
+| CReM | log-normal, σ = 1 | 11/40 | 40/40 | 15, 26 | 40/40 | 0 |
+| CReM | log-normal, σ = 2 | 10/40 | 40/40 | 17, 25 | 40/40 | 0 |
+| CReM | log-normal, σ = 4 | 5/40 | 40/40 | 18, 23 | 35/40 | 0 |
+| CReM | log-normal, σ = 2, × 10^12 | 10/40 | 40/40 | 17, 25 | 0/40 | 0 |
+| CReM | hub and one weak link | 0/40 | 40/40 | 22, 35 | 34/40 | 0 |
+| CReM | strong hub, × 10^4 | 0/40 | 40/40 | 35, 49 | 0/40 | 0 |
+| CReM | log-uniform, 8 decades | 7/24 | 24/24 | 15, 22 | 24/24 | 0 |
+| DCReM | log-normal, σ = 1 | 39/40 | 40/40 | 18, 26 | 40/40 | 0 |
+| DCReM | log-normal, σ = 2 | 36/40 | 40/40 | 15, 21 | 38/40 | 0 |
+| DCReM | log-normal, σ = 4 | 36/40 | 40/40 | 12, 21 | 5/40 | 17 |
+| DCReM | log-normal, σ = 2, × 10^12 | 36/40 | 40/40 | 15, 21 | 0/40 | 0 |
+| DCReM | hub and one weak link | 0/40 | 40/40 | 23, 29 | 40/40 | 0 |
+| DCReM | strong hub, × 10^4 | 0/40 | 40/40 | 34, 42 | 0/40 | 0 |
+| DCReM | log-uniform, 8 decades | 25/37 | 36/37 | 14, 29 | 34/37 | 2 |
+| DCReM | source and sink, σ = 2 | 0/40 | 40/40 | 15, 20 | 39/40 | 0 |
+| CRWCM | log-normal, σ = 1 | 32/40 | 40/40 | 18, 40 | 39/40 | 1 |
+| CRWCM | log-normal, σ = 2 | 32/40 | 40/40 | 16, 26 | 23/40 | 4 |
+| CRWCM | log-normal, σ = 4 | 32/40 | 40/40 | 14, 20 | 3/40 | 15 |
+| CRWCM | log-normal, σ = 2, × 10^12 | 32/40 | 40/40 | 16, 26 | 0/40 | 0 |
+| CRWCM | hub and one weak link | 0/40 | 40/40 | 23, 29 | 40/40 | 0 |
+| CRWCM | strong hub, × 10^4 | 0/40 | 40/40 | 32, 38 | 0/40 | 0 |
+| CRWCM | log-uniform, 8 decades | 15/40 | 35/40 | 14, 31 | 21/40 | 16 |
+| CRWCM | source and sink, σ = 2 | 32/40 | 40/40 | 16, 28 | 21/40 | 5 |
+
+In total, the default solves 895 of the 901 networks (v0.8.1: 390), and `:BFGS` 516. `:BFGS` also returns a wrong solution
+as if it had converged for 60 of them, so check `constraint_residual(m, relative = true)` after using it. `:LBFGS` does
+worse than `:BFGS`.
+
+In the 6 networks that the default does not solve, the binary layer is deterministic up to rounding: some links have a probability of
+exactly zero or one in `Float64`. The solution can then often not be represented.
+
 ## Four things that would silently corrupt a sweep
 
 1. **`ftol` means four different things.** The parameter-space increment on the binary models'
@@ -106,7 +151,7 @@ rows.
    so an unpinned sweep takes the whole run down with it.
 4. **`sol` has five shapes.** An `OptimizationSolution` on every Optim path; an NLsolve result for
    `UBCM`/`DBCM`/`RBCM`/`BiCM` and the two-step models; a `NamedTuple (zero, iterations, residual,
-   converged)` for `UECM`/`DECM` `:fixedpoint`; and a per-channel `NamedTuple (out, in)` for the
+   converged)` for `UECM`/`DECM` `:fixedpoint`, and for the two-step models if the first attempt of the solver fails; and a per-channel `NamedTuple (out, in)` for the
    `DBiCM`, where an empty channel is `nothing`. Reading `.iterations` blindly records zeros.
 
 ## Output

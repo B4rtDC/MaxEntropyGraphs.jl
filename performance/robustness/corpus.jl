@@ -10,7 +10,7 @@
 #
 # Every generator repairs isolated vertices deterministically. That is not cosmetic: the package
 # only models connected inputs, the BiCM rejects isolated vertices outright since v0.8.0, and
-# CReM/DCReM raise `NLsolve.IsFiniteException` on a zero-strength node. A corpus that leaked one
+# the CReM rejects a node without strength. A corpus that leaked one
 # would be measuring input rejection rather than solver robustness.
 
 using Random

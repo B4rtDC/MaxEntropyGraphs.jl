@@ -37,7 +37,7 @@ end
 # `solve_model!` returns `(m, sol)` for every model, but `sol` has five shapes: an
 # `OptimizationSolution` on every Optim path; an NLsolve result for UBCM/DBCM/RBCM/BiCM and the
 # two-step models' `:fixedpoint`; a `NamedTuple (zero, iterations, residual, converged)` for
-# UECM/DECM `:fixedpoint`; and a per-channel `NamedTuple (out, in)` for the DBiCM, in which an
+# UECM/DECM `:fixedpoint`, and for the two-step models if the first attempt of the solver fails; and a per-channel `NamedTuple (out, in)` for the DBiCM, in which an
 # empty channel is `nothing`. Reading `.iterations` blindly silently records zeros.
 
 """
@@ -103,5 +103,6 @@ runaway(m::MEG.DECM) = (N = length(m.d_out);
                         _has_saturated(m.d_out, N) || _has_saturated(m.d_in, N) ||
                         _has_unit_weights(m.d_out, m.s_out) || _has_unit_weights(m.d_in, m.s_in))
 runaway(m::MEG.CReM)  = _has_zero(m.s)
-runaway(m::MEG.DCReM) = _has_zero(m.s_out) || _has_zero(m.s_in)
-runaway(m::MEG.CRWCM) = _has_zero(m.s_out) || _has_zero(m.s_in)
+# A direction without links has no strength, and its rate is left out of the solve. A link without strength is an ArgumentError.
+runaway(m::MEG.DCReM) = false
+runaway(m::MEG.CRWCM) = false
