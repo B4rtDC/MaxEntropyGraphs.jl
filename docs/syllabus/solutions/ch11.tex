@@ -1,0 +1,75 @@
+\section*{\Cref{ch:comparing}}
+
+\begin{solution}{ex:ch11-which}
+(a) No. The UBCM gives the probability of the set of links, the UECM the probability of the weights. These are different data. Neither is nested in the other.
+(b) Yes. Both give a probability to the same directed network without self-loops. The ER model is nested in the DBCM: take the same $\alpha$ for all nodes and the same $\beta$ for all nodes.
+(c) Not in a useful way. The BiCM only considers networks without links inside a layer. The UBCM considers all networks on the $N_\bot+N_\top$ nodes. One can see the BiCM as a model on the larger set that gives probability zero to all other networks. Its likelihood is then higher by construction, because it was told that the network is bipartite. The comparison only confirms what we knew. The BiCM is also not nested in the UBCM. In the UBCM, $x_ix_j$ cannot be zero for all pairs within both layers and positive for pairs between the layers.
+(d) The likelihoods refer to the weights, given the links. They can be compared for the same weights, but the models use different link probabilities. So add the criteria of the DBCM and the RBCM first. If the likelihood of the weights is computed for the observed links, the DCReM is nested in the CRWCM: give the one-way and the reciprocated links the same rates. For the generalised likelihood this is only approximately so, because the averages are taken with different link probabilities.
+\end{solution}
+
+\begin{solution}{ex:ch11-two}
+All in- and out-degrees are 1, as in the ring. The likelihood of the DBCM depends on the degrees only, so it is the same: $\hat\Lik=4\ln\frac13+8\ln\frac23=\val{ch11:two-LD}$. The DBCM cannot distinguish the two networks.
+
+In the RBCM all $k^{\ro}_i$ and $k^{\ri}_i$ are zero and all $k^{\rr}_i=1$. By symmetry each dyad is $\rr$ with probability $\frac13$ and $\rn$ with probability $\frac23$. There are 2 dyads of the first kind and 4 of the second, so $\hat\Lik=2\ln\frac13+4\ln\frac23=\val{ch11:two-LR}$, half of the value of the DBCM.
+
+Nominal numbers: 8 and 12. Determined: $8-1=7$ for the DBCM, and $12-8=4$ for the RBCM. (No shift is subtracted for the RBCM. The shift concerns $\alpha$ and $\beta$, which have been removed already.) The AIC is \val{ch11:two-aicD} against \val{ch11:two-aicR} with the nominal numbers, and \val{ch11:two-aicDi} against \val{ch11:two-aicRi} with the determined ones. In the ring, the RBCM has $\hat\Lik=\val{ch11:ring-LR}$: the absence of reciprocated links in a network of four nodes is less surprising for the DBCM than two reciprocated pairs. The conclusion again depends on the count. With four nodes we should not expect a reliable answer.
+\end{solution}
+
+\begin{solution}{ex:ch11-count}
+(a) $k=50$ and $k_{\mathrm d}=48$. (b) $k=100$ and $k_{\mathrm d}=100-10-1=89$. (c) $k=40$ and $k_{\mathrm d}=39$, because of the shift between the two layers. (d) $k=150$ and $k_{\mathrm d}=150-50-1=99$ (or less, if some nodes have no incoming or no outgoing links). This is the same number as for the DBCM of a network with 50 nodes. (e) $k=50$. \Cref{eq:ch11-count} also gives 50, because no constraint is zero and there is no shift. But the parameter of the node with degree 49 goes to $-\infty$, so at most 49 are determined. If other nodes are linked to this node only, their parameters diverge too: once the hub is removed, they have no links left. The formula gives an upper bound.
+\end{solution}
+
+\begin{solution}{ex:ch11-aicc}
+The condition is $n>k+1$. UBCM: $N(N-1)/2>N+1$, or $N^2-3N-2>0$, which holds for $N\geq4$. DBCM: $N(N-1)>2N+1$, or $N^2-3N-1>0$, so $N\geq4$. RBCM: $N^2-4N-1>0$, so $N\geq5$. DECM: $N^2-5N-1>0$, so $N\geq6$.
+
+For the UBCM the correction is $2N(N+1)/(N(N-1)/2-N-1)$. For large $N$ the numerator is about $2N^2$ and the denominator about $N^2/2$, so it tends to 4. For the DBCM it is about $2(2N)^2/N^2=8$. The correction is therefore a constant, whereas the penalty $2k$ grows with $N$. For large networks the AIC$_c$ and the AIC are almost the same criterion. This does not mean that the AIC is then reliable. Its derivation needs many observations \emph{for each parameter}, and in a sparse network the number of links per node does not grow.
+\end{solution}
+
+\begin{solution}{ex:ch11-weights-akaike}
+The differences are 0, 1.5, 6 and 14. The weights are \val{ch11:ex-weight1}, \val{ch11:ex-weight2}, \val{ch11:ex-weight3} and \val{ch11:ex-weight4}. The first model has $e^{6/2}\approx\val{ch11:ex-ratio}$ times the weight of the third. With doubled differences the first three weights are \val{ch11:ex-double1}, \val{ch11:ex-double2} and \val{ch11:ex-double3}, and the ratio is $e^{6}\approx\val{ch11:ex-ratio2}$. In larger networks all differences grow, and the weights approach 1 for the best model and 0 for the others. They then seem to express certainty. But they take the criterion for granted, including the way in which the parameters are counted.
+\end{solution}
+
+\begin{solution}{ex:ch11-bic}
+(a) $k\ln n=34\ln561=\val{ch11:karate-klnn}$ and $34\ln33=\val{ch11:karate-klnN}$.
+(b) $\Sigma_{ii}=\Var[k_i]=\sum_{j\neq i}p(1-p)=(N-1)p(1-p)$. It grows with $N-1$, not with $N(N-1)/2$. If we neglect the other elements of $\Sigma$, then $\ln\det\Sigma\approx N\ln(N-1)+N\ln\bigl(p(1-p)\bigr)$. The first term is the penalty with $n=N-1$, so this choice is closer.
+(c) Only in part. With $n=N-1$ the BIC of the UBCM becomes \val{ch11:karate-bicN}. This is a little lower than the \val{ch11:karate-bicER} of the ER model, so the ranking is reversed. But the second term is also proportional to $N$. For the karate club $p(1-p)=\val{ch11:karate-q}$, and the sum is \val{ch11:karate-lndiag} instead of \val{ch11:karate-klnN}. The true value of $\ln\det\Sigma$ is \val{ch11:karate-info}. The BIC neglects this second term, and also the terms from the prior distribution. With one parameter for each node, these terms can be as large as the penalty itself.
+\end{solution}
+
+\begin{solution}{ex:ch11-units}
+(a) The equations of the CReM are $\sum_{j\neq i}f_{ij}/(\theta_i+\theta_j)=\obs s_i$. If all strengths are multiplied by $c$, the solution becomes $\theta/c$. The first sum, $\sum_i\theta_i\obs s_i$, does not change. Each logarithm changes by $-\ln c$, in total $-\ln c\sum_{i<j}f_{ij}=-L\ln c$, because the UBCM reproduces the number of links.
+(b) A euro is 100 cents, so $c=100$. Each log-likelihood decreases by $300\ln100=1381.6$, and each AIC increases by twice this, 2763.1. The new values are 3263.1 and 3283.1. The difference is still 20.
+(c) The UECM gives a probability to each integer weight. After multiplication by $c$, only the multiples of $c$ are observed. For the model these are other data, with an accidental property: all weights can be divided by $c$. The parameters do not change in proportion, and the likelihood does not change by a fixed amount.
+\end{solution}
+
+\begin{solution}{ex:ch11-interpretation}
+(a) The AIC compares the two candidates only. It estimates which of them would predict a new network better. Both can be wrong, and a third model can be better than both. The difference can also be due to chance or to the way of counting, as in \cref{tab:ch11-chosen}.
+
+(b) The RBCM reproduces the observed number of reciprocated links on average, for every network. The z-score is always 0. To test a property, the null model must not contain it. The DBCM is the correct choice. A better fit does not make a model a better null model.
+
+(c) A p-value of \val{ch11:food-boot-p} means that a network from the DBCM often gives an improvement this large. The data are compatible with the DBCM, but this is not a proof. The network has only \val{ch11:food-reciprocated} reciprocated links, so the test would miss a moderate effect. The statistic also adds up the effects of all nodes. An effect that is limited to one node can be hidden by the noise of the others. The correct statement is: ``the reciprocated links of this food web give no evidence against the DBCM''.
+
+(d) The first half is true, the second is not. The question is whether the likelihood increases by \emph{more} than chance explains. The criteria estimate the effect of chance from the number of parameters, the bootstrap by simulation.
+\end{solution}
+
+\begin{solution}{ex:ch11-julia}
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: has_edge, rem_edge!, vertices
+G = maspalomas()
+foreach(v -> has_edge(G, v, v) && rem_edge!(G, v, v), vertices(G))
+function fit(Model, G)
+    model = Model(G); solve_model!(model)
+    return model
+end
+dbcm, rbcm = fit(DBCM, G), fit(RBCM, G)
+for id in (false, true)
+    println(AIC(dbcm, identifiable=id), "  ", AIC(rbcm, identifiable=id))
+end
+Λ(G) = 2 * (L_RBCM_reduced(fit(RBCM, G)) - L_DBCM_reduced(fit(DBCM, G)))
+sample = [Λ(g) for g in rand(dbcm, 1000)]
+p = (1 + count(>=(Λ(G)), sample)) / 1001
+\end{jl}
+(a) The network has \val{ch11:masp-N} nodes and \val{ch11:masp-links} links. With the nominal numbers the AIC is \val{ch11:masp-aicD} for the DBCM and \val{ch11:masp-aicR} for the RBCM. With the determined numbers it is \val{ch11:masp-aicDi} and \val{ch11:masp-aicRi}. The two counts disagree, as for the food web of Chesapeake Bay.
+(b) $\obs\Lambda=\val{ch11:masp-stat}$, and the networks from the DBCM give an average of \val{ch11:masp-mean}. So $p\approx\val{ch11:masp-p}$. The improvement is what we expect from chance.
+(c) There is no evidence for reciprocity beyond what the degrees explain, so the DBCM is a reasonable null model for the motifs. The question also counts. If you want to take reciprocity for granted, use the RBCM. In practice it is wise to compute both. A motif that is significant with both models does not depend on this choice. A motif that is only significant with the DBCM may be a result of the reciprocated links.
+\end{solution}

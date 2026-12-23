@@ -1,0 +1,463 @@
+\chapter{Significance}\label{ch:significance}
+
+\begin{goals}
+\begin{itemize}
+  \item judge whether a z-score can be translated into a probability, and use a p-value if it cannot;
+  \item compute a p-value from a sample of networks, and choose the number of samples;
+  \item explain what changes because the parameters were fitted to the same network, and correct for it;
+  \item test whether two nodes of a bipartite network share more neighbours than expected;
+  \item correct for many tests with the methods of Bonferroni, Benjamini-Hochberg and Benjamini-Yekutieli;
+  \item build a validated projection, and know when it cannot find anything.
+\end{itemize}
+\end{goals}
+
+The food web of Chesapeake Bay contains motif $M_{12}$, two reciprocated pairs closed by a one-way link, \val{ch10:M12-obs} times. The DBCM expects \val{ch10:M12-mean}, with a standard deviation of \val{ch10:M12-sigma}. So $z=\val{ch10:M12-z}$, more than three standard deviations. For a normal distribution, a deviation of this size in either direction has a probability of about \val{ch10:M12-pnormal}. Is the motif a special feature of this food web?
+
+Four things are wrong or missing in this argument. The count of $M_{12}$ does not have a normal distribution. The parameters of the DBCM were fitted to the same food web that we now test. We looked at 13 motifs and picked the most striking one. And the DBCM is only one possible null model. \Cref{ch:variance,ch:motifs} gave us the mean and the standard deviation of a metric. In this chapter we treat the four points one by one, and at the end we return to $M_{12}$ with an answer (\cref{ex:ch10-back}).
+
+% ------------------------------------------------------------------------------------------------------
+\section{What is tested}\label{sec:ch10-question}
+
+A test compares one number with one distribution. The number is the observed value $\obs X=X(\obs G)$ of a metric. The distribution is that of $X(G)$ when $G$ is drawn from the null model $\Prob$. The \emph{null hypothesis} is that the observed network is such a draw:
+\[
+  H_0:\quad \obs G\sim\Prob .
+\]
+If $\obs X$ is very unusual under $H_0$, we reject $H_0$: the constraints and randomness together do not give such values. This does not tell us which mechanism is missing. If $\obs X$ is not unusual, we do not reject. This does not prove that the network arose at random. It means that this metric gives no reason for a further explanation.
+
+Three choices belong to every test, and they should be made before looking at the result: the metric, the null model, and the direction. A \emph{one-sided} test asks whether $\obs X$ is too large (or whether it is too small). A \emph{two-sided} test asks whether it is too far away in either direction.
+
+% ------------------------------------------------------------------------------------------------------
+\section{When does a z-score work?}\label{sec:zscore}
+
+The z-score is the distance from the expected value in standard deviations:
+\begin{equation}\label{eq:ch10-z}
+  z=\frac{\obs X-\avg X}{\sigma[X]} .
+\end{equation}
+It needs the correct standard deviation. With the first-order value $\sigd$, which is too small for multilinear metrics (\cref{cor:ch08-bound}), we get $z_\Delta=(\obs X-\avg X)/\sigd[X]$, and this is too large in absolute value. Use $\sigma[X]$ if it is available.
+
+\subsection{From a distance to a probability}
+A distance is not yet a probability. The usual translation, $|z|\geq1.96$ for 5\,\% and $z\geq3$ for \val{ch10:normal-three}, holds for a normal distribution. Why would a metric be normal? Many metrics are sums over pairs or triples of nodes. Each term depends only on the few terms with which it shares a pair. The central limit theorem also holds for sums of such weakly dependent terms, provided that there are many terms that contribute, and that no small group of terms dominates.
+
+These conditions fail for rare patterns. If a pattern is expected once or twice, only a few terms are different from zero in a typical network. The count is a small integer, it cannot be negative, and it has a long tail to the right. The normal curve is a poor description of such a distribution. A useful measure is the \emph{skewness} $\avg{(X-\avg X)^3}/\sigma^3[X]$. It is zero for a symmetric distribution and positive if the right tail is longer.
+
+\begin{example}[One triangle on three nodes, by hand]\label{ex:ch10-toy}
+The null model links each pair of three nodes with probability $\frac12$, a value that is given in advance. We observe a triangle. The number of triangles $T$ is 1 with probability $\pi=\left(\frac12\right)^3=\frac18$ and 0 otherwise. So $\avg T=\pi$, $\Var[T]=\pi(1-\pi)$, and
+\[
+  z=\frac{1-\pi}{\sqrt{\pi(1-\pi)}}=\sqrt{\frac{1-\pi}{\pi}}=\sqrt7=\val{ch10:toy-z}.
+\]
+The normal distribution gives $\Prob(z\geq\val{ch10:toy-z})=\val{ch10:toy-normal}$. The true probability is $\frac18=0.125$. The mean and the standard deviation are exact. The translation is wrong.
+\end{example}
+
+How wrong can the translation be? The following inequality needs no assumption about the shape of the distribution.
+
+\begin{proposition}[Cantelli's inequality]\label{th:ch10-cantelli}
+For every random variable $X$ with finite variance $\sigma^2[X]>0$ and every $t>0$,
+\[
+  \Prob\bigl(X-\avg X\geq t\,\sigma[X]\bigr)\leq\frac{1}{1+t^2}.
+\]
+\end{proposition}
+\begin{proof}
+Let $Y=X-\avg X$ and $a>0$. If $Y\geq t\sigma$, then $(Y+a)^2\geq(t\sigma+a)^2$. The probability of the second event is at most $\avg{(Y+a)^2}/(t\sigma+a)^2=(\sigma^2+a^2)/(t\sigma+a)^2$ by Markov's inequality. The choice $a=\sigma/t$ gives $\sigma^2(1+1/t^2)\big/\sigma^2(t+1/t)^2=1/(1+t^2)$.
+\end{proof}
+
+So $z=3$ only guarantees a probability below 10\,\%, not \val{ch10:normal-three}. The bound cannot be improved. In \cref{ex:ch10-toy}, $1/(1+z^2)=\frac18$ is exactly the true probability. A pattern that either occurs once or not at all is the worst case.
+
+\begin{example}[Motifs of the food web]\label{ex:ch10-food}
+\Cref{tab:ch10-food} compares the two translations for five motifs under the DBCM. The expected values and standard deviations are exact (\cref{ch:motifs}). The last column does not assume a normal distribution. It comes from \val{ch10:food-n} sampled networks, with the method of \cref{sec:pvalue}.
+\begin{itemize}
+  \item $M_4$ and $M_5$ occur often. Their distribution is almost symmetric (\cref{fig:ch10-hist}, left), and both p-values agree.
+  \item $M_9$ has an expected value of \val{ch10:M9-mean}, but it does not occur. With $\sigd$ the z-score is \val{ch10:M9-zdelta}. With the correct $\sigma$ it is \val{ch10:M9-z}, inside the usual limits. This is not the last word on $M_9$. After the correction for the fit (\cref{sec:ch10-fitted}) the two-sided p-value is about \val{ch10:M9-refit-p}: in random networks that are fitted in the same way, such a low value is rare. For 13 motifs together (\cref{sec:fdr}) this is a borderline case.
+  \item $M_{12}$ is rare and skewed (\cref{fig:ch10-hist}, right). The normal distribution gives \val{ch10:M12-pnormal}, the sample \val{ch10:M12-psample}. Cantelli's bound for the right tail is \val{ch10:M12-cantelli}, and the true probability of that tail is \val{ch10:M12-upper}.
+  \item $M_{13}$, three reciprocated pairs, does not occur, and \val{ch10:M13-zero}\,\% of the random networks have none either. Suppose that we had found a single one. The count would be 6, because every such triple is counted once for each order of its nodes. The z-score would be \val{ch10:M13-one-z}, and the normal distribution would give $\val{ch10:M13-one-normal}$. The true probability is \val{ch10:M13-one-p}.
+\end{itemize}
+\end{example}
+
+\begin{table}[ht]
+\centering\small
+\caption{Five motifs of the food web under the DBCM: observed count, expected value, exact standard deviation, z-score with the first-order and with the exact standard deviation, skewness, and two-sided p-value from the normal distribution and from \val{ch10:food-n} samples. The sampling error of the last column is at most 0.007, and about 0.002 for $M_{12}$.}\label{tab:ch10-food}\par\medskip
+\begin{tabular}{@{}lrrrrrrcc@{}}
+\toprule
+Motif & $\obs X$ & $\avg X$ & $\sigma[X]$ & $z_\Delta$ & $z$ & skewness & $p$, normal & $p$, sample \\ \midrule
+$M_4$ & \val{ch10:M4-obs} & \val{ch10:M4-mean} & \val{ch10:M4-sigma} & \val{ch10:M4-zdelta} & \val{ch10:M4-z} & \val{ch10:M4-skew} & \val{ch10:M4-pnormal} & \val{ch10:M4-psample} \\
+$M_5$ & \val{ch10:M5-obs} & \val{ch10:M5-mean} & \val{ch10:M5-sigma} & \val{ch10:M5-zdelta} & \val{ch10:M5-z} & \val{ch10:M5-skew} & \val{ch10:M5-pnormal} & \val{ch10:M5-psample} \\
+$M_9$ & \val{ch10:M9-obs} & \val{ch10:M9-mean} & \val{ch10:M9-sigma} & \val{ch10:M9-zdelta} & \val{ch10:M9-z} & \val{ch10:M9-skew} & \val{ch10:M9-pnormal} & \val{ch10:M9-psample} \\
+$M_{12}$ & \val{ch10:M12-obs} & \val{ch10:M12-mean} & \val{ch10:M12-sigma} & \val{ch10:M12-zdelta} & \val{ch10:M12-z} & \val{ch10:M12-skew} & \val{ch10:M12-pnormal} & \val{ch10:M12-psample} \\
+$M_{13}$ & \val{ch10:M13-obs} & \val{ch10:M13-mean} & \val{ch10:M13-sigma} & \val{ch10:M13-zdelta} & \val{ch10:M13-z} & \val{ch10:M13-skew} & \val{ch10:M13-pnormal} & \val{ch10:M13-psample} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[histogram,width=0.51\textwidth,height=0.38\textwidth,xlabel={count of $M_4$},ylabel={fraction of networks},xmin=1420,xmax=2540,ymax=0.115,xtick={1500,2000,2500},scaled x ticks=false,x tick label style={/pgf/number format/1000 sep={}}]
+\addplot[bars] table[x=x,y=y]{generated/ch10-hist4.dat};
+\addplot[black,thick,sharp plot] table[x=x,y=y]{generated/ch10-normal4.dat};
+\draw[alert,dashed,line width=1pt] (axis cs:\rawval{ch10:M4-obs},0) -- (axis cs:\rawval{ch10:M4-obs},0.108);
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[histogram,width=0.51\textwidth,height=0.38\textwidth,xlabel={count of $M_{12}$},xmin=-3.5,xmax=11.5,ymax=0.5,xtick={-2,0,...,10}]
+\addplot[bars] table[x=x,y=y]{generated/ch10-hist12.dat};
+\addplot[black,thick,sharp plot] table[x=x,y=y]{generated/ch10-normal12.dat};
+\draw[alert,dashed,line width=1pt] (axis cs:\rawval{ch10:M12-obs},0) -- (axis cs:\rawval{ch10:M12-obs},0.47);
+\end{axis}
+\end{tikzpicture}
+\caption{Counts of two motifs in \val{ch10:food-n} networks from the DBCM of the food web (bars), the normal distribution with the same mean and standard deviation (line), and the observed count (dashed). For $M_4$ the normal curve fits. For $M_{12}$ it gives a large probability to negative counts and almost none to counts of 6 and more.}\label{fig:ch10-hist}
+\end{figure}
+
+There is no sharp limit for the use of z-scores. Three checks help. Look at the expected number of \emph{different} occurrences: divide the count by the number of times each occurrence is counted (1 for $M_{12}$, 6 for $M_{13}$). If it is below ten or so, do not trust the normal distribution. Draw a few hundred networks and look at the histogram or the skewness. And if a conclusion depends on the difference between $z=2$ and $z=3$, compute a p-value.
+
+% ------------------------------------------------------------------------------------------------------
+\section{p-values}\label{sec:pvalue}
+
+\begin{definition}\label{def:ch10-pvalue}
+The \emph{p-value} of the observed value $\obs X$ is the probability, under the null hypothesis, of a value that is at least as extreme:
+\[
+  p_+=\Prob(X\geq\obs X)\quad\text{(too large)},\qquad p_-=\Prob(X\leq\obs X)\quad\text{(too small)}.
+\]
+The two-sided p-value is $\min\{1,\,2p_+,\,2p_-\}$.
+\end{definition}
+
+The observed value itself is included, hence $\geq$ and not $>$. For counts this makes a difference. If a pattern has $\obs X=0$, then $p_+=1$: every network has at least zero occurrences.
+
+A test with \emph{level} $\alpha$ rejects $H_0$ if $p\leq\alpha$. The reason to use p-values is that this rule has a known error rate:
+\begin{equation}\label{eq:ch10-valid}
+  \Prob(p\leq\alpha)\leq\alpha\qquad\text{if } H_0 \text{ is true.}
+\end{equation}
+To see this for $p_+$, let $x_\alpha$ be the smallest value of $X$ with $\Prob(X\geq x_\alpha)\leq\alpha$. The p-value is at most $\alpha$ if and only if $\obs X\geq x_\alpha$, and this has probability $\Prob(X\geq x_\alpha)\leq\alpha$. For a continuous distribution there is equality. For counts the error rate is often well below $\alpha$, because the possible p-values are far apart.
+
+\subsection{p-values from samples}
+For most metrics the distribution is not known, but we can draw networks from the model. Draw $n$ networks and let $b$ be the number of them with $X\geq\obs X$. Then use
+\begin{equation}\label{eq:ch10-empirical}
+  \hat p=\frac{b+1}{n+1} .
+\end{equation}
+
+\begin{proposition}\label{th:ch10-empirical}
+If $H_0$ is true and the samples are independent, then $\Prob(\hat p\leq\alpha)\leq\alpha$ for every $n$ and every $\alpha$.
+\end{proposition}
+\begin{proof}
+Under $H_0$ the observed value is one more draw from the same distribution. We have $n+1$ values, and none of them has a special role. Rank them from large to small. If all values are different, the observed one has rank $b+1$, and each rank $1,\ldots,n+1$ has probability $1/(n+1)$. So $\Prob(b+1\leq r)=r/(n+1)$ for each integer $r\leq n+1$. With $r$ the largest integer below or equal to $\alpha(n+1)$ this is at most $\alpha$. If values are equal, $b+1$ is the \emph{worst} rank that the observed value could get, which can only make $\hat p$ larger.
+\end{proof}
+
+The $+1$ is thus not a correction for small samples. It counts the observed network as one of the $n+1$ networks that $H_0$ makes equivalent. The fraction $b/n$ can be zero, and no event that was observed has probability zero \cite{phipson2010permutation}.
+
+\subsection{How many samples?}
+Two considerations determine $n$.
+
+\emph{Resolution.} The smallest possible value of \cref{eq:ch10-empirical} is $1/(n+1)$. To find a p-value of at most $p_0$ we need $n\geq1/p_0-1$. For one test at $\alpha=0.05$, 19 samples are enough in principle. For a single pair among the \val{ch10:club-pairs} pairs of the corporate club, with the correction for many tests of \cref{sec:fdr}, we need $p\leq0.05/300$ and so at least \val{ch10:club-samples} samples.
+
+\emph{Precision.} The standard error of $\hat p$ is about $\sqrt{p(1-p)/n}$. For small $p$, the error relative to $p$ is $1/\sqrt{np}$: it is determined by the number of samples in the tail. With 100 samples in the tail the error is 10\,\%. To measure $p=0.001$ with this precision we need $n=100\,000$.
+
+If this is too expensive, look first for an exact distribution, as in \cref{sec:poisson-binomial}. A z-score with a reliable $\sigma$ still tells how far the observation is from the expected value. But do not use it to rank metrics by how unusual they are if their distributions have different shapes. In \cref{ex:ch10-food} a single $M_{13}$ would have $z=\val{ch10:M13-one-z}$ with probability \val{ch10:M13-one-p}, while $M_{12}$ has the smaller $z=\val{ch10:M12-z}$ with the smaller probability \val{ch10:M12-upper}.
+
+\begin{injulia}[z-scores and p-values]
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: rem_edge!
+G = chesapeakebay(); rem_edge!(G, 19, 19)          # remove its only self-loop
+m = DBCM(G); solve_model!(m)
+metric_zscore(m, M12, method=:exact)               # mean and σ without samples
+
+n = 10_000
+b = count(M12(g) >= M12(G) for g in rand(m, n))    # as large as observed
+p = (b + 1) / (n + 1)                              # about 0.02 (one-sided)
+
+s = motif_zscores(m, n=1000)                       # all 13 motifs, from samples
+s.obs, s.μ, s.σ, s.z
+\end{jl}
+\end{injulia}
+
+% ------------------------------------------------------------------------------------------------------
+\section{The parameters come from the same network}\label{sec:ch10-fitted}
+
+There is a gap in the argument so far. \Cref{eq:ch10-valid} assumes that the null model was fixed in advance. In practice we fit its parameters to $\obs G$, and then test $\obs G$. What does this change?
+
+Suppose that the network was really drawn from the model, with true parameters $\theta_0$. We do not know $\theta_0$. We estimate $\hat\theta$ from the observed constraints $C(G)$ and compare $X(G)$ with $\avg{X}_{\hat\theta}$. The two numbers move together. A network that by chance has large degrees has more triangles, but it also gets a model that expects more triangles. The fluctuations that come from the constraints are removed from the comparison.
+
+We can say how much is removed. Let $\Sigma=\Cov[C,C]$ be the covariance matrix of the constraints and $g=\Cov[C,X]$ the vector of their covariances with $X$. By \cref{prop:cumulants}, a small change $\delta$ of the parameters changes $\avg C$ by $-\Sigma\delta$ and $\avg X$ by $-g^{\mathsf T}\delta$. The fit makes $\avg{C}_{\hat\theta}=C(G)$. So to first order $\hat\theta-\theta_0=-\Sigma^{-1}\bigl(C(G)-\avg{C}_{\theta_0}\bigr)$ (for a model with free shifts, \cref{sec:gauge}, fix one parameter first), and
+\begin{equation}\label{eq:ch10-residual}
+  X(G)-\avg{X}_{\hat\theta}\;\approx\;\bigl(X(G)-\avg{X}_{\theta_0}\bigr)-g^{\mathsf T}\Sigma^{-1}\bigl(C(G)-\avg{C}_{\theta_0}\bigr).
+\end{equation}
+The last term is the best linear prediction of $X$ from the constraints, as in a linear regression. What remains is the residual, with variance $(1-R^2)\,\sigma^2[X]$, where $R^2=g^{\mathsf T}\Sigma^{-1}g/\sigma^2[X]$ is the fraction of the variance of $X$ that the constraints explain. The z-score divides by $\sigma[X]$ and not by the standard deviation of the residual. So if the null hypothesis is true, the z-scores have a standard deviation of about $\sqrt{1-R^2}$, which is at most 1.
+
+This is a first-order result, and it has a limit. To first order the average of the z-scores is zero. But $\avg X$ is not a linear function of $\avg C$, so the fit also \emph{shifts} the z-scores. For triangles the shift is negative: a fitted model lets the degrees fluctuate, and this creates extra triangles. In a large network with a few nodes of very high degree the shift can be larger than $2\,\sigma[X]$. The usual limits $\pm1.96$ are then wrong in the other direction, and a correct null model is rejected most of the time.
+
+\begin{example}[Triangles of the karate club]\label{ex:ch10-refit}
+The club has \val{ch10:karate-obs} triangles. The UBCM expects $\val{ch10:karate-mean}\pm\val{ch10:karate-sigma}$, so $z=\val{ch10:karate-z}$ and $p_+=\val{ch10:karate-upper}$. For this metric $R^2=\val{ch10:karate-R2}\,\%$: most of the variation in the number of triangles comes from the variation of the degrees. \Cref{eq:ch10-residual} predicts z-scores with a standard deviation of about \val{ch10:karate-zsd-theory}.
+
+To check this, we draw \val{ch10:refit-n} networks from the fitted model. For each of them we fit a new UBCM and compute the z-score of its own number of triangles. \Cref{fig:ch10-refit} shows the result. The z-scores have mean \val{ch10:refit-mean} and standard deviation \val{ch10:refit-sd}. Only \val{ch10:refit-reject}\,\% of them are outside $\pm1.96$, instead of 5\,\%. The mean is negative: this is the shift that we announced above. It is the difference between hard and soft constraints that we saw in \cref{sec:micro-canonical}.
+
+In this distribution the observed $z=\val{ch10:karate-z}$ is not low. It is rather high: a fraction \val{ch10:refit-upper} of the z-scores is at least as large. As a check, we rewire the club such that all degrees stay exactly the same. This gives $\val{ch10:micro-mean}\pm\val{ch10:micro-sd}$ triangles, and a fraction \val{ch10:micro-upper} of the networks has 45 or more. Both corrected answers agree with each other, and not with the uncorrected value \val{ch10:karate-upper}.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[histogram,width=0.72\textwidth,height=0.38\textwidth,xlabel={z-score of the number of triangles},ylabel={fraction of networks},xmin=-3.3,xmax=3.3,ymax=0.155,xtick={-3,-2,...,3},ytick={0,0.05,0.1,0.15}]
+\addplot[bars] table[x=x,y=y]{generated/ch10-refit.dat};
+\addplot[black,thick,sharp plot] table[x=x,y=y]{generated/ch10-refit-normal.dat};
+\draw[alert,densely dashed,line width=1.2pt] (axis cs:\rawval{ch10:karate-z},0) -- (axis cs:\rawval{ch10:karate-z},0.148);
+\node[anchor=west,font=\small,align=left] at (axis cs:0.35,0.115) {bars: z-scores after\\ fitting each network};
+\node[anchor=west,font=\small] at (axis cs:0.75,0.05) {line: standard normal};
+\end{axis}
+\end{tikzpicture}
+\caption{z-scores of \val{ch10:refit-n} networks that were drawn from the UBCM of the karate club. A new model was fitted to each network. If the usual rule were correct, the bars would follow the line. They are narrower and shifted to the left. The dashed line is the z-score of the karate club.}\label{fig:ch10-refit}
+\end{figure}
+
+\begin{pitfall}[a small z-score proves little]
+The fit changes the distribution of $z$ in two ways. It usually makes it narrower, and it shifts it. If the distribution is clearly narrower and the shift is well below 1.96, as for the karate club (mean $\val{ch10:refit-mean}$, standard deviation \val{ch10:refit-sd}), the test is \emph{conservative}: it rejects too rarely, and a large $|z|$ remains evidence against the null model. The distribution is not always narrower. For $M_9$ in the food web its standard deviation is \val{ch10:M9-refit-sd}, and \val{ch10:M9-refit-reject}\,\% of the random networks are outside $\pm1.96$. If the shift is larger, as for triangles in a large network with hubs (\cref{ex:ch09-large}), even random networks from the null model have a large $|z|$. Only a parametric bootstrap or a sample with fixed degrees tells which case you have.
+
+In the conservative case, a small $|z|$ is weaker evidence \emph{for} it than it seems. The group of rhesus macaques shows how much can be missed. Under the DBCM its number of motifs $M_{13}$ (three nodes with links in both directions between each pair) has $z=\val{ch10:rhesus-dbcm-M13-z}$, a normal p-value of \val{ch10:rhesus-normal-upper} on one side. After fitting, z-scores of random networks have mean $\val{ch10:rhesus-refit-mean}$ and standard deviation \val{ch10:rhesus-refit-sd}, and none of \val{ch10:rhesus-refit-n} reached \val{ch10:rhesus-dbcm-M13-z}. The corrected p-value is \val{ch10:rhesus-refit-upper}.
+\end{pitfall}
+
+The procedure of \cref{ex:ch10-refit} is called a \emph{parametric bootstrap}: draw networks from the fitted model, repeat the complete analysis for each of them, including the fit, and compare the observed result with the results of the repetitions. The p-value is \cref{eq:ch10-empirical} with $z$ in the role of $X$. It treats the network that you have and the random networks in the same way. The bootstrap is itself an approximation, because it uses $\hat\theta$ instead of $\theta_0$, but the main effect is accounted for. The price is one fit for each sample. For the models of this text and a network of moderate size, this takes seconds.
+
+\begin{injulia}[parametric bootstrap of a z-score]
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: smallgraph, degree, induced_subgraph
+G = smallgraph(:karate)
+m = UBCM(G); solve_model!(m)
+function z_after_fit(g)
+    h = induced_subgraph(g, findall(>(0), degree(g)))[1]  # nodes with a link
+    s = UBCM(h); solve_model!(s)
+    return metric_zscore(s, triangles, method=:exact)
+end
+z = z_after_fit(G)
+b = count(z_after_fit(g) >= z for g in rand(m, 1000))
+p = (b + 1) / (1000 + 1)
+\end{jl}
+A sampled network can have nodes without links. The \code{UBCM} cannot be solved with them, so they are removed first. They cannot be part of a triangle.
+\end{injulia}
+
+% ------------------------------------------------------------------------------------------------------
+\section{Common neighbours: an exact distribution}\label{sec:poisson-binomial}
+
+For one important metric no samples are needed. In a bipartite network, the number $V_{ij}$ of common neighbours of two nodes $i$ and $j$ is a sum of independent Bernoulli variables with the probabilities $q_\alpha=p_{i\alpha}p_{j\alpha}$ (\cref{sec:cooccurrence}). It has a Poisson-binomial distribution, and the recursion \eqref{eq:ch04-recursion} gives all its probabilities. The p-value for ``more common neighbours than expected'' is
+\begin{equation}\label{eq:ch10-pb}
+  \Prob(V_{ij}\geq\obs V_{ij})=\sum_{v\geq\obs V_{ij}}\pi_v ,\qquad \pi_v=\Prob(V_{ij}=v).
+\end{equation}
+The recursion takes a number of steps proportional to $n^2$ for $n$ terms. An exact formula with a Fourier transform needs a number of steps of the same order \cite{hong2013computing}. For very long sums one uses an approximation.
+
+\begin{example}[Two persons and three clubs, by hand]\label{ex:ch10-pb}
+Two persons can share three clubs, with $q=(0.5,\,0.2,\,0.1)$. After the first club, $\pi=(0.5,\,0.5)$. After the second, $\pi=(0.5\cdot0.8,\;0.5\cdot0.8+0.5\cdot0.2,\;0.5\cdot0.2)=(0.4,\,0.5,\,0.1)$. After the third,
+\[
+  \pi=(0.4\cdot0.9,\;\;0.5\cdot0.9+0.4\cdot0.1,\;\;0.1\cdot0.9+0.5\cdot0.1,\;\;0.1\cdot0.1)=(0.36,\,0.49,\,0.14,\,0.01).
+\]
+The mean is $0.49+2\cdot0.14+3\cdot0.01=0.8$, which is also $0.5+0.2+0.1$. If the two persons share two clubs, $p=0.14+0.01=0.15$. If they share all three, $p=0.01$.
+\end{example}
+
+\subsection{The Poisson approximation}
+For small $q_\alpha$ the distribution is close to a Poisson distribution with the same mean $\lambda=\sum_\alpha q_\alpha$, which is faster to compute. How close?
+
+\begin{proposition}[Le Cam's inequality]\label{th:ch10-lecam}
+Let $V$ be a sum of independent Bernoulli variables with probabilities $q_\alpha$, and let $Y$ have a Poisson distribution with mean $\lambda=\sum_\alpha q_\alpha$. For every set $S$ of values,
+\[
+  \bigl|\Prob(V\in S)-\Prob(Y\in S)\bigr|\leq\sum_\alpha q_\alpha^2 .
+\]
+\end{proposition}
+\begin{proof}
+First one term. A Bernoulli variable $v$ and a Poisson variable $y$ with the same mean $q$ have
+\[
+  \Prob(v=1)-\Prob(y=1)=q-qe^{-q}\geq0,
+\]
+while $\Prob(v=0)=1-q\leq e^{-q}=\Prob(y=0)$ and $\Prob(v\geq2)=0$. So the difference between $\Prob(v\in S)$ and $\Prob(y\in S)$ is largest for $S=\{1\}$, where it is $q(1-e^{-q})\leq q^2$. Two random variables can always be constructed together, with the correct distribution for each, such that they differ with a probability equal to this largest difference. So we can construct $v$ and $y$ with $\Prob(v\neq y)\leq q^2$. Do this independently for all $\alpha$. The sum of independent Poisson variables is again a Poisson variable, with mean $\lambda$, so $V=\sum_\alpha v_\alpha$ and $Y=\sum_\alpha y_\alpha$ have the required distributions. They differ only if at least one pair differs, which has probability at most $\sum_\alpha q_\alpha^2$. The probabilities of $S$ differ by at most this much.
+\end{proof}
+
+The bound explains when the approximation is good: no single $q_\alpha$ may be large. In \cref{ex:ch10-pb} the bound is $0.25+0.04+0.01=0.30$, which is a warning. The Poisson distribution gives \val{ch10:toy-poisson2} instead of 0.15, and \val{ch10:toy-poisson3} instead of 0.01. Both are too large. This is the usual direction. The variance of a Poisson variable is $\lambda$, that of $V$ is $\lambda-\sum_\alpha q_\alpha^2$. The Poisson distribution is wider, and for $\obs V_{ij}\geq\lambda+1$ its upper tail is always at least as large. (We do not prove this.) A test with the Poisson distribution is thus safe for $\obs V_{ij}\geq\lambda+1$, but it misses more. For $\obs V_{ij}=1$, which is always below $\lambda+1$, the Poisson p-value is slightly too small, because $1-e^{-\lambda}\leq1-\prod_\alpha(1-q_\alpha)$. The effect is negligible: at $\alpha=0.05$ the true error rate is at most $-\ln(0.95)=0.0513$. In the corporate club, persons \val{ch10:club-i} and \val{ch10:club-j} share \val{ch10:club-v} organisations, where \val{ch10:club-lambda} are expected. The exact p-value is \val{ch10:club-p}, the Poisson approximation gives \val{ch10:club-p-poisson}, and $\sum_\alpha q_\alpha^2=\val{ch10:club-sumq2}$. Use the exact distribution unless the network is large and sparse.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Many tests}\label{sec:fdr}
+
+The pair \val{ch10:club-i}, \val{ch10:club-j} was not chosen at random. It has the smallest p-value of all \val{ch10:club-pairs} pairs. If we do $m$ independent tests at level $\alpha$ and all null hypotheses are true, the probability of at least one rejection is $1-(1-\alpha)^m$. For the 13 motifs and $\alpha=0.05$ this is \val{ch10:familywise-13}. A test that is reliable once is not reliable if it is repeated and only the best result is shown.
+
+\subsection{Two error rates}
+Let $R$ be the number of rejected null hypotheses and $F$ the number of them that are true, the \emph{false discoveries}. The \emph{family-wise error rate} is $\Prob(F\geq1)$, the probability of at least one mistake. The \emph{false discovery rate} (FDR) is $\avg{F/\max(R,1)}$, the average fraction of mistakes among the discoveries. The first is appropriate if a single mistake is serious. The second is appropriate if we make a list of candidates and can accept that a few of them are wrong.
+
+\emph{Bonferroni.} Reject $H_i$ if $p_i\leq\alpha/m$. By \cref{eq:ch10-valid} the probability of a mistake is at most $\alpha/m$ for each true null hypothesis, and so at most $\alpha$ for all together. This holds for every kind of dependence between the tests. The price is a strict threshold.
+
+\emph{Benjamini-Hochberg (BH)} \cite{benjamini1995controlling}. Sort the p-values, $p_{(1)}\leq\dots\leq p_{(m)}$. Find the largest rank $r$ with
+\begin{equation}\label{eq:ch10-bh}
+  p_{(r)}\leq\frac{\alpha\,r}{m},
+\end{equation}
+and reject the hypotheses with the ranks $1,\ldots,r$. The idea: if we reject all p-values below a threshold $t$, we expect at most $mt$ false discoveries. If there are $r$ p-values below $t$, the fraction of false ones is about $mt/r$. This is at most $\alpha$ if $t\leq\alpha r/m$.
+
+\begin{theorem}[Benjamini and Hochberg]\label{th:ch10-bh}
+Suppose that $m_0$ of the $m$ null hypotheses are true, that their p-values satisfy \cref{eq:ch10-valid}, and that they are independent of each other and of the other p-values. Then the false discovery rate of the BH procedure is at most $\alpha m_0/m\leq\alpha$.
+\end{theorem}
+\begin{proof}
+The number of rejections $R$ is the largest $r$ such that at least $r$ p-values are $\leq\alpha r/m$, and $R=0$ if there is no such $r$. Take a true null hypothesis $i$, and let $R_i$ be the number of rejections if $p_i$ is replaced by 0. Suppose that $p_i\leq\alpha r/m$. Then for every $r'\geq r$ the number of p-values $\leq\alpha r'/m$ is the same before and after the replacement. So $R=r$ if and only if $R_i=r$. Hence hypothesis $i$ is rejected together with $r-1$ others exactly if $p_i\leq\alpha r/m$ and $R_i=r$. The number $R_i$ depends on the other p-values only, so it is independent of $p_i$, and
+\[
+  \sum_{r=1}^m\frac1r\,\Prob\Bigl(p_i\leq\frac{\alpha r}{m},\,R_i=r\Bigr)
+  \leq\sum_{r=1}^m\frac1r\cdot\frac{\alpha r}{m}\,\Prob(R_i=r)=\frac{\alpha}{m}.
+\]
+This is the contribution of hypothesis $i$ to $\avg{F/\max(R,1)}$. There are $m_0$ of them.
+\end{proof}
+
+\emph{Benjamini-Yekutieli (BY)} \cite{benjamini2001control}. If the tests are dependent, the theorem need not hold. BH remains valid for a certain type of positive dependence. For arbitrary dependence, replace $\alpha$ in \cref{eq:ch10-bh} by $\alpha/(1+\frac12+\dots+\frac1m)$. For 300 tests this is a factor of about 6.3.
+
+\begin{example}[Six tests, by hand]\label{ex:ch10-six}
+The sorted p-values are 0.004, 0.018, 0.024, 0.041, 0.3 and 0.7, and $\alpha=0.05$.
+\emph{Bonferroni:} the threshold is $0.05/6=0.0083$, and one hypothesis is rejected.
+\emph{BH:} the thresholds are 0.0083, 0.0167, 0.025, 0.033, 0.042 and 0.05. The second p-value is above its threshold, but the third is below: $0.024\leq0.025$. The largest such rank counts, so three hypotheses are rejected, including the second.
+\emph{BY:} $1+\frac12+\dots+\frac16=2.45$, so the first threshold is $0.0034$, and all others are $2.45$ times smaller as well. Nothing is rejected.
+\end{example}
+
+Software often returns \emph{adjusted} p-values: the smallest $\alpha$ for which the hypothesis is rejected. For Bonferroni it is $\min(1,mp_i)$. For BH it is the smallest value of $mp_{(s)}/s$ over all ranks $s\geq r$. In the example the first three are 0.024, 0.048 and 0.048.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Validated projections}\label{sec:projection}
+
+We can now answer a question that motivated the BiCM. Which persons share so many clubs that it needs an explanation? The simple projection links two persons if they share at least one club. In the corporate club this gives \val{ch10:club-overlap} of \val{ch10:club-pairs} possible links, and most of them only say that both persons are in the same popular club. The \emph{validated projection} \cite{saracco2017inferring} keeps a link only if it passes a test:
+\begin{enumerate}
+  \item fit the BiCM;
+  \item for each pair of nodes in the layer compute the p-value of \cref{eq:ch10-pb};
+  \item correct for the number of pairs, $m=N(N-1)/2$, usually with BH;
+  \item link the pairs that remain significant.
+\end{enumerate}
+
+\subsection{Which tests count?}
+The number $m$ in step 3 deserves attention. Pairs without a common neighbour have $p=1$ and can never be validated. It is tempting to leave them out, which makes $m$ smaller. This is a serious mistake.
+
+\begin{example}[Validating noise]\label{ex:ch10-noise}
+Take 200 persons and 100 clubs. Every person joins every club with the same probability 0.005, independently. There is no structure to find. Two given persons share a given club with probability $0.005^2$, so the expected number of common clubs is $\lambda=100\cdot0.005^2=0.0025$. The p-value of a pair that shares one club is $\Prob(V\geq1)\approx\lambda=0.0025$.
+
+There are $200\cdot199/2=19\,900$ pairs, so about $19\,900\cdot0.0025\approx50$ of them share a club by chance. Suppose we only test these 50. All p-values are about 0.0025, all are below 0.05, and BH validates \emph{all of them}. With all 19\,900 pairs as tests, $r=50$ p-values of 0.0025 must be compared with $0.05\cdot50/19\,900=\val{ch10:noise-by-hand}$. None is validated, and this is correct.
+
+The error is a selection effect. A pair enters the short list \emph{because} it shares a club. Given this, its p-value is always small.
+
+A simulation shows the same. In one random network of this kind (persons and clubs without any membership received one at random, so there are more common clubs), \val{ch10:noise-overlap} of \val{ch10:noise-pairs} pairs share a club. With the short list, BH validates \val{ch10:noise-wrong} of them. With all pairs it validates \val{ch10:noise-right}. Among \val{ch10:noise-networks} such networks, the short list led to false links in \val{ch10:noise-networks-wrong}, and the complete list in \val{ch10:noise-networks-right}.
+\end{example}
+
+\begin{pitfall}[the pool contains all tests]
+All hypotheses that \emph{could} have been rejected belong to the pool, also those for which nothing was found. An earlier version of the package corrected only over the pairs with a common neighbour, and validated noise in sparse networks. If you compute p-values yourself, for example in a loop over the links of a projection, give the total number of pairs to the correction: \code{adjust(p, m, BenjaminiHochberg())} in \code{MultipleTesting.jl}.
+\end{pitfall}
+
+\subsection{A network with hidden groups}
+Does the method find structure that is present? We construct a network of 60 persons and 200 clubs. Every person is a member of 10 clubs. Persons 1 to 5 choose nine of their clubs from the same twelve, and persons 6 to 10 choose nine from another twelve. All other memberships are random. There are \val{ch10:groups-pairs} pairs, and \val{ch10:groups-hidden} of them are inside a hidden group.
+
+In the simple projection \val{ch10:groups-overlap} pairs are linked, and the groups are invisible (\cref{fig:ch10-groups}, above the diagonal). With $p<0.05$ and no correction we find the \val{ch10:groups-raw-true} hidden pairs and \val{ch10:groups-raw-false} others. BH gives exactly the \val{ch10:groups-bh-true} hidden pairs, Bonferroni \val{ch10:groups-bonferroni-true} of them, and BY \val{ch10:groups-by-true}. \Cref{fig:ch10-bh} shows why. The averages over \val{ch10:groups-networks} such networks are \val{ch10:groups-mean-bh-true}, \val{ch10:groups-mean-bonferroni-true} and \val{ch10:groups-mean-by-true} hidden pairs. The false discovery rate of BH was \val{ch10:groups-mean-bh-fdr}\,\%, far below the allowed 5\,\%. The reasons are that counts have few possible p-values, so that \cref{eq:ch10-valid} is far from an equality, and that the parameters are fitted (\cref{sec:ch10-fitted}).
+
+\begin{figure}[ht]
+\centering
+\begin{minipage}[t]{0.47\textwidth}\centering
+\begin{tikzpicture}
+\begin{axis}[width=\textwidth,height=\textwidth,axis lines=box,xmin=0,xmax=61,ymin=0,ymax=61,y dir=reverse,xlabel={person},ylabel={person},xtick={1,10,20,...,60},ytick={1,10,20,...,60},tick align=outside,tick pos=left]
+\addplot[only marks,mark=square*,mark size=0.95pt,black!35] table[x=y,y=x]{generated/ch10-groups-overlap.dat};
+\addplot[only marks,mark=square*,mark size=0.95pt,main] table[x=y,y=x]{generated/ch10-groups-valid.dat};
+\addplot[black,thin,domain=0:61,samples=2] {x};
+\end{axis}
+\end{tikzpicture}
+\caption{Projection of the network with two hidden groups. Above the diagonal: all pairs that share a club. Below the diagonal: the pairs validated with BH, which are the persons 1 to 5 and 6 to 10.}\label{fig:ch10-groups}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.98\textwidth,height=0.96\textwidth,ymode=log,xmin=0,xmax=46,ymin=1e-8,ymax=1,xlabel={rank},ylabel={p-value},xtick={0,10,20,30,40},ytick={1e-8,1e-6,1e-4,1e-2,1},legend style={at={(0.98,0.03)},anchor=south east,font=\scriptsize},legend cell align=left]
+\addplot[only marks,mark=*,mark size=1.4pt,main] table[x=x,y=y]{generated/ch10-bh-hidden.dat};
+\addplot[only marks,mark=o,mark size=1.4pt,black!70] table[x=x,y=y]{generated/ch10-bh-other.dat};
+\addplot[alert,thick] table[x=x,y=bh]{generated/ch10-bh-lines.dat};
+\addplot[black,thick,dashed] table[x=x,y=bonferroni]{generated/ch10-bh-lines.dat};
+\legend{pair in a hidden group,other pair,BH: $\alpha r/m$,Bonferroni: $\alpha/m$}
+\end{axis}
+\end{tikzpicture}
+\caption{The 45 smallest p-values of the same network. BH rejects up to the last point below its line, rank 20. Bonferroni stops at the horizontal line.}\label{fig:ch10-bh}
+\end{minipage}
+\end{figure}
+
+Pairs that share a person use the same links, so their numbers of common clubs are positively correlated (\cref{eq:ch04-cov}). \Cref{th:ch10-bh} assumes independence. We do not know a proof that the dependence between these tests is of the type for which BH is valid, but in simulations such as this one BH is on the safe side. BY needs no assumption about the dependence and is the safer choice. It still assumes that each p-value is valid (\cref{eq:ch10-valid}), which holds only approximately for a fitted model.
+
+\subsection{When nothing can be found}
+In the corporate club no link is validated: the smallest adjusted p-value is \val{ch10:club-minadjusted}. Before we conclude that memberships are random, we should ask what the test could have found. Persons \val{ch10:club-i} and \val{ch10:club-j} are members of \val{ch10:club-ki} and \val{ch10:club-kj} clubs and share \val{ch10:club-v}, the largest number that is possible for them. Still, $p=\val{ch10:club-p}$. For every pair we can compute the p-value of a complete overlap, $\obs V_{ij}=\min(k_i,k_j)$. It depends on the degrees only. The smallest of these \val{ch10:club-pairs} values is \val{ch10:club-possible}, while the first BH threshold is $0.05/300=\val{ch10:club-bonferroni}$. Even if all pairs had a complete overlap, no rank would satisfy \cref{eq:ch10-bh}. With these degrees, no pattern of memberships could have been validated. The empty projection says nothing about the persons. The network is too small, and its largest clubs too popular, for this question.
+
+Compute the smallest possible p-values \emph{before} the analysis, and apply the correction for many tests to this list. If nothing is rejected, no data with these degrees can give a result. Then choose another question, for example a single test for a group of persons that was defined in advance.
+
+\begin{injulia}[validated projection]
+\begin{jl}
+using MaxEntropyGraphs, Distributions
+using Graphs: ne
+G = corporateclub()
+m = BiCM(G); solve_model!(m)
+ne(project(G, layer=:bottom))                              # 259 links
+V = project(m, layer=:bottom, distribution=:PoissonBinomial, α=0.05)
+ne(V)                                                      # 0 links
+
+# one pair by hand: persons 14 and 22, who share 4 organisations
+q = MaxEntropyGraphs.V_PB_parameters(m, 14, 22, layer=:bottom)
+sum(q), ccdf(PoissonBinomial(q), 4 - 1)                    # mean, P(V ≥ 4)
+\end{jl}
+The default is \code{distribution=:Poisson} with the BH correction. Other corrections come from \code{MultipleTesting.jl}: \code{adjustment=BenjaminiYekutieli()}.
+\end{injulia}
+
+% ------------------------------------------------------------------------------------------------------
+\section{Reporting a result}\label{sec:ch10-reporting}
+
+\begin{example}[Back to motif $M_{12}$]\label{ex:ch10-back}
+What do we report about the \val{ch10:M12-obs} occurrences of $M_{12}$ in the food web? \Cref{tab:ch10-back} collects the answers of this chapter. The first p-value is wrong twice. The normal distribution makes it too small. Ignoring that the parameters were fitted makes it too large. Here the two errors happen to cancel, but there is no rule behind this. The motif remains significant after the correction for 13 motifs: the numbers of in- and outgoing links do not explain it. The RBCM does. In this network each reciprocated pair contains one of the two pools of particulate organic carbon, the nodes 35 and 36 (\cref{sec:ch03-choice}). Two pairs with a node in common are therefore frequent, and the motif is no longer remarkable.
+\end{example}
+
+\begin{table}[ht]
+\centering\small
+\caption{One observation, five answers: $M_{12}$ occurs \val{ch10:M12-obs} times in the food web. All p-values are two-sided. In the third row, \val{ch10:M12-refit-tail} of \val{ch10:M12-refit-n} networks reach the observed z-score, so the first digit is uncertain.}\label{tab:ch10-back}\par\medskip
+\begin{tabular}{@{}lllc@{}}
+\toprule
+Null model & Expected & Method & $p$ \\ \midrule
+DBCM & \val{ch10:M12-mean} & $z=\val{ch10:M12-z}$ and normal distribution & \val{ch10:M12-pnormal} \\
+DBCM & \val{ch10:M12-mean} & samples from the fitted model (\cref{sec:pvalue}) & \val{ch10:M12-psample} \\
+DBCM & \val{ch10:M12-mean} & samples, each fitted again (\cref{sec:ch10-fitted}) & \val{ch10:M12-refit-p} \\
+DBCM & \val{ch10:M12-mean} & the same, multiplied by 13 (\cref{sec:fdr}) & 0.01--0.02 \\
+RBCM & \val{ch10:rbcm-M12-mean} & samples from the fitted model & \val{ch10:rbcm-M12-p} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Significance is not size.} Suppose that a network consists of $c$ separate copies of the same smaller network, and that we use the null model for each copy. All observed counts and all expected counts are $c$ times larger, and so are the variances. The ratio $\obs X/\avg X$ does not change, but the z-score is multiplied by $\sqrt c$. In a large network a deviation of 2\,\% can have a tiny p-value. The z-score measures how certain we are that a deviation exists. The ratio or the difference tells whether it matters. Report both, and do not compare z-scores of networks of different size.
+
+\emph{The null model is part of the result.} For the rhesus macaques, three motifs with reciprocated pairs deviate from the DBCM: $M_8$ ($z=\val{ch10:rhesus-dbcm-M8-z}$), $M_{10}$ ($z=\val{ch10:rhesus-dbcm-M10-z}$) and, after the correction above, $M_{13}$. Under the RBCM, which also preserves the number of reciprocated links of each node, the z-scores are \val{ch10:rhesus-rbcm-M8-z}, \val{ch10:rhesus-rbcm-M10-z} and \val{ch10:rhesus-rbcm-M13-z}. These are not three discoveries about triples. They are one discovery about pairs: the monkeys return favours (\cref{sec:ch03-choice}). A sentence such as ``motif $M_8$ is significant'' is incomplete. ``Motif $M_8$ occurs \val{ch10:rhesus-M8-ratio} times as often as expected from the in- and out-degrees'' can be checked and understood.
+
+A complete report contains the metric and its direction, the null model and its constraints, the observed value, the expected value and the standard deviation (with the method that was used), the p-value and how it was computed, and the number of tests with the correction.
+
+\begin{keypoints}
+\begin{itemize}
+  \item A z-score is a distance. It becomes a probability only for an approximately normal distribution. This fails for rare, skewed counts, also if the mean and the standard deviation are exact. Without assumptions, $z=3$ only guarantees $p\leq0.1$.
+  \item From $n$ samples, $\hat p=(b+1)/(n+1)$ with $b$ the number of samples at least as extreme as the data. It is valid for every $n$, and never smaller than $1/(n+1)$.
+  \item Because the parameters are fitted to the same network, z-scores do not follow a standard normal distribution if the null model is true. They usually vary less, and they are shifted. A small value then proves little, and in networks with hubs even a large value can be due to the shift. A parametric bootstrap that repeats the fit corrects for this.
+  \item The number of common neighbours in the BiCM has an exact, Poisson-binomial distribution. The Poisson approximation has an error of at most $\sum_\alpha q_\alpha^2$ and is usually conservative.
+  \item With many tests, control the family-wise error rate (Bonferroni) or the false discovery rate (BH; BY for arbitrary dependence). The pool contains all tests that could have been significant, not only the interesting ones.
+  \item Check in advance whether a test can find anything. Report the size of the effect and the null model together with the significance.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch10-rare}
+A pattern occurs once with probability $\pi$ and otherwise not at all. (a) Express its z-score in terms of $\pi$ if it is observed. (b) For which $\pi$ is $z=3$, and for which is $z=5$? Compare with the normal distribution. (c) What does this mean for the rule ``$z\geq3$ is significant'' for the first motif $M_{13}$ in a sparse network?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch10-byhand}
+Two persons can share three clubs with probabilities $q=(\frac12,\frac12,\frac14)$. Compute the distribution of the number of common clubs with the recursion, its mean and its variance. The persons share two clubs. What is the p-value? What does the Poisson approximation give, and what is the bound of \cref{th:ch10-lecam}? Which number of common clubs is significant at $\alpha=0.05$?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch10-eight}
+Eight tests give the p-values 0.0005, 0.009, 0.013, 0.019, 0.032, 0.2, 0.5 and 0.9. Which hypotheses are rejected at $\alpha=0.05$ by Bonferroni, BH and BY? Compute the adjusted p-values of BH. Suppose that the last three tests are removed from the list ``because they are not interesting''. What changes for BH, and why is this not allowed?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch10-samples}
+(a) You draw 999 networks, and none of them has a value as large as the observed one. What do you report? (b) You test 105 pairs with a Bonferroni correction at $\alpha=0.05$. How many samples do you need at least? (c) The true p-value is 0.01. How large is the standard error of $\hat p$ with 1000 samples? (d) A colleague reports $p=0$ from 500 samples. What is wrong?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch10-functions}
+(a) Let $X$ be the number of links and let the null model be the UBCM. What is $z$? What is $R^2$ in \cref{sec:ch10-fitted}? (b) Let $X=k_1+\varepsilon$ with $\varepsilon$ a random term that is independent of all constraints and has variance $\Var[k_1]$. What is the standard deviation of $z$ if the null hypothesis is true? How large must $|z|$ be for a two-sided test at 5\,\%, if all variables are normal? (c) Which metrics are therefore the best candidates for a test?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch10-allnull}
+Suppose that all $m$ null hypotheses are true. Show that the false discovery rate equals the family-wise error rate. What is the probability that BH rejects at least one hypothesis if the p-values are independent and uniform? Verify your answer for $m=2$ with a drawing in the plane of $(p_1,p_2)$.
+\end{exercise}
+
+\begin{exercise}[Interpretation]\label{ex:ch10-review}
+You review a paper that contains the following paragraph. ``We analysed all 13 motifs of our food web with a configuration model. The motif $M_{12}$ is highly significant ($z=5.2$, $p<10^{-6}$). Motif $M_9$ is significantly suppressed ($z=-3.1$). We conclude that evolution selects for reciprocal predation and against cycles.'' The values were computed with the first-order standard deviation. Use \cref{tab:ch10-food} to list all problems, and rewrite the paragraph.
+\end{exercise}
+
+\begin{exercise}[Julia]\label{ex:ch10-julia}
+(a) Compute the z-scores of $M_9$ and $M_{12}$ in the food web under the RBCM, with the exact standard deviation. (b) Draw 10\,000 networks and compute two-sided p-values. (c) What does the comparison with \cref{tab:ch10-food} say about the origin of the high count of $M_{12}$?
+\end{exercise}

@@ -1,0 +1,386 @@
+\chapter{Comparing models}\label{ch:comparing}
+
+\begin{goals}
+\begin{itemize}
+  \item say which models can be compared through their likelihoods, and which cannot;
+  \item count the parameters of a model, and separate those that the data determine from those that they do not;
+  \item compute and interpret the AIC, the AIC$_c$ and the BIC, and explain where each formula comes from;
+  \item recognise when these criteria are not reliable for networks, and decide with a parametric bootstrap;
+  \item compare two-step models for weighted networks correctly;
+  \item plan a complete analysis of a network with null models.
+\end{itemize}
+\end{goals}
+
+Two models of \cref{ch:binary} describe directed networks. The DBCM preserves the in- and out-degrees. The RBCM also distinguishes one-way and reciprocated links. For the food web of Chesapeake Bay, with \val{ch11:food-N} nodes, the first has \val{ch11:food-kD} parameters and the second \val{ch11:food-kR}. The RBCM reproduces more properties of the data. But the network has only \val{ch11:food-reciprocated} reciprocated links. Are \val{ch11:food-dk} extra parameters justified?
+
+There are standard tools for this question, the information criteria. We will see that they give opposite answers for this network, depending on how the parameters are counted. This chapter explains how such numbers are computed, when they can be trusted, and what to do if they cannot.
+
+% ------------------------------------------------------------------------------------------------------
+\section{The likelihood as a measure of fit}\label{sec:likelihoods}
+
+The likelihood of a model is the probability that it gives to the observed network. We write $\hat\Lik=\Lik(\hat\theta)$ for the log-likelihood at its maximum. By \cref{th:likelihood} it is minus the entropy of the fitted model:
+\[
+  \hat\Lik=\ln\Prob_{\hat\theta}(\obs G)=-S[\Prob_{\hat\theta}] .
+\]
+A model with a higher likelihood leaves less uncertainty about the links. For the karate club the Erdős-Rényi model has $\hat\Lik=\val{ch11:karate-LER}$ and the UBCM $\val{ch11:karate-L}$. There are \val{ch11:karate-n} pairs, so this is $\val{ch11:karate-LERpair}$ and $\val{ch11:karate-Lpair}$ per pair. The degrees remove about a quarter of the uncertainty that remains if only the number of links is known.
+
+\subsection{The same data, the same set of networks}
+Likelihoods can only be compared if they are probabilities of the \emph{same} observation in the \emph{same} set of possible networks. The UBCM gives a probability to an undirected network and the DBCM to a directed one. It makes no sense to subtract the two. \Cref{fig:ch11-map} shows the groups within which a comparison is possible.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[every node/.style={font=\small},grp/.style={draw=main,rounded corners=2pt,fill=main!6,minimum width=4.55cm,minimum height=1.55cm},
+  mdl/.style={draw=black!60,fill=white,inner sep=3pt,font=\footnotesize},arr/.style={-{Stealth[length=2mm]},thick}]
+\foreach \x/\y/\t in {0/0/{links, undirected},4.95/0/{links, directed},9.9/0/{links, bipartite},0/-1.95/{integer weights, undirected},4.95/-1.95/{integer weights, directed},9.9/-1.95/{continuous weights, undirected}}
+  {\node[grp] at (\x,\y) {}; \node[anchor=north,font=\footnotesize\itshape] at (\x,\y+0.74) {\t};}
+\node[mdl] (er) at (-1.3,-0.22) {ER}; \node[mdl] (ub) at (0.9,-0.22) {UBCM}; \draw[arr] (er)--(ub);
+\node[mdl] (er2) at (3.35,-0.22) {ER}; \node[mdl] (db) at (4.85,-0.22) {DBCM}; \node[mdl] (rb) at (6.45,-0.22) {RBCM}; \draw[arr] (er2)--(db); \draw[arr] (db)--(rb);
+\node[mdl] (er3) at (8.7,-0.22) {ER}; \node[mdl] (bi) at (10.8,-0.22) {BiCM}; \draw[arr] (er3)--(bi);
+\node[mdl] (s1) at (-1.15,-2.17) {strengths}; \node[mdl] (ue) at (1.2,-2.17) {UECM}; \draw[arr] (s1)--(ue);
+\node[mdl] (s2) at (3.8,-2.17) {strengths}; \node[mdl] (de) at (6.15,-2.17) {DECM}; \draw[arr] (s2)--(de);
+\node[mdl] at (9.9,-2.17) {UBCM + CReM};
+\node[draw=main,rounded corners=2pt,fill=main!6,minimum width=9.5cm,minimum height=1.55cm] at (4.95,-3.9) {};
+\node[anchor=north,font=\footnotesize\itshape] at (4.95,-3.16) {continuous weights, directed};
+\node[mdl] (dc) at (2.9,-4.12) {DBCM + DCReM}; \node[mdl] (cr) at (7.0,-4.12) {RBCM + CRWCM}; \draw[arr] (dc)--(cr);
+\end{tikzpicture}
+\caption{Models can be compared within a box, because they give a probability (or a density) to the same data. An arrow points from a model to one that contains it as a special case. ``Strengths'' is the model with only the strengths as constraints (\cref{sec:ch05-strengths}).}\label{fig:ch11-map}
+\end{figure}
+
+\subsection{Nested models}
+A model is \emph{nested} in a larger one if it is a special case of it. The ER model is the UBCM with equal parameters. The DBCM is the RBCM with $\gamma_i=\alpha_i+\beta_i$ (\cref{th:ch03-nested}).
+
+\begin{proposition}\label{th:ch11-nested}
+If model 0 is nested in model 1, then $\hat\Lik_1\geq\hat\Lik_0$ for every observed network.
+\end{proposition}
+\begin{proof}
+$\hat\Lik_1$ is the maximum over all parameters of the larger model. This includes the parameters for which it is equal to the best version of the smaller model.
+\end{proof}
+
+So the larger model always fits at least as well, also if its extra parameters describe nothing but chance. The likelihood alone cannot select a model. We need to know how much improvement is to be expected from chance. The \emph{likelihood-ratio statistic} measures the improvement:
+\begin{equation}\label{eq:ch11-lr}
+  \Lambda=2\bigl(\hat\Lik_1-\hat\Lik_0\bigr)\geq0 .
+\end{equation}
+A classical result (Wilks) says: if model 0 is true and the number of parameters is fixed while the number of independent observations grows, $\Lambda$ has approximately a $\chi^2$ distribution. Its number of degrees of freedom is the number of extra parameters, $\Delta k$ \cite{vandervaart1998asymptotic}. In particular, chance alone improves $\Lambda$ by about $\Delta k$ on average. In a network the number of parameters grows with the number of nodes, so the conditions of this result are not satisfied. We return to this in \cref{sec:ch11-bootstrap}.
+
+\begin{example}[The directed ring, by hand]\label{ex:ch11-ring}
+In \cref{ex:ch03-ring4} we fitted both models to the ring $1\to2\to3\to4\to1$. In the DBCM each of the 12 possible links has probability $\frac13$. In the RBCM a dyad has one of the states $\ro$, $\ri$ and $\rn$ with probability $\frac13$ each, and never the state $\rr$. The network has 4 links, 8 absent links, and 6 dyads. So
+\[
+  \hat\Lik_{\mathrm{DBCM}}=4\ln\tfrac13+8\ln\tfrac23=\val{ch11:ring-LD},\qquad
+  \hat\Lik_{\mathrm{RBCM}}=6\ln\tfrac13=\val{ch11:ring-LR},
+\]
+and $\Lambda=\val{ch11:ring-stat}$. The RBCM fits better, as it must. It has 12 parameters, and the DBCM has 8.
+\end{example}
+
+% ------------------------------------------------------------------------------------------------------
+\section{How many parameters does a model have?}\label{sec:identifiable}
+
+A model with one parameter for each constraint has a \emph{nominal} number of parameters $k$ that is easy to count: $N$ for the UBCM, $2N$ for the DBCM, $3N$ for the RBCM, and so on. But not all of these parameters are determined by the data. We met both reasons in \cref{ch:solving}.
+
+\emph{Shifts.} In the DBCM we can add a constant to all $\alpha_i$ and subtract it from all $\beta_i$. Nothing observable changes, so one parameter is free. \Cref{tab:ch07-gauge} lists the number of shifts of each model.
+
+\emph{Constraints equal to zero.} If node $i$ has no reciprocated links, then $\gamma_i=+\infty$. All probabilities of a reciprocated link of $i$ are zero. The parameter is not estimated. It is at the end of its range, and node $i$ is left out of this part of the model.
+
+The number of \emph{determined} parameters is therefore
+\begin{equation}\label{eq:ch11-count}
+  k_{\mathrm{d}}=k-(\text{number of constraints equal to zero})-(\text{number of shifts}).
+\end{equation}
+A shift is subtracted only if its parameters are still in the model. If all one-way degrees of an RBCM are zero, all $\alpha_i$ and $\beta_i$ have been removed already, and the shift with them (\cref{ex:ch11-two}).
+A parameter that is determined by the data in this sense is called \emph{identifiable}. In the ring of \cref{ex:ch11-ring}, the DBCM has $8-1=7$ of them. The RBCM has four constraints $k^{\rr}_i=0$ and one shift, so $12-4-1=7$. On this count the RBCM is not larger than the DBCM.
+
+\Cref{tab:ch11-count} gives the numbers for two networks. The food web has few reciprocated links, and most nodes have none. The RBCM then has \val{ch11:food-dk} parameters more than the DBCM nominally, but only \val{ch11:food-di} more that are determined.
+
+\begin{table}[ht]
+\centering\small
+\caption{Number of parameters of the DBCM and the RBCM: nominal ($k$), constraints equal to zero, and determined ($k_{\mathrm d}$), with the maximum of the log-likelihood.}\label{tab:ch11-count}\par\medskip
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Network & Model & $k$ & zeros & $k_{\mathrm d}$ & $\hat\Lik$ \\ \midrule
+Food web & DBCM & \val{ch11:food-kD} & \val{ch11:food-deadD} & \val{ch11:food-iD} & \val{ch11:food-LD} \\
+         & RBCM & \val{ch11:food-kR} & \val{ch11:food-deadR} & \val{ch11:food-iR} & \val{ch11:food-LR} \\ \addlinespace
+Rhesus macaques & DBCM & \val{ch11:rhesus-kD} & \val{ch11:rhesus-deadD} & \val{ch11:rhesus-iD} & \val{ch11:rhesus-LD} \\
+         & RBCM & \val{ch11:rhesus-kR} & \val{ch11:rhesus-deadR} & \val{ch11:rhesus-iR} & \val{ch11:rhesus-LR} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+There is a direct check of such a count. The determined parameters are the directions in which the likelihood is curved. Their number is the rank of the covariance matrix of the constraints, \cref{eq:ch02-hessian}. We computed it for both networks, and it agrees with \cref{eq:ch11-count}. This is not always so. Parameters also diverge for other reasons (\cref{sec:no-finite-optimum}): a node that is linked to all others, or a node whose links all have weight 1. \Cref{eq:ch11-count} does not see these cases and is then an upper bound. For the DECM of the rhesus macaques it gives \val{ch11:w-decm}, and the correct number is one less, because of monkey 4 (\cref{ex:ch05-runaway}).
+
+% ------------------------------------------------------------------------------------------------------
+\section{Information criteria}\label{sec:criteria}
+
+\subsection{AIC: predicting a new network}
+We want a model that describes the source of the network, and not the accidents of the one network that we have. Such a model gives a high probability to a \emph{new} network from the same source. The likelihood of the observed network is too optimistic about this, because the parameters were chosen to fit it. Akaike \cite{akaike1974new} calculated by how much.
+
+Suppose that the model is true with parameters $\theta_0$. Let $s=\avg{C}_{\theta_0}-C(\obs G)$ be the gradient of the log-likelihood at $\theta_0$, and $\Sigma$ the covariance matrix of the constraints, so that $-\Sigma$ is its matrix of second derivatives. To second order around $\theta_0$,
+\[
+  \Lik(\theta)\approx\Lik(\theta_0)+s^{\mathsf T}(\theta-\theta_0)-\tfrac12(\theta-\theta_0)^{\mathsf T}\Sigma\,(\theta-\theta_0),
+  \qquad\text{with maximum at } \hat\theta-\theta_0=\Sigma^{-1}s .
+\]
+\begin{enumerate}
+  \item \emph{Observed network.} Fitting increases the log-likelihood by $\Lik(\hat\theta)-\Lik(\theta_0)\approx\frac12s^{\mathsf T}\Sigma^{-1}s$. The covariance matrix of $s$ is also $\Sigma$, so the average of $s^{\mathsf T}\Sigma^{-1}s$ is the trace of $\Sigma^{-1}\Sigma$, which is the number of parameters $k$. (If the model has shifts, $\Sigma$ has no inverse. Fix one parameter for each shift first. The trace is then the number of parameters that remain, so a shift should never be counted.) The average gain is $k/2$.
+  \item \emph{New network.} Its gradient at $\theta_0$ is zero on average and is independent of $\hat\theta$. Only the quadratic term remains: using $\hat\theta$ instead of $\theta_0$ changes the average log-likelihood by $-\frac12s^{\mathsf T}\Sigma^{-1}s$. The average loss is $k/2$.
+\end{enumerate}
+Together, $\hat\Lik$ is too large by $k$ on average, as a prediction for a new network. Twice the corrected value, with a minus sign, is \emph{Akaike's information criterion}
+\begin{equation}\label{eq:ch11-aic}
+  \mathrm{AIC}=2k-2\hat\Lik .
+\end{equation}
+The model with the lowest value is preferred. Only differences have a meaning. For nested models, the larger one is preferred if $\Lambda>2\Delta k$: the improvement must be more than twice what chance gives on average.
+
+The argument needs a quadratic approximation, so $\hat\theta$ must be close to $\theta_0$. This is the case if there are many observations for each parameter. In a network the parameter of a node is estimated from the links of this node, and in a sparse network there are few of them.
+
+A variant for few observations is
+\begin{equation}\label{eq:ch11-aicc}
+  \mathrm{AIC}_c=\mathrm{AIC}+\frac{2k(k+1)}{n-k-1},
+\end{equation}
+where $n$ is the number of observations. It was first derived for linear regression with normally distributed errors, and then extended to nonlinear regression and time series \cite{hurvich1989regression}. For networks it is a reasonable warning against too many parameters, but its exact form has no foundation. It is only defined for $n>k+1$. If $n$ is smaller, the correction would be negative and reward extra parameters. The package then returns \code{Inf}.
+
+\subsection{BIC: the probability of the data}
+The \emph{Bayesian information criterion} \cite{schwarz1978estimating} has a different aim. In Bayesian statistics, a model is judged by $\Prob(\obs G\mid\text{model})=\int e^{\Lik(\theta)}\pi(\theta)\,\mathrm d\theta$, the likelihood averaged over the parameters with a prior distribution $\pi$. If the likelihood has a narrow peak around $\hat\theta$, a Gaussian integral gives
+\begin{equation}\label{eq:ch11-laplace}
+  -2\ln\Prob(\obs G\mid\text{model})\approx-2\hat\Lik+\ln\det\Sigma-k\ln(2\pi)-2\ln\pi(\hat\theta).
+\end{equation}
+If each of the $k$ parameters is estimated from the same $n$ independent observations, $\Sigma$ is proportional to $n$, and $\ln\det\Sigma=k\ln n+\text{constant}$. This term grows with $n$. The BIC neglects the constant and the last two terms, which do not grow:
+\begin{equation}\label{eq:ch11-bic}
+  \mathrm{BIC}=k\ln n-2\hat\Lik .
+\end{equation}
+For $n\geq8$ the penalty is larger than that of the AIC, so the BIC prefers smaller models.
+
+Differences between models can be translated into weights, $w_m=e^{-\Delta_m/2}/\sum_{m'}e^{-\Delta_{m'}/2}$, with $\Delta_m$ the difference from the lowest value of the criterion \cite{burnham2004multimodel}. For networks they are rarely useful. The differences grow with the number of nodes, so the weights are almost always close to 0 or 1.
+
+\subsection{What is the number of observations?}
+A network is one observation. But since the pairs of nodes are independent, it is common to count each pair: $n=N(N-1)/2$ in an undirected network, $N(N-1)$ in a directed one, and $N_\bot N_\top$ in a bipartite one. This is the convention of the package. It is a convention, because the pairs do not all inform the same parameters. In the UBCM the parameter $\theta_i$ only occurs in the $N-1$ pairs of node $i$.
+
+\begin{example}[The BIC of the karate club]\label{ex:ch11-karate}
+Compare the ER model ($k=1$) with the UBCM ($k=34$), with $n=\val{ch11:karate-n}$ pairs. The AIC is \val{ch11:karate-aicER} for ER and \val{ch11:karate-aic} for the UBCM. It prefers the UBCM. The BIC is \val{ch11:karate-bicER} and \val{ch11:karate-bic}. It prefers ER.
+
+Which is right? The penalty of the BIC is $34\ln\val{ch11:karate-n}=\val{ch11:karate-klnn}$. But the formula from which the BIC is derived, \cref{eq:ch11-laplace}, contains $\ln\det\Sigma$, and we can compute this number: it is \val{ch11:karate-info}. The assumption that all \val{ch11:karate-n} pairs inform every parameter makes the penalty much too large. With $\ln\det\Sigma$ as the penalty, the values are \val{ch11:karate-laplaceER} for ER and \val{ch11:karate-laplace} for the UBCM. (The terms $-k\ln(2\pi)$ and $-2\ln\pi(\hat\theta)$ are still neglected.) So a large part of the penalty of the BIC comes from the convention for $n$ and not from the data. This does not prove that the UBCM is the better model in the Bayesian sense. The neglected terms also grow with $k$, and with one parameter for each node the prior can decide the comparison.
+\end{example}
+
+\subsection{Two networks, twelve answers}
+\Cref{tab:ch11-criteria} shows the criteria for the food web and the macaques, with both ways to count the parameters. For the food web, the nominal count prefers the DBCM by a wide margin. With the determined parameters, the AIC and the AIC$_c$ prefer the RBCM by a wide margin. In the ring of \cref{ex:ch11-ring} the same happens on a small scale: the AIC is \val{ch11:ring-aicD} and \val{ch11:ring-aicR} with the nominal count, and \val{ch11:ring-aicDi} and \val{ch11:ring-aicRi} with the determined parameters.
+
+\begin{table}[ht]
+\centering\small
+\caption{Information criteria for two networks. The lower value of each pair is printed in bold.}\label{tab:ch11-criteria}\par\medskip
+\newcommand{\bval}[1]{\ensuremath{\mathbf{\val{#1}}}}
+\begin{tabular}{@{}llrrcrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Food web} & & \multicolumn{2}{c}{Rhesus macaques} \\ \cmidrule{3-4}\cmidrule{6-7}
+Parameters & Criterion & DBCM & RBCM & & DBCM & RBCM \\ \midrule
+nominal, $k$ & AIC & \bval{ch11:food-aicD} & \val{ch11:food-aicR} & & \val{ch11:rhesus-aicD} & \bval{ch11:rhesus-aicR} \\
+ & AIC$_c$ & \bval{ch11:food-aiccD} & \val{ch11:food-aiccR} & & \val{ch11:rhesus-aiccD} & \bval{ch11:rhesus-aiccR} \\
+ & BIC & \bval{ch11:food-bicD} & \val{ch11:food-bicR} & & \bval{ch11:rhesus-bicD} & \val{ch11:rhesus-bicR} \\ \addlinespace
+determined, $k_{\mathrm d}$ & AIC & \val{ch11:food-aicDi} & \bval{ch11:food-aicRi} & & \val{ch11:rhesus-aicDi} & \bval{ch11:rhesus-aicRi} \\
+ & AIC$_c$ & \val{ch11:food-aiccDi} & \bval{ch11:food-aiccRi} & & \val{ch11:rhesus-aiccDi} & \bval{ch11:rhesus-aiccRi} \\
+ & BIC & \bval{ch11:food-bicDi} & \val{ch11:food-bicRi} & & \val{ch11:rhesus-bicDi} & \bval{ch11:rhesus-bicRi} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Which count should we use? The derivation of the AIC asks how much a model gains by fitting chance. A parameter of a zero constraint gains nothing \emph{if} it is zero in every network from the same source. This is so if the RBCM is true: a node with $k^{\rr}_i=0$ then never has a reciprocated link. The determined count is then appropriate, at least roughly: for networks from the RBCM of the food web, fitting increases $2\Lik$ by \val{ch11:food-gain} on average, while $k_{\mathrm d}=\val{ch11:food-iR}$ and $k=\val{ch11:food-kR}$. If the DBCM is true, the zero is an accident. In another network from the same source, other nodes would have the zeros. The RBCM adapts to this accident, and this does increase its likelihood. The determined count then ignores a part of the flexibility of the model. So the answer depends on which model is true, and this is what we wanted to find out.
+
+\begin{pitfall}[a ranking that depends on the count]
+By default, \code{AIC}, \code{AICc} and \code{BIC} count one parameter for each constraint. With \code{identifiable=true} they use \cref{eq:ch11-count}. If many constraints are zero, the two can rank the models differently, and the package gives a warning. Do not choose the count that gives the answer you like. Compute both. If they disagree, the criteria do not decide, and the next section shows what to do.
+\end{pitfall}
+
+\begin{injulia}[information criteria]
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: rem_edge!
+G = chesapeakebay(); rem_edge!(G, 19, 19)
+dbcm, rbcm = DBCM(G), RBCM(G)
+solve_model!(dbcm); solve_model!(rbcm)
+
+L_DBCM_reduced(dbcm), L_RBCM_reduced(rbcm)              # log-likelihoods
+AIC(dbcm), AIC(rbcm)                                    # nominal count
+AIC(dbcm, identifiable=true), AIC(rbcm, identifiable=true)
+AICc(dbcm), BIC(dbcm)
+\end{jl}
+\end{injulia}
+
+% ------------------------------------------------------------------------------------------------------
+\section{Let the smaller model answer}\label{sec:ch11-bootstrap}
+
+We do not have to guess how much chance contributes to $\Lambda$. The smaller model can tell us. This is the parametric bootstrap of \cref{sec:ch10-fitted}, now with $\Lambda$ as the metric:
+\begin{enumerate}
+  \item fit both models to $\obs G$ and compute $\obs\Lambda$;
+  \item draw networks $G_1,\ldots,G_B$ from the fitted \emph{smaller} model;
+  \item fit both models to each $G_b$ and compute $\Lambda_b$;
+  \item the p-value for the smaller model is $\hat p=\bigl(1+\#\{b:\Lambda_b\geq\obs\Lambda\}\bigr)/(B+1)$.
+\end{enumerate}
+No parameter is counted, no number of observations is needed, and zero constraints are treated in the same way in all networks. The method is approximate, because the networks are drawn with $\hat\theta$ and not with the true parameters. In a test with networks from the DBCM of the food web, almost one in ten had a p-value of at most 0.05, instead of one in twenty. So do not base a conclusion on a value just below 0.05.
+
+\begin{example}[Food web and macaques]\label{ex:ch11-bootstrap}
+For the food web $\obs\Lambda=\val{ch11:food-stat}$. If the DBCM is true, \val{ch11:boot-n} simulated networks give an average of \val{ch11:food-boot-D-mean} with standard deviation \val{ch11:food-boot-D-sd} (\cref{fig:ch11-boot}). This is neither the nominal $\Delta k=\val{ch11:food-dk}$ nor the determined $\Delta k_{\mathrm d}=\val{ch11:food-di}$. The observed value is higher than average, but not exceptional: $\hat p=\val{ch11:food-boot-p}$. There is no reason to reject the DBCM. This agrees with a simpler test. The DBCM expects \val{ch11:food-reciprocated-dbcm} reciprocated links, and \val{ch11:food-reciprocated} are observed ($z=\val{ch11:food-reciprocated-z}$).
+
+For the macaques $\obs\Lambda=\val{ch11:rhesus-stat}$, where the DBCM gives $\val{ch11:rhesus-boot-D-mean}\pm\val{ch11:rhesus-boot-D-sd}$. None of the \val{ch11:boot-n} networks reaches the observed value, so $\hat p=\val{ch11:rhesus-boot-p}$. The monkeys need the RBCM. Here even chance gives more than the nominal $\Delta k=\val{ch11:rhesus-dk}$: the network is small, and the approximations behind the $\chi^2$ distribution are not accurate.
+\end{example}
+
+\begin{injulia}[parametric bootstrap of the likelihood ratio]
+\begin{jl}
+function Λ(G)
+    small, large = DBCM(G), RBCM(G)
+    solve_model!(small); solve_model!(large)
+    return 2 * (L_RBCM_reduced(large) - L_DBCM_reduced(small))
+end
+B = 500
+p = (1 + count(Λ(g) >= Λ(G) for g in rand(dbcm, B))) / (B + 1)
+\end{jl}
+\code{G} and \code{dbcm} are those of the previous fragment. For some networks the default method may not converge. Then try \code{solve\_model!(large, method=:BFGS)}. A few sampled networks have no reciprocated links. The package then warns that the reciprocated degrees are all zero. This is not an error, and the value of $\Lambda$ is still correct.
+\end{injulia}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[histogram,width=0.74\textwidth,height=0.38\textwidth,xlabel={likelihood-ratio statistic $\Lambda$},ylabel={fraction of networks},xmin=0,xmax=78,ymax=0.19,xtick={0,10,...,70},ytick={0,0.05,0.1,0.15}]
+\addplot[bars] table[x=x,y=y]{generated/ch11-boot.dat};
+\addplot[black,thick,sharp plot] table[x=x,y=y]{generated/ch11-chi2.dat};
+\draw[alert,densely dashed,line width=1.2pt] (axis cs:\rawval{ch11:food-stat},0) -- (axis cs:\rawval{ch11:food-stat},0.168);
+\node[anchor=west,font=\small] at (axis cs:33.5,0.16) {observed};
+\node[anchor=west,align=left,font=\small] at (axis cs:51,0.12) {$\chi^2$ with \val{ch11:food-dk}\\degrees of freedom};
+\draw[thin] (axis cs:51,0.12) -- (axis cs:41.8,0.12);
+\end{axis}
+\end{tikzpicture}
+\caption{Food web: the likelihood-ratio statistic of the RBCM against the DBCM for \val{ch11:boot-n} networks from the DBCM (bars). The classical $\chi^2$ distribution for the nominal number of extra parameters (line) lies too far to the right. The observed value is not exceptional.}\label{fig:ch11-boot}
+\end{figure}
+
+How often do the criteria choose the right model? We can answer this with simulated networks, because then we know the truth. \Cref{tab:ch11-chosen} shows the result. For networks like the food web, the AIC and the AIC$_c$ are not informative. With the nominal count they almost never choose the RBCM, also when it is true. With the determined count they choose it almost always, also when it is false. Their values in \cref{tab:ch11-criteria} thus contain no information about reciprocity: we would have found the same preferences in both cases. For the denser network of the macaques the AIC with the nominal count works well.
+
+The BIC with the determined count does well in both networks. For the food web it prefers the DBCM, like the bootstrap. But this is not a consequence of its derivation. The penalty for \val{ch11:food-di} extra parameters, $\val{ch11:food-di}\ln\val{ch11:food-n}=\val{ch11:food-bicpenalty}$, happens to lie between the typical values of $\Lambda$ under the two models, \val{ch11:food-boot-D-mean} and \val{ch11:food-boot-R-mean}. For the smaller food web of \cref{ex:ch11-julia} it chooses the RBCM for \val{ch11:masp-chosen-D}\,\% of the networks from the DBCM, and for only \val{ch11:masp-chosen-R}\,\% of those from the RBCM.
+
+\begin{table}[ht]
+\centering\small
+\caption{Percentage of \val{ch11:boot-n} simulated networks for which a criterion prefers the RBCM. The networks were drawn from the fitted DBCM or from the fitted RBCM. A good criterion has a small number in the first column of each pair and a large one in the second.}\label{tab:ch11-chosen}\par\medskip
+\newcommand{\pick}[2]{\val{ch11:food-chosen-D-#1} & \val{ch11:food-chosen-R-#1} & & \val{ch11:rhesus-chosen-D-#1} & \val{ch11:rhesus-chosen-R-#1}#2}
+\begin{tabular}{@{}llrrcrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Like the food web} & & \multicolumn{2}{c}{Like the macaques} \\ \cmidrule{3-4}\cmidrule{6-7}
+Parameters & Criterion & DBCM true & RBCM true & & DBCM true & RBCM true \\ \midrule
+nominal & AIC & \pick{aic}{} \\
+ & AIC$_c$ & \pick{aicc}{} \\
+ & BIC & \pick{bic}{} \\ \addlinespace
+determined & AIC & \pick{aici}{} \\
+ & AIC$_c$ & \pick{aicci}{} \\
+ & BIC & \pick{bici}{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We suggest the following rule. Use the information criteria as a first, cheap guide. If the two counts agree and the difference is large, the case is clear. If they disagree, or if many constraints are zero, use the bootstrap for nested models. The cost is a few hundred solutions of both models, which takes seconds for networks of this size.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Models for weighted networks}\label{sec:ch11-weights}
+
+\subsection{Two-step models need both steps}
+The models of \cref{ch:continuous-weights} describe the weights, given a model for the links. Their likelihood does not contain the links. The DCReM uses the link probabilities of the DBCM, the CRWCM those of the RBCM. If we compare only the second steps, we ignore that the first steps differ. The probability of a weighted network is a product, $\Prob(\obs A)\,q(\obs W\mid\obs A)$, so the logarithms add:
+\begin{equation}\label{eq:ch11-sum}
+  \mathrm{AIC}_{\text{total}}=\mathrm{AIC}_{\text{links}}+\mathrm{AIC}_{\text{weights}} .
+\end{equation}
+The same holds for the BIC, if both steps use the same $n$. It does not hold for the AIC$_c$, whose correction is not linear in $k$.
+
+\begin{example}[Grooming among macaques]\label{ex:ch11-weights}
+\Cref{tab:ch11-weights} compares the two models for the directed network with weights. The weights alone prefer the DCReM, for both counts. With the links included, the ranking depends on the count: \val{ch11:w-sumD} against \val{ch11:w-sumR} with the nominal numbers, \val{ch11:w-sumDi} against \val{ch11:w-sumRi} with the determined ones. So we use the bootstrap. We draw \val{ch11:boot-n} networks from DBCM and DCReM, and compute the statistic $\Lambda$ for each step separately.
+\begin{itemize}
+  \item \emph{Links:} $\obs\Lambda=\val{ch11:rhesus-stat}$, far more than chance gives (\cref{ex:ch11-bootstrap}).
+  \item \emph{Weights:} $\obs\Lambda=\val{ch11:w-stat}$, where chance gives $\val{ch11:w-boot-mean}\pm\val{ch11:w-boot-sd}$, so $\hat p\approx\val{ch11:w-boot-p}$.
+\end{itemize}
+This answer is more useful than one number for the total. Returned links are more frequent than the degrees explain. But the weights give no reason for separate strengths of one-way and of reciprocated links.
+\end{example}
+
+\begin{table}[ht]
+\centering\small
+\caption{Two-step models for the grooming network. The first two columns of numbers are for the weights only. The last two are the sums over both steps.}\label{tab:ch11-weights}\par\medskip
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & & & \multicolumn{2}{c}{AIC of the weights} & \multicolumn{2}{c}{AIC of links and weights} \\ \cmidrule(lr){4-5}\cmidrule(l){6-7}
+Model & $k$ & $k_{\mathrm d}$ & nominal & determined & nominal & determined \\ \midrule
+DBCM + DCReM & \val{ch11:w-kD} & \val{ch11:w-iD} & \val{ch11:w-aicD} & \val{ch11:w-aicDi} & \val{ch11:w-sumD} & \val{ch11:w-sumDi} \\
+RBCM + CRWCM & \val{ch11:w-kR} & \val{ch11:w-iR} & \val{ch11:w-aicR} & \val{ch11:w-aicRi} & \val{ch11:w-sumR} & \val{ch11:w-sumRi} \\
+\bottomrule
+\end{tabular}\par\smallskip
+{\footnotesize $k$ and $k_{\mathrm d}$: parameters of the second step only.}
+\end{table}
+
+Two details make the criteria of the second step less precise. The likelihood is the generalised one, averaged over the possible topologies (\cref{sec:conditional-likelihood}). For the DCReM it is \val{ch11:w-LD}, and \val{ch11:w-given} if we use the observed links and the same parameters. And the number of observations is not clear. The package counts all pairs of nodes, but only the \val{ch11:w-links} links carry a weight. This matters for AIC$_c$ and BIC.
+
+\subsection{Probabilities and densities}
+Integer models such as the UECM give a \emph{probability} to the observed weights. Continuous models such as the CReM give a \emph{density}, a probability per unit of weight. A density depends on the unit. If we express the weights in units that are $c$ times smaller, all weights are multiplied by $c$. The probability of the same data is then spread over an interval that is $c$ times longer for each link, so the density is divided by $c$ for each of the $L$ links:
+\begin{equation}\label{eq:ch11-units}
+  \hat\Lik(c\,W)=\hat\Lik(W)-L\ln c .
+\end{equation}
+(For the generalised likelihood this follows from \cref{th:ch06-scaling}: all rates are divided by $c$, and $\sum_{i<j}f_{ij}=L$.) The shift is the same for all continuous models of the same network, so their differences do not change. A comparison with a model for integer weights has no meaning.
+
+\begin{pitfall}[choosing between integer and continuous weights with the AIC]
+For the grooming network without directions, the UECM has $\mathrm{AIC}=\val{ch11:u-uecm}$. The UBCM and the CReM together have $\val{ch11:u-ubcm}+\val{ch11:u-crem}=\val{ch11:u-sum}$. Is the UECM better? Now count the grooming episodes in tens instead of units. This is the same information, but the AIC of the CReM becomes \val{ch11:u-crem10} and the sum \val{ch11:u-sum10}. A change of the unit by less than 10\,\% is enough to reverse the ranking. Choose between these models with the arguments of \cref{sec:ch05-unit,sec:ch06-one-or-two}: are the weights counts, and does the unit have a meaning?
+\end{pitfall}
+
+% ------------------------------------------------------------------------------------------------------
+\section{A complete analysis}\label{sec:ch11-checklist}
+
+A comparison of models answers a limited question: which of \emph{these} models describes the network best, with a penalty for flexibility. The winner can still be a poor description. For instance, no model in this text contains groups of nodes that prefer each other. The best model is also not automatically the best \emph{null} model. A null model should contain what you want to take for granted. If your question is whether monkeys return favours, the DBCM is the right null model, although the RBCM fits better. If your question is about motifs, take the RBCM.
+
+We close with a list of steps for a complete analysis. It also summarises this text.
+
+\begin{enumerate}
+  \item \textbf{Question.} Which property of the network do you want to explain, and what do you take for granted? Write down the metric, its direction, and the constraints before you compute anything (\cref{ch:null-models}, \cref{sec:ch10-question}).
+  \item \textbf{Data.} Directed or not? Counts, amounts, or only links? Are there self-loops, repeated links, nodes without links? Decide what to do with them, and report it.
+  \item \textbf{Model.} Choose the maximum-entropy model with your constraints (\cref{ch:maximum-entropy}). \Cref{ch:binary,ch:bipartite,ch:integer-weights,ch:continuous-weights} tell for which data each model is meant. Models with more constraints are for questions about what remains.
+  \item \textbf{Solution.} Solve the equations and check that the constraints are reproduced, not only that the solver reports success. Look for diverging parameters: nodes without links, nodes linked to all others, strengths equal to degrees (\cref{ch:solving}).
+  \item \textbf{Expected value and standard deviation.} Use exact formulas if they exist. If you use the plug-in value or the first-order standard deviation, estimate the error (\cref{ch:variance,ch:motifs}).
+  \item \textbf{Significance.} Do not translate z-scores into probabilities for rare or skewed quantities. Use samples or an exact distribution. Remember that the parameters were fitted, and correct for the number of tests. Check that the test could have found something (\cref{ch:significance}).
+  \item \textbf{Alternatives.} Repeat the analysis with a model that has one more ingredient, such as reciprocity. If the finding disappears, you have found its origin (\cref{sec:ch03-choice}). If you compare models, count the parameters in both ways, and use the bootstrap if the answers differ (this chapter).
+  \item \textbf{Report.} Give the model and its constraints, the observed and the expected value, the standard deviation, the p-value with its method, the number of tests, and the versions of the data and the software. State what the result does \emph{not} show: a deviation from a null model is a question for further research and not yet an explanation.
+\end{enumerate}
+
+\begin{keypoints}
+\begin{itemize}
+  \item Likelihoods can be compared for the same data and the same set of networks only. A larger model always fits at least as well as a model that is nested in it.
+  \item Not all parameters are determined by the data. Shifts and constraints equal to zero reduce the number. The rank of the covariance matrix of the constraints gives the exact number.
+  \item AIC $=2k-2\hat\Lik$ estimates how well the model predicts a new network. BIC $=k\ln n-2\hat\Lik$ approximates the probability of the data. Their derivations assume many observations for each parameter, which a network does not have.
+  \item For sparse networks with many zero constraints, the ranking can depend completely on how parameters are counted. A parametric bootstrap of the likelihood ratio does not need a count.
+  \item For two-step models, add the criteria of both steps. Never compare the likelihood of a model for integer weights with that of a model for continuous weights.
+  \item The best-fitting model is not always the right null model. The question determines the constraints.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch11-which}
+For each pair of models, say whether their likelihoods can be compared, and whether one is nested in the other. (a) UBCM and UECM for a weighted, undirected network. (b) ER and DBCM for a directed network. (c) The BiCM, and the UBCM that ignores the two layers, for a bipartite network. (d) DCReM and CRWCM for a directed network with continuous weights.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch11-two}
+A directed network has four nodes and the links $1\leftrightarrow2$ and $3\leftrightarrow4$. Compute by hand the maximum of the log-likelihood of the DBCM and the RBCM, both parameter counts, and the AIC for each count. Compare with the ring of \cref{ex:ch11-ring}. Why does the DBCM give the same likelihood to both networks?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch11-count}
+Give the nominal and the determined number of parameters. (a) A UBCM for 50 nodes, two of which have no links. (b) A DBCM for 50 nodes, 10 of which have no incoming links. (c) A BiCM for 25 persons and 15 clubs. (d) An RBCM for 50 nodes in a network without any reciprocated links. (e) A UBCM for 50 nodes, one of which is linked to all others. Does \cref{eq:ch11-count} give the correct number in (e)?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch11-aicc}
+For which numbers of nodes $N$ is the AIC$_c$ defined for the UBCM, the DBCM, the RBCM and the DECM, with nominal counts and $n$ equal to the number of pairs? Show that for large $N$ the correction of the UBCM tends to 4, whereas the AIC penalty itself grows as $2N$. What does the correction of the DBCM tend to?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch11-weights-akaike}
+Four models have AIC values 210.0, 211.5, 216.0 and 224.0. Compute the weights of \cref{sec:criteria}. How much more weight does the first model have than the third? A second network of the same kind is twice as large, and all differences are twice as large. What happens to the weights?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch11-bic}
+(a) Compute the penalty of the BIC for the UBCM of a network with $N$ nodes, once with $n=N(N-1)/2$ and once with $n=N-1$, the number of pairs that contain a given node. Evaluate both for $N=34$. (b) A UBCM has equal probabilities $p$. Show that the diagonal of $\Sigma$ is $(N-1)p(1-p)$. Which of the two choices is closer to \cref{eq:ch11-laplace}? (c) Does this solve the problem of the BIC for networks?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch11-units}
+(a) Derive \cref{eq:ch11-units} for the CReM from the generalised log-likelihood $-\sum_i\theta_i\obs s_i+\sum_{i<j}f_{ij}\ln(\theta_i+\theta_j)$. (b) Two continuous models of the same network have AIC values 500 and 520. The weights are converted from euros to cents. How do the values and their difference change if the network has 300 links? (c) Why does the argument not apply to the UECM?
+\end{exercise}
+
+\begin{exercise}[Interpretation]\label{ex:ch11-interpretation}
+Comment on each statement.
+(a) ``The RBCM has a lower AIC than the DBCM. Therefore the RBCM is the true model of the network.''
+(b) ``The RBCM fits better, so we use it to test whether the network has more reciprocated links than expected.''
+(c) ``The bootstrap gives $p=\val{ch11:food-boot-p}$ for the DBCM against the RBCM. This proves that reciprocity plays no role in the food web.''
+(d) ``With \val{ch11:food-dk} extra parameters the likelihood is always higher, so the comparison is meaningless.''
+\end{exercise}
+
+\begin{exercise}[Julia]\label{ex:ch11-julia}
+The food web of the Maspalomas lagoon is available as \code{maspalomas()}. Remove its self-loops. (a) Compute the AIC of the DBCM and the RBCM with both counts. (b) Compute $\Lambda$ and its p-value with a bootstrap of 1000 networks. (c) Which model do you use to test whether a motif is significant in this food web? Give arguments that do not depend on the AIC.
+\end{exercise}
