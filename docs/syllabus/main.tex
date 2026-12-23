@@ -1,0 +1,41 @@
+\documentclass[11pt,a4paper,oneside,openany]{book}
+\input{preamble}
+\title{\textbf{Maximum-entropy null models for networks}\\[8pt]
+  \large Theory, computation and use of the models in \meg}
+\author{Bart De Clerck}
+\date{Version of \today}
+
+% the numbers of all chapters, computed by numbers/chNN.jl
+\makeatletter
+\@for\numberchapter:=01,02,03,04,05,06,07,08,09,10,11\do{\InputIfFileExists{generated/ch\numberchapter}{}{}}
+\InputIfFileExists{generated/build}{}{}   % versions of the package and of Julia
+\makeatother
+
+\begin{document}
+\frontmatter
+\maketitle
+\include{chapters/preface}
+{\renewcommand{\MakeUppercase}[1]{#1}\small\tableofcontents} % no capitals in the head of the page
+\include{chapters/notation}
+\mainmatter
+\part{Models}
+\include{chapters/ch01}
+\include{chapters/ch02}
+\include{chapters/ch03}
+\include{chapters/ch04}
+\include{chapters/ch05}
+\include{chapters/ch06}
+\include{chapters/ch07}
+\part{Using the models}
+\include{chapters/ch08}
+\include{chapters/ch09}
+\include{chapters/ch10}
+\include{chapters/ch11}
+\appendix
+\include{chapters/solutions}
+\backmatter
+\bibliographystyle{plainnat}
+\clearpage\phantomsection\addcontentsline{toc}{chapter}{\bibname}
+\renewcommand{\bibsection}{\chapter*{\bibname}\markright{\bibname}}
+\bibliography{references,../../paper}
+\end{document}

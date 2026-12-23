@@ -1,0 +1,38 @@
+\chapter*{Preface}\markright{Preface}\addcontentsline{toc}{chapter}{Preface}
+
+A network has a clustering coefficient of 0.57. Is that high? The number alone does not say. It depends on what a network with the same number of nodes and links, or with the same degrees, would show by chance. A \emph{null model} makes ``by chance'' precise: it is a probability distribution over networks that keeps the properties we want to take for granted and is random in every other respect. Comparing the observed value with this distribution shows which properties need an explanation of their own.
+
+This syllabus is about one family of null models: the maximum-entropy models, also called configuration models or exponential random graphs with local constraints. They follow from one principle, their probabilities can be written down, and they can be solved for networks with many thousands of nodes. A review of the field is \cite{cimini2019statistical}. The companion software is the Julia package \meg. Every result in the text is computed with it. The numbers were produced with version \rawval{build:package} of the package and Julia \val{build:julia}. Use version 0.9.0 or a later one: earlier versions do not have all functions of this text, and some of their results are different. Random numbers can differ between versions of Julia, so in examples with samples your results can differ slightly from the text.
+
+\section*{For whom}
+The text is written for Master and PhD students in network science, statistics, physics, economics and the social sciences. You need
+\begin{itemize}
+  \item probability: expectation, conditional expectation, variance, covariance, the central limit theorem, and the Bernoulli, binomial, Poisson, geometric, exponential and normal distributions;
+  \item calculus and linear algebra: partial derivatives, Lagrange multipliers, eigenvalues of a symmetric matrix;
+  \item basic statistics: likelihood, hypothesis tests and p-values.
+\end{itemize}
+No earlier course on networks is needed. Terms from network science are defined where they first appear. The code fragments use Julia, but the chapters can be read without running them. Within a chapter the fragments continue each other: a later one uses the packages and the variables of the earlier ones, and so do the solutions.
+
+\section*{How to read it}
+\Cref{ch:null-models,ch:maximum-entropy} contain the ideas on which everything else rests. Then read \cref{ch:binary} about binary networks, because all later models build on it. After that, read the chapter about your own type of network: bipartite (\cref{ch:bipartite}), integer weights (\cref{ch:integer-weights}), or continuous weights (\cref{ch:continuous-weights}, which also uses \cref{ch:integer-weights}). \Cref{ch:solving} explains how the equations are solved and what can go wrong.
+
+The second part is about using a solved model. \Cref{ch:variance} derives the expected value and the standard deviation of a metric, and shows when the usual approximations fail. \Cref{ch:motifs} does the same exactly for motifs and explains why this is possible for large networks. \Cref{ch:significance} turns these numbers into statements about significance, and \cref{ch:comparing} compares models with each other.
+
+Boxes with the title \emph{Pitfall} describe mistakes that are easy to make and hard to see. Several of them were made in earlier versions of the companion package. Each chapter ends with exercises. The solutions are in \cref{ch:solutions}.
+
+\section*{Running the examples}
+All examples use networks that come with the package or with \code{Graphs.jl}.
+\begin{injulia}
+\begin{jl}
+using Pkg
+Pkg.add(["MaxEntropyGraphs", "Graphs", "SimpleWeightedGraphs",
+         "Distributions", "MultipleTesting"])   # the last three: for later chapters
+using MaxEntropyGraphs, Graphs
+using MaxEntropyGraphs: triangles  # Graphs.jl has a function with the same name
+
+G = smallgraph(:karate)          # Zachary's karate club: 34 nodes, 78 links
+model = UBCM(G)                  # choose a null model
+solve_model!(model)              # find its parameters
+metric_zscore(model, triangles)  # is the number of triangles surprising?
+\end{jl}
+\end{injulia}
