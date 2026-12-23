@@ -95,13 +95,12 @@ julia> model = RBCM(d_out=nonreciprocated_outdegree(G), d_in=nonreciprocated_ind
 RBCM{Nothing, Float64} (16 vertices, 15 unique degree triples, 0.94 compression ratio)
 ```
 """
-function RBCM(G::T; d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdegree(G) : zeros(Int, Graphs.nv(G)),
-                    d_in::Vector=Graphs.is_directed(G)  ? nonreciprocated_indegree(G)  : zeros(Int, Graphs.nv(G)),
-                    d_rec::Vector=Graphs.is_directed(G) ? reciprocated_degree(G)       : Graphs.degree(G),
+function RBCM(G::T; d_out::Union{Nothing, Vector}=nothing,
+                    d_in::Union{Nothing, Vector}=nothing,
+                    d_rec::Union{Nothing, Vector}=nothing,
                     precision::Type{N}=Float64,
                     kwargs...) where {T,N<:AbstractFloat}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
-    (length(d_out) == length(d_in) && length(d_out) == length(d_rec)) ? nothing : throw(DimensionMismatch("The degree sequences must have the same length"))
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:RBCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if !Graphs.is_directed(G)
@@ -114,8 +113,15 @@ function RBCM(G::T; d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdeg
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :RBCM, any(!isnothing, (d_out, d_in, d_rec)))
+        d_out = isnothing(d_out) ? (Graphs.is_directed(G) ? nonreciprocated_outdegree(G) : zeros(Int, Graphs.nv(G))) : d_out
+        d_in  = isnothing(d_in)  ? (Graphs.is_directed(G) ? nonreciprocated_indegree(G)  : zeros(Int, Graphs.nv(G))) : d_in
+        d_rec = isnothing(d_rec) ? (Graphs.is_directed(G) ? reciprocated_degree(G)       : Graphs.degree(G)) : d_rec
         Graphs.nv(G) != length(d_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences ($(length(d_out))) do not match")) : nothing
     end
+    any(isnothing, (d_out, d_in, d_rec)) && throw(_missing_sequence_error(:RBCM, "`d_out`, `d_in` and `d_rec`"))
+    (length(d_out) == length(d_in) && length(d_out) == length(d_rec)) ? nothing : throw(DimensionMismatch("The degree sequences must have the same length"))
     # coherence checks specific to the degree sequences
     iszero(length(d_out)) ? throw(ArgumentError("The degree sequences are empty")) : nothing
     length(d_out) == 1 ? throw(ArgumentError("The degree sequences only contain a single node")) : nothing
@@ -125,7 +131,7 @@ function RBCM(G::T; d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdeg
     maximum(d_out .+ d_in .+ d_rec) >= length(d_out) ? throw(DomainError("A node's total number of connected dyads (k→ + k← + k↔) is greater or equal to the number of vertices, this is not allowed")) : nothing
     # informative warnings for degenerate regimes
     if iszero(sum(d_rec))
-        @warn "The reciprocated degree sequence is all zeros: the RBCM degenerates to a DBCM with an additional (unidentified) parameter set. Consider using the DBCM instead."
+        @warn "The reciprocated degree sequence is all zeros: every graph of the RBCM ensemble is free of reciprocated links and the reciprocated parameters are not identified. This is not the same model as the DBCM, which does allow reciprocated links."
     elseif iszero(sum(d_out)) && iszero(sum(d_in))
         @warn "The non-reciprocated degree sequences are all zeros (fully reciprocal network): only the reciprocated parameters are identified."
     end

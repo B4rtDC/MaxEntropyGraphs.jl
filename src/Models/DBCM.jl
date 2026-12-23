@@ -104,12 +104,11 @@ DBCM{Graphs.SimpleGraphs.SimpleDiGraph{Int64}, Float64} (3 vertices, 3 unique de
 
 See also [`Graphs.outdegree`](https://juliagraphs.org/Graphs.jl/stable/core_functions/core/#Graphs.outdegree-Tuple{AbstractGraph,%20Integer}), [`Graphs.indegree`](https://juliagraphs.org/Graphs.jl/stable/core_functions/core/#Graphs.indegree-Tuple{AbstractGraph,%20Integer}).
 """
-function DBCM(G::T; d_out::Vector=Graphs.outdegree(G), 
-                    d_in::Vector=Graphs.indegree(G), 
+function DBCM(G::T; d_out::Union{Nothing, Vector}=nothing,
+                    d_in::Union{Nothing, Vector}=nothing,
                     precision::Type{N}=Float64, 
                     kwargs...) where {T,N<:AbstractFloat}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
-    length(d_out) == length(d_in) ? nothing : throw(DimensionMismatch("The outdegree and indegree sequences must have the same length"))
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:DBCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if !Graphs.is_directed(G)
@@ -122,13 +121,22 @@ function DBCM(G::T; d_out::Vector=Graphs.outdegree(G),
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
-        (Graphs.nv(G) != length(d_out) || Graphs.nv(G) != length(d_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequence ($(length(d))) do not match")) : nothing
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :DBCM, any(!isnothing, (d_out, d_in)))
+        d_out = isnothing(d_out) ? Graphs.outdegree(G) : d_out
+        d_in  = isnothing(d_in)  ? Graphs.indegree(G) : d_in
+        (Graphs.nv(G) != length(d_out) || Graphs.nv(G) != length(d_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences ($(length(d_out)) and $(length(d_in))) do not match")) : nothing
     end
+    any(isnothing, (d_out, d_in)) && throw(_missing_sequence_error(:DBCM, "`d_out` and `d_in`"))
+    length(d_out) == length(d_in) ? nothing : throw(DimensionMismatch("The outdegree and indegree sequences must have the same length"))
     # coherence checks specific to the degree sequences
     (iszero(length(d_out)) || iszero(length(d_in))) ? throw(ArgumentError("The degree sequences are empty")) : nothing
     (length(d_out) == 1 || length(d_in) ==1 ) ? throw(ArgumentError("The degree sequences only contain a single node")) : nothing
     maximum(d_out) >= length(d_out) ? throw(DomainError("The maximum outdegree in the graph is greater or equal to the number of vertices, this is not allowed")) : nothing
     maximum(d_in)  >= length(d_in)  ? throw(DomainError("The maximum indegree in the graph is greater or equal to the number of vertices, this is not allowed")) : nothing
+    if sum(d_out) != sum(d_in)
+        @warn "The outdegrees sum to $(sum(d_out)) and the indegrees to $(sum(d_in)), but both count the links of the network. No directed graph satisfies these sequences, so the model is infeasible."
+    end
 
     # field generation
     dᵣ, d_ind , dᵣ_ind, f = np_unique_clone(collect(zip(d_out, d_in)), sorted=true)

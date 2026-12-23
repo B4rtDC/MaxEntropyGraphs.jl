@@ -111,13 +111,13 @@ CRWCM{SimpleWeightedGraphs.SimpleWeightedDiGraph{Int64, Float64}, Float64} (16 v
 
 ```
 """
-function CRWCM(G::T;    d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdegree(G) : zeros(Int, Graphs.nv(G)),
-                        d_in::Vector=Graphs.is_directed(G)  ? nonreciprocated_indegree(G)  : zeros(Int, Graphs.nv(G)),
-                        d_rec::Vector=Graphs.is_directed(G) ? reciprocated_degree(G)       : Graphs.degree(G),
-                        s_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outstrength(G) : zeros(Graphs.nv(G)),
-                        s_in::Vector=Graphs.is_directed(G)  ? nonreciprocated_instrength(G)  : zeros(Graphs.nv(G)),
-                        s_rec_out::Vector=Graphs.is_directed(G) ? reciprocated_outstrength(G) : strength(G),
-                        s_rec_in::Vector=Graphs.is_directed(G)  ? reciprocated_instrength(G)  : strength(G),
+function CRWCM(G::T;    d_out::Union{Nothing, Vector}=nothing,
+                        d_in::Union{Nothing, Vector}=nothing,
+                        d_rec::Union{Nothing, Vector}=nothing,
+                        s_out::Union{Nothing, Vector}=nothing,
+                        s_in::Union{Nothing, Vector}=nothing,
+                        s_rec_out::Union{Nothing, Vector}=nothing,
+                        s_rec_in::Union{Nothing, Vector}=nothing,
                         precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:CRWCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
@@ -128,9 +128,20 @@ function CRWCM(G::T;    d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_ou
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
+
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :CRWCM, any(!isnothing, (d_out, d_in, d_rec, s_out, s_in, s_rec_out, s_rec_in)))
+        d_out     = isnothing(d_out)     ? (Graphs.is_directed(G) ? nonreciprocated_outdegree(G)   : zeros(Int, Graphs.nv(G))) : d_out
+        d_in      = isnothing(d_in)      ? (Graphs.is_directed(G) ? nonreciprocated_indegree(G)    : zeros(Int, Graphs.nv(G))) : d_in
+        d_rec     = isnothing(d_rec)     ? (Graphs.is_directed(G) ? reciprocated_degree(G)         : Graphs.degree(G)) : d_rec
+        s_out     = isnothing(s_out)     ? (Graphs.is_directed(G) ? nonreciprocated_outstrength(G) : zeros(Graphs.nv(G))) : s_out
+        s_in      = isnothing(s_in)      ? (Graphs.is_directed(G) ? nonreciprocated_instrength(G)  : zeros(Graphs.nv(G))) : s_in
+        s_rec_out = isnothing(s_rec_out) ? (Graphs.is_directed(G) ? reciprocated_outstrength(G)    : strength(G)) : s_rec_out
+        s_rec_in  = isnothing(s_rec_in)  ? (Graphs.is_directed(G) ? reciprocated_instrength(G)     : strength(G)) : s_rec_in
         Graphs.nv(G) != length(d_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences ($(length(d_out))) do not match")) : nothing
     end
 
+    any(isnothing, (d_out, d_in, d_rec, s_out, s_in, s_rec_out, s_rec_in)) && throw(_missing_sequence_error(:CRWCM, "`d_out`, `d_in`, `d_rec`, `s_out`, `s_in`, `s_rec_out` and `s_rec_in`"))
     # coherence checks specific to the degree/strength sequences
     all(length(d_out) .== (length(d_in), length(d_rec), length(s_out), length(s_in), length(s_rec_out), length(s_rec_in))) ? nothing : throw(DimensionMismatch("The degree and strength sequences must all have the same length"))
     length(d_out) == 0 ? throw(ArgumentError("The degree sequences are empty")) : nothing
@@ -145,7 +156,7 @@ function CRWCM(G::T;    d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_ou
     all((s_in .> 0) .== (d_in .> 0)) ? nothing : throw(DomainError("Inconsistent sequences: with positive weights, s←ᵢ > 0 ⟺ k←ᵢ > 0 must hold for every node"))
     all((s_rec_out .> 0) .== (d_rec .> 0)) && all((s_rec_in .> 0) .== (d_rec .> 0)) ? nothing : throw(DomainError("Inconsistent sequences: with positive weights, s↔ᵢ > 0 ⟺ k↔ᵢ > 0 must hold for every node (in both directions)"))
     if iszero(sum(d_rec))
-        @warn "The reciprocated degree sequence is all zeros: the CRWCM degenerates to a DCReM. Consider using the DCReM instead."
+        @warn "The reciprocated degree sequence is all zeros: every graph of the CRWCM ensemble is free of reciprocated links and the reciprocated parameters are not identified. This is not the same model as the DCReM, which does allow reciprocated links."
     elseif iszero(sum(d_out)) && iszero(sum(d_in))
         @warn "The non-reciprocated degree sequences are all zeros (fully reciprocal network): only the reciprocated parameters are identified."
     end

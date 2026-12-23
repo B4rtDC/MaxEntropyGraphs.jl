@@ -96,10 +96,13 @@ julia> model = UBCM(G)
 UBCM{Graphs.SimpleGraphs.SimpleGraph{Int64}, Float64} (3 vertices, 1 unique degrees, 0.33 compression ratio)
 ```
 
+Self-loops are ignored, with a warning. For a directed graph the degrees are those of its undirected skeleton: a
+reciprocated pair of links counts once.
+
 See also [`Graphs.degree`](https://juliagraphs.org/Graphs.jl/stable/core_functions/core/#Graphs.degree), [`SimpleWeightedGraphs.inneighbors`](https://juliagraphs.org/SimpleWeightedGraphs.jl/stable/api/#Graphs.inneighbors-Tuple{SimpleWeightedDiGraph,%20Integer}).
 """
-function UBCM(G::T; d::Vector=Graphs.degree(G), precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
+function UBCM(G::T; d::Union{Nothing, Vector}=nothing, precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:UBCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if Graphs.is_directed(G)
@@ -110,15 +113,21 @@ function UBCM(G::T; d::Vector=Graphs.degree(G), precision::Type{<:AbstractFloat}
             @warn "The graph is weighted, the UBCM model is unweighted, the weight information will be lost"
         end
 
-        if zero(eltype(d)) ∈ d
-            @warn "The graph has vertices with zero degree, this may lead to convergence issues."
-        end
-
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :UBCM, !isnothing(d))
+        # on a directed graph `Graphs.degree` is in + out and would count a reciprocated pair twice
+        d = isnothing(d) ? _skeleton_degree(G) : d
+
+        if any(iszero, d)
+            @warn "The graph has vertices with zero degree, this may lead to convergence issues."
+        end
+
         Graphs.nv(G) != length(d) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequence ($(length(d))) do not match")) : nothing
     end
+    isnothing(d) && throw(_missing_sequence_error(:UBCM, "`d`"))
     # coherence checks specific to the degree sequence
     length(d) == 0 ? throw(ArgumentError("The degree sequence is empty")) : nothing
     length(d) == 1 ? throw(ArgumentError("The degree sequence has only one degree")) : nothing

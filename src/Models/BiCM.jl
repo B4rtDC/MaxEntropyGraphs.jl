@@ -141,7 +141,7 @@ function BiCM(G::T; d⊥::Union{Nothing, Vector}=nothing,
                     d⊤::Union{Nothing, Vector}=nothing, 
                     precision::Type{N}=Float64, 
                     kwargs...) where {T,N<:AbstractFloat}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:BiCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     
 
     # coherence checks

@@ -335,3 +335,42 @@ function _anderson_memory_ladder(FP!, θ₀::Vector; ftol::Real, maxiters::Int,
         end
     end
 end
+
+
+"""
+    _strip_self_loops(G, model::Symbol, explicit::Bool)
+
+Return the graph `G` without its self-loops, which none of the models can represent: every one of them is
+defined over pairs of *distinct* nodes. The input graph is never modified. A copy is made only when there
+is something to remove, and a warning tells the user that the model does not describe the graph they
+passed. With `explicit = true` (the user supplied constraint sequences) the warning adds that those
+sequences are used as given.
+"""
+function _strip_self_loops(G::Graphs.AbstractGraph, model::Symbol, explicit::Bool)
+    loops = [v for v in Graphs.vertices(G) if Graphs.has_edge(G, v, v)]
+    isempty(loops) && return G
+    @warn "The graph has $(length(loops)) self-loop(s), which the $(model) model cannot represent; they are ignored." *
+          (explicit ? " The degree/strength sequences you passed are used as given, make sure that they do not count self-loops." : "")
+    H = copy(G)
+    for v in loops
+        Graphs.rem_edge!(H, v, v)
+    end
+    return H
+end
+
+
+"""
+    _skeleton_degree(G::Graphs.AbstractGraph)
+
+Degree sequence of the undirected skeleton of `G`: the number of distinct neighbours of each vertex. On a
+directed graph `Graphs.degree` is the in-degree plus the out-degree, which counts a reciprocated pair twice.
+"""
+_skeleton_degree(G::Graphs.AbstractGraph) = Graphs.is_directed(G) ? [length(Graphs.all_neighbors(G, v)) for v in Graphs.vertices(G)] : Graphs.degree(G)
+
+
+"""
+    _missing_sequence_error(model::Symbol, names::String)
+
+The error thrown when a model is built without a graph and without (all of) its constraint sequences.
+"""
+_missing_sequence_error(model::Symbol, names::String) = ArgumentError("The $(model) model needs $(names) when no graph is given")

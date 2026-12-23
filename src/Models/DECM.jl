@@ -113,8 +113,8 @@ Float32
 The degrees are taken from `Graphs.outdegree`/`Graphs.indegree` and the strengths from
 `MaxEntropyGraphs.outstrength`/`MaxEntropyGraphs.instrength` (the `SimpleWeightedGraphs` weighted degrees).
 """
-function DECM(G::T; d_out::Vector=Graphs.outdegree(G), d_in::Vector=Graphs.indegree(G),
-                    s_out::Vector=outstrength(G),      s_in::Vector=instrength(G),
+function DECM(G::T; d_out::Union{Nothing, Vector}=nothing, d_in::Union{Nothing, Vector}=nothing,
+                    s_out::Union{Nothing, Vector}=nothing, s_in::Union{Nothing, Vector}=nothing,
                     precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:DECM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
@@ -126,12 +126,20 @@ function DECM(G::T; d_out::Vector=Graphs.outdegree(G), d_in::Vector=Graphs.indeg
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :DECM, any(!isnothing, (d_out, d_in, s_out, s_in)))
+        d_out = isnothing(d_out) ? Graphs.outdegree(G) : d_out
+        d_in  = isnothing(d_in)  ? Graphs.indegree(G) : d_in
+        s_out = isnothing(s_out) ? outstrength(G) : s_out
+        s_in  = isnothing(s_in)  ? instrength(G) : s_in
+
         Graphs.nv(G) != length(d_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the outdegree sequence ($(length(d_out))) do not match")) : nothing
         Graphs.nv(G) != length(d_in)  ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the indegree sequence ($(length(d_in))) do not match")) : nothing
         Graphs.nv(G) != length(s_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the outstrength sequence ($(length(s_out))) do not match")) : nothing
         Graphs.nv(G) != length(s_in)  ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the instrength sequence ($(length(s_in))) do not match")) : nothing
     end
 
+    any(isnothing, (d_out, d_in, s_out, s_in)) && throw(_missing_sequence_error(:DECM, "`d_out`, `d_in`, `s_out` and `s_in`"))
     # coherence checks specific to the degree/strength sequences
     (iszero(length(d_out)) || iszero(length(d_in)) || iszero(length(s_out)) || iszero(length(s_in))) ? throw(ArgumentError("The degree/strength sequences are empty")) : nothing
     (length(d_out) == 1 || length(d_in) == 1 || length(s_out) == 1 || length(s_in) == 1) ? throw(ArgumentError("The degree/strength sequences only contain a single node")) : nothing
@@ -167,6 +175,15 @@ function DECM(G::T; d_out::Vector=Graphs.outdegree(G), d_in::Vector=Graphs.indeg
     end
     if any(s_in .< d_in)
         @warn "Some in-strengths are smaller than the matching in-degrees; every edge carries an integer weight ≥ 1, so the model is infeasible."
+    end
+
+    # out- and in-sequences count the same links and the same weight. When the totals differ, the likelihood
+    # increases without bound along the gauge direction, so no solver can converge.
+    if sum(d_out) != sum(d_in)
+        @warn "The outdegrees sum to $(sum(d_out)) and the indegrees to $(sum(d_in)), but both count the links of the network. No directed graph satisfies these sequences, so the model is infeasible."
+    end
+    if sum(s_out) != sum(s_in)
+        @warn "The outstrengths sum to $(sum(s_out)) and the instrengths to $(sum(s_in)), but both measure the total weight of the network. No directed graph satisfies these sequences, so the model is infeasible."
     end
 
     # field generation

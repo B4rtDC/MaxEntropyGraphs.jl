@@ -93,6 +93,104 @@ end # module
         end
     end
 
+    @testset "self-loops: constructors" begin
+        rng = M.Xoshiro(1)
+        looped, clean = MathAudit.random_digraph(rng, 9, 0.3, loops=(2, 5)), nothing
+        clean = copy(looped); foreach(v -> Gr.rem_edge!(clean, v, v), (2, 5))
+        wl = SW.SimpleWeightedDiGraph(MathAudit.dense(looped) .* 3.0); wc = SW.SimpleWeightedDiGraph(MathAudit.dense(clean) .* 3.0)
+        ul = SW.SimpleWeightedGraph(max.(MathAudit.dense(looped), MathAudit.dense(looped)')); uc = copy(ul); foreach(v -> Gr.rem_edge!(uc, v, v), (2, 5))
+        cases = ((UBCM, Gr.SimpleGraph(looped), Gr.SimpleGraph(clean), (:d,)), (DBCM, looped, clean, (:d_out, :d_in)),
+                 (RBCM, looped, clean, (:d_out, :d_in, :d_rec)), (UECM, ul, uc, (:d, :s)), (CReM, ul, uc, (:d, :s)),
+                 (DECM, wl, wc, (:d_out, :d_in, :s_out, :s_in)), (DCReM, wl, wc, (:d_out, :d_in, :s_out, :s_in)),
+                 (CRWCM, wl, wc, (:d_out, :d_in, :d_rec, :s_out, :s_in, :s_rec_out, :s_rec_in)))
+        for (model, gl, gc, fields) in cases
+            a = @test_logs (:warn, r"2 self-loop\(s\)") match_mode=:any model(gl)
+            b = model(gc)
+            @test all(f -> getfield(a, f) == getfield(b, f), fields)
+            @test Gr.num_self_loops(a.G) == 0
+            @test Gr.num_self_loops(gl) == 2            # the input is not modified
+            @test typeof(a) == typeof(b)
+        end
+        # explicit sequences are used as given, and the warning says so
+        d = Gr.outdegree(looped)
+        m = @test_logs (:warn, r"used as given") match_mode=:any DBCM(looped, d_out=d, d_in=Gr.indegree(looped))
+        @test m.d_out == d
+        # a node with a self-loop cannot belong to one side of a bipartite graph
+        b = Gr.SimpleGraph(4); for (i,j) in ((1,3), (2,4), (1,1)); Gr.add_edge!(b, i, j); end
+        @test_throws ArgumentError BiCM(b)
+        # an ordinary graph gives no warning
+        @test_logs min_level=Base.CoreLogging.Warn DBCM(clean, d_out=ones(Int, 9), d_in=ones(Int, 9))
+    end
+
+    @testset "self-loops: metrics" begin
+        for seed in 1:3
+            looped = MathAudit.random_digraph(M.Xoshiro(seed), 8, 0.45, loops=(1, 4, 8))
+            A = MathAudit.dense(looped); reference = MathAudit.naive_motifs(A)
+            @test motifs(A) == reference
+            @test [f(A) for f in (M1,M2,M3,M4,M5,M6,M7,M8,M9,M10,M11,M12,M13)] == reference
+            @test [f(looped) for f in (M1,M2,M3,M4,M5,M6,M7,M8,M9,M10,M11,M12,M13)] == reference
+            W = A .* reshape(1.0:64.0, 8, 8); W0 = copy(W); foreach(i -> W0[i,i] = 0, 1:8)
+            @test motif_fluxes(W) == motif_fluxes(W0)
+            @test MaxEntropyGraphs.reciprocity(looped) ≈ MaxEntropyGraphs.reciprocity(A)
+            # the gradient has to ignore the diagonal as well, with every backend
+            offdiag = [i != j for i in 1:8, j in 1:8]; P = 0.1 .+ 0.8 .* A
+            for g in (M.ForwardDiff.gradient(M13, P), M.ReverseDiff.gradient(M13, P), M.Zygote.gradient(M13, P)[1])
+                @test all(iszero, g[.!offdiag])
+                P0 = P .* offdiag
+                @test g[offdiag] ≈ M.ForwardDiff.gradient(M13, P0)[offdiag]
+            end
+        end
+        only_loops = Gr.SimpleDiGraph(3); Gr.add_edge!(only_loops, 1, 1)
+        @test_throws ArgumentError MaxEntropyGraphs.reciprocity(only_loops)
+        # the undirected counts: one link and one self-loop contain neither a triangle nor a wedge
+        pair = Gr.SimpleGraph([1 1; 1 0])
+        @test triangles(pair) == triangles([1 1; 1 0]) == 0
+        web = Gr.SimpleGraph(Gr.SimpleDiGraph(littlerock())); clean = UBCM(web).G
+        @test triangles(web) == triangles(Gr.adjacency_matrix(web)) == triangles(clean)
+        # removing the diagonal may change the type of the matrix, but not the inferred result
+        X = rand(M.Xoshiro(1), 5, 5)
+        @test (@inferred M13(X)) ≈ (@inferred M13(transpose(collect(transpose(X))))) ≈ (@inferred M13(view(X, 1:5, 1:5)))
+        # the published example: one self-loop (19 → 19) made M13 look highly significant
+        food = Gr.SimpleDiGraph(chesapeakebay())
+        @test Gr.num_self_loops(food) == 1
+        @test M13(food) == 0
+    end
+
+    @testset "motif multiplicity" begin
+        # number of ordered triples per occurrence, from every digraph on three nodes
+        factor = zeros(Int, 13)
+        for bits in 0:63
+            g = Gr.SimpleDiGraph(3)
+            for (b, (i,j)) in enumerate(((1,2), (2,1), (1,3), (3,1), (2,3), (3,2))); (bits >> (b-1)) & 1 == 1 && Gr.add_edge!(g, i, j); end
+            c = motifs(MathAudit.dense(g)); k = findfirst(!iszero, c)
+            @test count(!iszero, c) ≤ 1
+            isnothing(k) || (factor[k] = c[k])
+        end
+        @test factor == [2, 1, 1, 2, 1, 2, 1, 2, 3, 1, 2, 1, 6]
+    end
+
+    @testset "directed input of the undirected models" begin
+        g = Gr.SimpleDiGraph(4); for (i,j) in ((1,2), (2,1), (2,3), (4,2)); Gr.add_edge!(g, i, j); end
+        @test (@test_logs (:warn, r"directed") match_mode=:any UBCM(g)).d == [1, 3, 1, 1] # and not [2, 4, 1, 1]
+        w = SW.SimpleWeightedDiGraph(MathAudit.dense(g))
+        for model in (UECM, CReM)
+            @test_throws ArgumentError model(w)
+            @test_throws ArgumentError model(w, d=[1, 3, 1, 1])
+            m = @test_logs (:warn, r"directed") match_mode=:any model(w, d=[1, 3, 1, 1], s=[2, 4, 1, 1])
+            @test m.s == [2, 4, 1, 1]
+        end
+    end
+
+    @testset "constraints that no network satisfies" begin
+        @test_logs (:warn, r"outdegrees sum to 4 and the indegrees to 3") match_mode=:any DBCM(d_out=[2, 1, 1], d_in=[1, 1, 1])
+        @test_logs (:warn, r"outdegrees sum to 4 and the indegrees to 3") match_mode=:any DECM(d_out=[2, 1, 1], d_in=[1, 1, 1], s_out=[2, 1, 1], s_in=[2, 1, 1])
+        @test_logs (:warn, r"outstrengths sum to 5 and the instrengths to 4") match_mode=:any DECM(d_out=[1, 1, 1], d_in=[1, 1, 1], s_out=[3, 1, 1], s_in=[2, 1, 1])
+        for f in (UBCM, DBCM, RBCM, UECM, DECM, CReM, DCReM, CRWCM)
+            @test_throws ArgumentError f(nothing)
+        end
+        @test_throws DimensionMismatch DBCM(Gr.SimpleDiGraph(4), d_out=[1, 1, 1], d_in=[1, 1, 1])
+    end
+
     @testset "projection: the correction covers all pairs" begin
         # No signal, hence nothing to validate. On these sparse graphs almost every pair that co-occurs has a small
         # p-value: v0.8.1 validated 214 of the 219 pairs (seed 1) and 233 of 255 (seed 2) in the bottom layer.

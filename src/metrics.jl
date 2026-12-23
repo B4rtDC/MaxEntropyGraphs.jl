@@ -548,9 +548,11 @@ end
 
 function reciprocity(G::T) where T<:Graphs.AbstractGraph
     Graphs.is_directed(G) || throw(ArgumentError("The graph must be directed for reciprocity-based metrics"))
-    iszero(Graphs.ne(G)) && throw(ArgumentError("The network has no links, reciprocity is undefined"))
+    # a self-loop is not a link between two nodes, so it counts neither as a link nor as a reciprocated one
+    L = count(e -> Graphs.src(e) ≠ Graphs.dst(e), Graphs.edges(G))
+    iszero(L) && throw(ArgumentError("The network has no links, reciprocity is undefined"))
     L_recip = count(e -> Graphs.src(e) ≠ Graphs.dst(e) && Graphs.has_edge(G, Graphs.dst(e), Graphs.src(e)), Graphs.edges(G))
-    return L_recip / Graphs.ne(G)
+    return L_recip / L
 end
 
 
@@ -1010,7 +1012,8 @@ julia> (wedges(G), wedges(MaxEntropyGraphs.Graphs.adjacency_matrix(G)), wedges(m
 function wedges end
 
 function wedges(G::Graphs.SimpleGraph) 
-    d =  Graphs.degree(G)
+    # number of neighbours, without the node itself: a self-loop is not part of any wedge
+    d = [Graphs.degree(G, i) - Graphs.has_edge(G, i, i) for i in Graphs.vertices(G)]
     return sum(d .* (d .- one(eltype(d))) ./ 2)
 end
 
@@ -1043,6 +1046,7 @@ end
     triangles(m::UBCM)
 
 Compute the number of (expected) triangles for an undirected graph. Can be done directly from the graph, based on the adjacency matrix or a UBCM model.
+Self-loops are ignored.
 
 # Arguments
 For the adjacency matrix `A`, the following arguments can be passed:
@@ -1077,7 +1081,7 @@ function triangles(A::T; check_dimensions::Bool=true, check_directed::Bool=true)
         throw(ArgumentError( "The matrix is not symmetrical. Consider using `M13` instead."))
     end
 
-    return _triangles(A)
+    return _triangles(_without_diagonal(A))
 end
 
 # Number of (expected) triangles = tr(A³)/6. For a zero-diagonal matrix every index coincidence in
@@ -1265,17 +1269,32 @@ const directed_graph_motif_functions = [ (a⭠, a⭢, a̲);
                     ]
 const directed_graph_motif_function_names = [Symbol("M$(i)") for i = 1:13]
 
+"""
+    _without_diagonal(A::AbstractMatrix)
+
+`A` with its diagonal (the self-loops) set to zero. Returns `A` itself, without a copy, when the diagonal is
+already zero. The mask is applied by multiplication so that automatic differentiation can trace through it.
+"""
+function _without_diagonal(A::AbstractMatrix)
+    all(i -> iszero(A[i,i]), axes(A,1)) && return A
+    return A .* [i != j for i in axes(A,1), j in axes(A,2)]
+end
+
 # ---- fast matrix reformulation of the directed 3-node motif counts --------------------------------------
 # A motif count is Σ_{i≠j≠k} f₁(i,j)·f₂(j,k)·f₃(k,i) with fₓ ∈ {a⭢, a⭠, a⭤, a̲}. Elementwise these indicators
 # are entries of four matrices built from A and its transpose:
 #   P = A .* (1 .- Aᵀ)      (a⭢, i→j only)          Q = transpose(P)          (a⭠, j→i only)
 #   R = A .* Aᵀ            (a⭤, reciprocated)       Z = (1 .- A) .* (1 .- Aᵀ)  (a̲, absent)
-# A has zero diagonal, so only Z has a nonzero (unit) diagonal. The distinct-index inclusion–exclusion gives
+# With a zero diagonal in A, only Z has a nonzero (unit) diagonal. A self-loop would break that and add terms
+# in which two of the three nodes coincide, so `_without_diagonal` removes it first. The distinct-index inclusion–exclusion gives
 # Σ_{i≠j≠k} F1_ij F2_jk F3_ki = tr(F1 F2 F3) − (a single correction trace at the a̲ factor, if any); no motif
 # has two a̲ factors, so exactly one correction (or none) applies. These forms are BLAS-backed for Float64 and
 # differentiable (ReverseDiff/ForwardDiff/Zygote), serving both the value path and the σₓ gradient path.
 # Proof of equivalence to the naive triple loop: performance/metrics_acceleration.tex §5 (and Table 1 there).
-function _motif_base_matrices(A::AbstractMatrix)
+# The masked matrix can have another type than `A` (for a view or a transpose), so the work is done behind a
+# function barrier, which keeps the return type inferable.
+_motif_base_matrices(A::AbstractMatrix) = _base_matrices(_without_diagonal(A))
+function _base_matrices(A::AbstractMatrix)
     At = transpose(A)
     o  = one(eltype(A))
     P  = A .* (o .- At)
@@ -1360,6 +1379,17 @@ Count all 13 directed 3-node motifs at once, returning the vector `[M1, M2, …,
 
 The four base matrices (`P, Q, R, Z`) are built once and shared across the whole spectrum, so this is faster
 than calling `M1`…`M13` individually (which each rebuild them). Results are identical to the individual methods.
+Self-loops are ignored.
+
+The sums run over **ordered** triples of nodes, so a motif is counted once for every way in which its nodes can be
+relabelled without changing it. Divide by the following factors to obtain the number of node triples that form each
+motif:
+
+| M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 | M10 | M11 | M12 | M13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 1 | 1 | 2 | 1 | 2 | 1 | 2 | 3 | 1 | 2 | 1 | 6 |
+
+The factor cancels in a z-score, but it does not cancel when counts of different motifs are compared.
 
 For the `RBCM` the base matrices are the model's dyadic probability matrices (p⭢, p⭠, p⭤, p∅) rather than
 functions of `Ĝ` (within a dyad `aᵢⱼ` and `aⱼᵢ` are correlated under the RBCM), which makes the result the
@@ -1502,6 +1532,7 @@ true
 """
 function motif_fluxes(W::T) where T<:AbstractMatrix
     size(W,1) == size(W,2) || throw(DimensionMismatch("The weight matrix must be square"))
+    W = _without_diagonal(W) # a self-loop is not part of any 3-node motif
     A = (!iszero).(W) .* one(eltype(W)) # numeric 0/1 support, same eltype as W
     P, R, Z, Pw, Rw = _flux_base_matrices(W, A)
     return _motif_fluxes(P, transpose(P), R, Z, Pw, transpose(Pw), Rw)
@@ -1567,7 +1598,7 @@ end
 
 ## dyad-state machinery for the intensity kernel: state codes 1=:P (i→j only), 2=:Q (j→i only),
 ## 3=:R (both), 4=:Z (absent), and a 4×4×4 lookup mapping every connected state triple to its motif
-## index (0 = disconnected pattern). Precomputing per-pair states/weight-products/link-counts turns
+## index (0 = a disconnected pattern, or another orientation of a motif that is counted elsewhere). Precomputing per-pair states/weight-products/link-counts turns
 ## the O(N³) triple loop into pure array reads (no per-triple hashing, tuple building or symbol
 ## branching), which is a large constant-factor gain (see performance/metrics_benchmarks.jl).
 const _state_code = Dict(:P => 1, :Q => 2, :R => 3, :Z => 4)
@@ -1830,7 +1861,7 @@ function M13(G::T) where T <: Graphs.AbstractGraph
                 # outgoing edges j -> k
                 for k in Graphs.outneighbors(G, j)
                     # verify recipocrated edge k -> j
-                    if k ≠ j && Graphs.has_edge(G, k, j)
+                    if k ≠ j && k ≠ i && Graphs.has_edge(G, k, j)
                         # check edges i -> k and k -> i
                         if Graphs.has_edge(G, i, k) && Graphs.has_edge(G, k, i)
                             res += 1
@@ -1841,7 +1872,7 @@ function M13(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 6 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -1871,7 +1902,7 @@ function M12(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -1901,7 +1932,7 @@ function M11(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -1931,7 +1962,7 @@ function M10(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -1961,7 +1992,7 @@ function M9(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 3 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -1991,7 +2022,7 @@ function M8(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -2021,7 +2052,7 @@ function M7(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2051,7 +2082,7 @@ function M6(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -2081,7 +2112,7 @@ function M5(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2102,6 +2133,7 @@ function M4(G::T) where T <: Graphs.AbstractGraph
     end
 
     # we multiply by two, because by using combinations, we only count half of the wedges
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res * 2
 end
 
@@ -2131,7 +2163,7 @@ function M3(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2161,7 +2193,7 @@ function M2(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2191,7 +2223,7 @@ function M1(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 

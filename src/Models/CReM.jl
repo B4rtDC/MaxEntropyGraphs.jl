@@ -90,22 +90,32 @@ Float32
 
 ```
 """
-function CReM(G::T; d::Vector=Graphs.degree(G), s::Vector=strength(G), precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
+function CReM(G::T; d::Union{Nothing, Vector}=nothing, s::Union{Nothing, Vector}=nothing, precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:CReM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if Graphs.is_directed(G)
+            # The weights of i → j and j → i can be combined in several ways (sum, mean, maximum), and the
+            # degrees and strengths must follow from the SAME choice. `Graphs.degree` and `strength` would mix
+            # two different ones, so the choice is left to the user.
+            (isnothing(d) || isnothing(s)) && throw(ArgumentError("The CReM model is undirected and cannot derive the degrees and strengths of a directed graph, because it does not know how to combine the weights of i → j and j → i. Pass an undirected graph, for example `SimpleWeightedGraph(A + transpose(A))` with `A` the weight matrix, or pass both `d` and `s`."))
             @warn "The graph is directed, the CReM model is undirected, the directional information will be lost"
         end
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :CReM, any(!isnothing, (d, s)))
+        d = isnothing(d) ? Graphs.degree(G) : d
+        s = isnothing(s) ? strength(G) : s
+
         Graphs.nv(G) != length(d) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequence ($(length(d))) do not match")) : nothing
         Graphs.nv(G) != length(s) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the strength sequence ($(length(s))) do not match")) : nothing
         length(d) != length(s) ? throw(DimensionMismatch("The dimensions of the degree ($(length(d))) and the strength sequence ($(length(s))) do not match")) : nothing
     end
 
+    any(isnothing, (d, s)) && throw(_missing_sequence_error(:CReM, "`d` and `s`"))
     # coherence checks specific to the degree/strength sequence
     if any(iszero, d)
         @warn "The graph has vertices with zero degree, this may lead to convergence issues."

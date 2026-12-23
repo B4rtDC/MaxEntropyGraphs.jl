@@ -89,10 +89,10 @@ DCReM{Nothing, Float64} (4 vertices, 3 unique degree pairs, 0.75 compression rat
 
 ```
 """
-function DCReM(G::T;    d_out::Vector=Graphs.outdegree(G),
-                        d_in::Vector=Graphs.indegree(G),
-                        s_out::Vector=strength(G, dir=:out),
-                        s_in::Vector=strength(G, dir=:in),
+function DCReM(G::T;    d_out::Union{Nothing, Vector}=nothing,
+                        d_in::Union{Nothing, Vector}=nothing,
+                        s_out::Union{Nothing, Vector}=nothing,
+                        s_in::Union{Nothing, Vector}=nothing,
                         precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:DCReM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
@@ -104,10 +104,18 @@ function DCReM(G::T;    d_out::Vector=Graphs.outdegree(G),
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :DCReM, any(!isnothing, (d_out, d_in, s_out, s_in)))
+        d_out = isnothing(d_out) ? Graphs.outdegree(G) : d_out
+        d_in  = isnothing(d_in)  ? Graphs.indegree(G) : d_in
+        s_out = isnothing(s_out) ? strength(G, dir=:out) : s_out
+        s_in  = isnothing(s_in)  ? strength(G, dir=:in) : s_in
+
         (Graphs.nv(G) != length(d_out) || Graphs.nv(G) != length(d_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences do not match")) : nothing
         (Graphs.nv(G) != length(s_out) || Graphs.nv(G) != length(s_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the strength sequences do not match")) : nothing
     end
 
+    any(isnothing, (d_out, d_in, s_out, s_in)) && throw(_missing_sequence_error(:DCReM, "`d_out`, `d_in`, `s_out` and `s_in`"))
     # coherence checks specific to the degree/strength sequences
     (length(d_out) == length(d_in) && length(s_out) == length(s_in) && length(d_out) == length(s_out)) ? nothing : throw(DimensionMismatch("The degree and strength sequences must all have the same length"))
     length(d_out) == 0 ? throw(ArgumentError("The degree sequences are empty")) : nothing
