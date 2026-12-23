@@ -7,21 +7,25 @@
 # MaxEntropyGraphs
 The goal of the *MaxEntropyGraphs.jl* package is to group the various maximum-entropy null models for network randomization and make them available to the Julia community in a single package. This work was in part inspired by the [Maximum Entropy Hub](https://meh.imtlucca.it), but unlike the latter, this package works in an integrated way with the existing Julia ecosystem for handling graphs, optimization tools and numerical solvers and groups all models in a single framework.
 
+It is meant for researchers in network science, economics, ecology, social science and related fields who want to know whether a pattern in a network is more than a consequence of the degrees or strengths of its nodes, or who want to reconstruct a network from such partial information.
+
 The package provides the following functionalities:
 * Computing the likelihood maximizing parameters for a broad set of network models: binary and weighted, undirected, directed, bipartite and reciprocity-aware.
 * Sampling of networks from a network ensemble once the parameters have been computed.
-* Analytically computing ensemble averages and their standard deviations, for every model, via the delta method on the expected (bi)adjacency matrix.
+* Analytically computing ensemble averages and their standard deviations, for every model and any differentiable metric, via the delta method on the expected (bi)adjacency matrix, with an estimate of the error of this approximation (`taylor_error`).
+* For the built-in metrics: averages and standard deviations of large networks without a matrix (`metric_mean`, `metric_sigma`), for the main ones also exact.
 * Running motif based analysis: the thirteen directed three-node motifs, their weighted fluxes and intensities, and the bipartite motif families.
 * Bipartite network projections with statistical significance analysis.
 * Reciprocity and triadic diagnostics for directed networks.
 
-Each network model can be solved in different ways, with a fixed-point method typically being the fastest and a Newton-based method being the slowest. Depending on the complexity of the network model, some solvers might not always converge.
+Each network model can be solved in different ways, and the default method is a good first choice. Some networks have no finite solution or are hard to solve. The package then gives a warning or an error, usually with the cause.
 
 
 ### Table of contents
 * [Installation](#installation)
 * [Example usage](#example-usage)
 * [Available models](#available-models)
+* [Related software](#related-software)
 * [Running the tests](#running-the-tests)
 * [Getting help](#getting-help)
 * [Citing](#citing)
@@ -61,6 +65,11 @@ X(A) = sum(A) / 2                  # the metric of interest: the number of edges
 μ, σ = X(model.Ĝ), σₓ(model, X)    # 78.0, 7.095
 ```
 
+The built-in metrics do not need these matrices:
+```julia
+metric_zscore(model, MaxEntropyGraphs.triangles, method=:exact)    # -0.572
+```
+
 ## Available models
 `MaxEntropyGraphs.jl` is intended to do *network randomization*. The specific kind of network to randomize and the properties to preserve defines the model you need. 
 Sometimes multiple models might be applicable. In that case, you can use information theory-based metrics to help make an informed decision. 
@@ -83,6 +92,9 @@ The package currently implements the following models (see the [Models](https://
 | **DCReM** | directed, weighted (continuous) | out-/in-strength sequences, conditional on a DBCM topology |
 | **CRWCM** | directed, weighted (continuous) | reciprocal strength sequences, conditional on an RBCM topology |
 
+## Related software
+[NEMtropy](https://github.com/nicoloval/NEMtropy) (Python) solves many of the same models, and it has a weighted bipartite model that this package does not have. [NuMeTriS](https://github.com/MarsMDK/NuMeTriS) (Python) covers the models with reciprocity. `MaxEntropyGraphs.jl` brings these models together for the Julia ecosystem and adds standard deviations of metrics without sampling, for any differentiable metric. The results are compared with those of both packages in [`performance`](performance/readme.md).
+
 ## Running the tests
 To run the test suite, activate the package environment and call `Pkg.test`:
 ```julia
@@ -94,8 +106,7 @@ The tests also run automatically on every push and pull request via GitHub Actio
 ## Getting help
 * Documentation: <https://B4rtDC.github.io/MaxEntropyGraphs.jl/stable/>
 * Theory: the [syllabus](https://B4rtDC.github.io/MaxEntropyGraphs.jl/stable/syllabus/) explains the models from the beginning, with examples, exercises and solutions
-* Questions and discussion: [GitHub Discussions](https://github.com/B4rtDC/MaxEntropyGraphs.jl/discussions)
-* Bug reports and feature requests: [GitHub Issues](https://github.com/B4rtDC/MaxEntropyGraphs.jl/issues)
+* Questions, bug reports and feature requests: [GitHub Issues](https://github.com/B4rtDC/MaxEntropyGraphs.jl/issues)
 * Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## Citing

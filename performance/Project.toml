@@ -10,7 +10,7 @@ StatsPlots = "f3b207a7-027a-5e70-b257-86293d7955fd"
 
 # Julia 1.10 LTS is the package's minimum supported version (the CI matrix covers
 # 1.10, 1.11 and 1.12). It is the correctness floor, not the benchmark target: the
-# numbers reported in the paper were produced on Julia 1.12.6 (see ../NOTES.md), so a
+# numbers reported in the paper were produced on Julia 1.12.6 (see NOTES.md), so a
 # reviewer reproducing them should use 1.12.6. The harness runs on any of 1.10 to 1.12.
 [compat]
 BenchmarkTools = "1"

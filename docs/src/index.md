@@ -7,11 +7,11 @@ The goal of the *MaxEntropyGraphs.jl* package is to group the various maximum-en
 The package provides the following functionalities:
 * Computing the likelihood maximizing parameters for a broad set of network models (cf. `Models` section of the documentation).
 * Sampling of networks from a network ensemble once the parameters have been computed.
-* Analytically computing ensemble averages and their standard deviations (for a subset of models).
-* Running motif based analysis (for a subset of models).
-* Bipartite network projections with statistical significance analysis (for a subset of models).
+* Analytically computing ensemble averages and their standard deviations for every model, with an estimate of the error of this approximation. For the built-in metrics, large networks do not need any matrix.
+* Running motif based analysis for directed and bipartite networks.
+* Bipartite network projections with statistical significance analysis.
 
-Each network models can be solved in different ways, with a fixed-point method typically being the fastest and a Newton-based method being the slowest. Depending on the complexity of the network model, some solvers might not always converge.
+Each network model can be solved in different ways, and the default method is a good first choice. Some networks have no finite solution or are hard to solve. The package then gives a warning or an error, usually with [the cause](./models.md).
 
 The theory behind the models is explained in the [syllabus](./syllabus.md), with worked examples and exercises. Common usage for each model is given in the [Models](./models.md) section. For additional use cases, check the specific model page or the API reference.
 
@@ -97,7 +97,7 @@ When using this package for your scientific research please consider citing it; 
   title        = {{MaxEntropyGraphs.jl}},
   year         = {2026},
   publisher    = {Zenodo},
-  version      = {v0.5.3},
+  version      = {v0.9.0},
   doi          = {10.5281/zenodo.8314609},
   url          = {https://github.com/B4rtDC/MaxEntropyGraphs.jl}
 }
