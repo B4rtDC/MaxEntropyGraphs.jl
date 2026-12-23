@@ -116,6 +116,11 @@ numbers("ch07") do
         end
         λ = recipe_eigenvalues(m)
         @assert all(x -> -1 < x < 1, λ)                                        # theorem on the convergence of the recipe
+        θ = 3 .* randn(Xoshiro(1), length(m.θᵣ)); L = [L_UBCM_reduced(θ, m.dᵣ, m.f)]                         # half steps never go down
+        for _ in 1:50
+            θ .= (θ .+ UBCM_reduced_iter!(copy(θ), m.dᵣ, m.f, zero(θ), zero(θ))) ./ 2; push!(L, L_UBCM_reduced(θ, m.dᵣ, m.f))
+        end
+        @assert all(diff(L) .>= -1e-9)
         val!("$name-eig-min", minimum(λ)); val!("$name-eig-max", maximum(λ))
     end
     val!("sparse-eig-half", (1 + minimum(recipe_eigenvalues(sparse_model))) / 2); val!("karate-eig-half", (1 + maximum(recipe_eigenvalues(karate_model))) / 2)
@@ -136,14 +141,24 @@ numbers("ch07") do
         _, s = solve_model!(m, method=:fixedpoint, maxiters=20_000)
         val!("uecm-its-$factor", s.iterations); factor == 1 && val!("uecm-res", texsci(constraint_residual(m, relative=true); digits=0))
     end
-    # very large weights: "success" with a wrong solution
+    # very large weights: the optimiser alone reports success for a wrong solution
     m = UECM(SimpleWeightedGraphs.SimpleWeightedGraph(1e7 .* Matrix(Gr.weights(U))))
-    _, s = solve_model!(m, method=:BFGS, analytical_gradient=true)
-    @assert MaxEntropyGraphs.Optimization.SciMLBase.successful_retcode(s.retcode) && constraint_residual(m, relative=true) > 2     # "wrong by several times"
+    let O = MaxEntropyGraphs.Optimization, u = length(m.dᵣ), x = zeros(u), y = zeros(u)
+        gradient!(G, θ, p) = MaxEntropyGraphs.∇L_UECM_reduced_minus!(G, θ, m.dᵣ, m.sᵣ, m.f, x, y, u)
+        f = O.OptimizationFunction((θ, p) -> -L_UECM_reduced(θ, m.dᵣ, m.sᵣ, m.f, u), O.AutoZygote(); grad=gradient!)
+        lower = [fill(-Inf, u); [n > 1 ? 1e-10 : -Inf for n in m.f]]
+        s = O.solve(O.OptimizationProblem(f, initial_guess(m); lb=lower, ub=fill(Inf, 2u)), MaxEntropyGraphs.backtracking_optimization_methods[:BFGS]; maxiters=1000)
+        @assert O.SciMLBase.successful_retcode(s.retcode)
+        m.θᵣ .= s.u; m.status[:params_computed] = true
+    end
+    @assert constraint_residual(m, relative=true) > 2     # "wrong by several times"
     val!("uecm-wrong", constraint_residual(m, relative=true); digits=1); val!("uecm-L-bfgs", L_UECM_reduced(m); digits=0)
     _, s = solve_model!(m, method=:Newton)
     val!("uecm-L-newton", L_UECM_reduced(m); digits=0)
     val!("uecm-newton", texsci(constraint_residual(m, relative=true); digits=0))
+    solve_model!(m, method=:BFGS, analytical_gradient=true)                                  # the package checks and repeats
+    @assert constraint_residual(m, relative=true) < 1e-5
+    val!("uecm-scaled", texsci(constraint_residual(m, relative=true); digits=0))
     # one-parameter example: all pairs have the mean weight 9
     y = 0.5; @assert 0.5^2 / (1 - 0.5^2) ≈ 1/3 && y * 9 / (1/3) == 13.5
 
@@ -203,10 +218,16 @@ numbers("ch07") do
     limit = 36 * (0.25 * log(0.25) + 0.75 * log(0.75))                         # 36 pairs of rim nodes with p = 1/4
     val!("wheel-L", limit; digits=4); val!("wheel-rim", log(3) / 2; digits=4)
     m = UBCM(wheel); solve_model!(m, ftol=1e-10); @assert abs(L_UBCM_reduced(m) - limit) < 1e-6 && abs(m.θᵣ[1] - log(3)/2) < 1e-6
-    # a wheel of six nodes: the fixed-point method gives an error, BFGS a good solution
-    six = UBCM(Gr.wheel_graph(6)); failed = try solve_model!(six); false catch e; e isa MaxEntropyGraphs.ConvergenceError end
-    solve_model!(six, method=:BFGS); @assert failed && constraint_residual(six, relative=true) < 1e-7
-    val!("wheel6-res", texsci(constraint_residual(six, relative=true); digits=0))
+    # a nested network: the fixed-point method and BFGS give an error, a larger tolerance a usable solution
+    nested = Gr.SimpleGraph(40); for i in 1:40, j in i+1:40; i + j > 40 && Gr.add_edge!(nested, i, j); end
+    for method in (:fixedpoint, :BFGS)
+        failed = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
+            try solve_model!(UBCM(nested); method); false catch e; e isa MaxEntropyGraphs.ConvergenceError end
+        end
+        @assert failed
+    end
+    m = UBCM(nested); solve_model!(m, ftol=1e-3)
+    val!("nested-res", texsci(constraint_residual(m, relative=true); digits=0))
     # triangle with a tail at each corner (exercise): 3 links certain, 3 impossible, the other nine 1/3
     corner = Gr.SimpleGraph(6); foreach(((i, j),) -> Gr.add_edge!(corner, i, j), ((1, 2), (1, 3), (2, 3), (1, 4), (2, 5), (3, 6)))
     m = UBCM(corner); solve_model!(m, method=:BFGS); G6 = Ĝ(m); cL = 9 * (log(1/3) / 3 + 2log(2/3) / 3)

@@ -69,11 +69,11 @@ rhesus_binary() = Graphs.SimpleDiGraph(rhesus())
 rhesus_undirected() = SimpleWeightedGraphs.SimpleWeightedGraph(rhesus()) # undirected, integer weights
 # `corporateclub()` is the bipartite example
 
-"Solve a binary model for a sampled network; for the few that the default method cannot solve, use BFGS"
+"Solve a binary model for a sampled network; if the default method fails (possible if many links are certain), use BFGS"
 function fitted(Model, G)
     m = Model(G)
     try
-        solve_model!(m)
+        Base.CoreLogging.with_logger(() -> solve_model!(m), Base.CoreLogging.NullLogger())
     catch
         m = Model(G); solve_model!(m, method=:BFGS)
     end

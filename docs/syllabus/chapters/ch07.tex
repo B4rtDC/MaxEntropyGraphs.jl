@@ -159,7 +159,7 @@ The matrix $D^{-1}\Sigma$ has the same eigenvalues as the symmetric matrix $D^{-
 The last step uses $1-p_{ij}<1$ and $\sum_{j\neq i}p_{ij}=\obs{k}_i$. In the other direction, $v^{\mathsf T} \Sigma v=0$ requires $v_i+v_j=0$ for all pairs, because $0<p_{ij}<1$. With three or more nodes this is only possible for $v=0$. So the eigenvalues of $D^{-1}\Sigma$ lie strictly between 0 and 2, and those of $I-D^{-1}\Sigma$ between $-1$ and $1$.
 \end{proof}
 
-For the DBCM and the BiCM the same argument gives the same limits, with one exception: they have an eigenvalue equal to 1, which \cref{sec:gauge} explains. The RBCM has this eigenvalue as well, and in this model the limit $-1$ can also be reached. The contribution of a dyad to $v^{\mathsf T} \Sigma v$ is now the variance of a variable $Y$ with a different value in each state of the dyad, and the last step of the proof becomes $\Var[Y]\le\avg{Y^2}$. The two sides are equal if $\avg{Y}=0$. This is possible for all dyads at the same time, for example if all nodes have the same three degrees, with one-way and reciprocated links both present. The recipe then jumps between two points and does not converge. For such a network, use BFGS or Newton's method.
+For the DBCM and the BiCM the same argument gives the same limits, with one exception: they have an eigenvalue equal to 1, which \cref{sec:gauge} explains. The RBCM has this eigenvalue as well, and in this model the limit $-1$ can also be reached. The contribution of a dyad to $v^{\mathsf T} \Sigma v$ is now the variance of a variable $Y$ with a different value in each state of the dyad, and the last step of the proof becomes $\Var[Y]\le\avg{Y^2}$. The two sides are equal if $\avg{Y}=0$. This is possible for all dyads at the same time, for example if all nodes have the same three degrees, with one-way and reciprocated links both present. The recipe then jumps between two points and does not converge. Half steps repair this (\cref{prop:ch07-half}).
 
 The theorem says that the recipe converges, not that it is fast. A network in which all nodes have the same degree shows the two slow cases. Let all probabilities be $p$ and let all parameters have the same error. Then the eigenvalue is $2p-1$ (\cref{ex:ch07-damping}).
 \begin{itemize}
@@ -193,11 +193,28 @@ In the karate club the eigenvalues range from \val{ch07:karate-eig-min} to \val{
 \end{figure}
 
 \subsection{Acceleration}
-The oscillation in sparse networks suggests to take \emph{half steps}: use the average of the old and the new parameters. An eigenvalue $\lambda$ then becomes $\frac12(1+\lambda)$. This turns $\val{ch07:sparse-eig-min}$ into $\val{ch07:sparse-eig-half}$, but also $\val{ch07:karate-eig-max}$ into $\val{ch07:karate-eig-half}$. It helps one network and harms the other.
+The oscillation in sparse networks suggests to take \emph{half steps}: use the average of the old and the new parameters. An eigenvalue $\lambda$ then becomes $\frac12(1+\lambda)$. This turns $\val{ch07:sparse-eig-min}$ into $\val{ch07:sparse-eig-half}$, but also $\val{ch07:karate-eig-max}$ into $\val{ch07:karate-eig-half}$. It helps one network and harms the other. But half steps have a property that the full recipe does not have.
+
+\begin{proposition}[half steps never go down]\label{prop:ch07-half}
+In the UBCM, the half step $\theta_i^{\mathrm{new}}=\theta_i+\frac12\ln(\avg{k_i}/\obs{k}_i)$ never decreases the log-likelihood, from any starting point. The likelihood stays the same only at the solution.
+\end{proposition}
+\begin{proof}
+Let $\theta$ be the current point, with $x_i=e^{-\theta_i}$, probabilities $p_{ij}$ and expected degrees $\avg{k_i}$. Let $\theta'$ be another point, with $x_i'=e^{-\theta_i'}$ and $\Delta_i=\theta_i'-\theta_i$. Two inequalities separate the parameters. The logarithm lies below its tangent, $\ln(1+u')\le\ln(1+u)+(u'-u)/(1+u)$. And $ab\le\frac12(a^2+b^2)$, with $a=x_i'/x_i$ and $b=x_j'/x_j$. For $u=x_ix_j$ we have $u/(1+u)=p_{ij}$, so together they give
+\[
+  \ln(1+x_i'x_j')\le\ln(1+x_ix_j)+p_{ij}\left(\tfrac12e^{-2\Delta_i}+\tfrac12e^{-2\Delta_j}-1\right).
+\]
+Sum over all pairs:
+\[
+  \Lik(\theta')\ge\Lik(\theta)-\sum_i\left[\obs{k}_i\Delta_i+\tfrac12\avg{k_i}\left(e^{-2\Delta_i}-1\right)\right].
+\]
+The right-hand side is a sum of functions of one variable. It is largest if $\obs{k}_i=\avg{k_i}e^{-2\Delta_i}$, which is the half step. For $\Delta=0$ it is equal to $\Lik(\theta)$, so its maximum is at least $\Lik(\theta)$, and larger if the half step moves at all.
+\end{proof}
+
+This technique is called \emph{minorise-maximise}: maximise a simple function that lies below the likelihood and touches it at the current point. The same proof works for the DBCM, the RBCM and the bipartite models, because their pair terms are also logarithms of 1 plus a sum of products of two fitnesses. The half step has no eigenvalue below 0, so it cannot jump between two points.
 
 \emph{Anderson acceleration} \cite{walker2011anderson} uses the history of the iterations. Let the recipe turn the point $\theta_t$ into $g_t$, and let $f_t=g_t-\theta_t$ be the change. We look for weights $w_0,\dots,w_h$ with sum 1 for which the combined change $\sum_lw_lf_{t-l}$ is as small as possible. This is a least-squares problem with a few unknowns. The next point is $\sum_lw_lg_{t-l}$. If the recipe were exactly linear, then the change at a combination of points would be the same combination of the changes. So we search, among all combinations of recent points, for the one that comes closest to a fixed point. With one unknown parameter and $h=1$, this draws a straight line through the last two changes and takes the point where the line is zero. For the sparse network, the number of iterations until the largest relative residual is $10^{-10}$ falls from \val{ch07:its-sparse-plain} to \val{ch07:its-sparse-anderson}. For the karate club it falls from \val{ch07:its-karate-plain} to \val{ch07:its-karate-anderson}. The cost per iteration is almost the same as for the recipe alone.
 
-Acceleration can fail. If the recent changes are almost linearly dependent, the least-squares problem has no stable solution. The remedy is to keep a shorter history. The package does this automatically.
+Acceleration can fail. If the recent changes are almost linearly dependent, the least-squares problem has no stable solution. The remedy is to keep a shorter history. If that does not help either, half steps without acceleration are a slow but safe last resort. The package tries these options automatically, in this order.
 
 \begin{injulia}[the recipe in a few lines]
 \begin{jl}
@@ -354,7 +371,7 @@ limit & $-\infty$ & \val{ch07:wheel-rim} & 0.2500 & 0 & \val{ch07:wheel-L} \\
 \end{tabular}
 \end{table}
 
-A solver can also give up. For a wheel of six nodes, \code{:fixedpoint} ends with the error that it did not converge, while \code{:BFGS} reaches a relative residual of $\val{ch07:wheel6-res}$.
+A solver can also give up. Take 40 nodes and link $i$ and $j$ if $i+j>40$. This network is \emph{nested}: the neighbours of a node are also neighbours of every node with a larger degree. All links are certain and all other pairs are impossible, so all parameters are infinite. \code{:fixedpoint} ends with an error, and a warning names a node that is linked to all others. BFGS reports success, but its solution does not reproduce the degrees, so the package rejects it. With the tolerance \code{ftol=1e-3}, \code{:fixedpoint} returns a solution with a relative residual of $\val{ch07:nested-res}$.
 
 The parameter of the hub only tells us when the solver stopped. Everything else converges: the other parameters, the probabilities and the likelihood. This is the general pattern. The cases that occur in practice are the following.
 
@@ -421,7 +438,9 @@ The gradient-based methods (BFGS, L-BFGS, Newton) can also stop because the \emp
 The likelihood depends on the \emph{square} of the residuals. For the karate club, BFGS with a relative tolerance of $10^{-4}$ on the likelihood stops when $\Lik$ is $\val{ch07:rel4-dL}$ below its maximum. The largest error of a degree is then $\val{ch07:rel4-res}$. There is also a limit to what the likelihood can show. A computer stores numbers with about 16 digits, so $\Lik=\val{ch07:karate-L}$ is known up to a few times $10^{-14}$. By \cref{eq:ch07-flat}, residuals below about $10^{-7}$ do not change it visibly. To do better, a solver must look at the residuals themselves. In the package, the keyword \code{g\_tol} sets a tolerance on them for the gradient-based methods.
 
 \begin{pitfall}[``converged'' does not mean ``correct'']
-Multiply the weights of the rhesus macaques by $10^7$, as if grooming were recorded in a much smaller unit, and fit the UECM with BFGS. The method reports success. The largest relative residual is \val{ch07:uecm-wrong}: some expected value is wrong by several times its observed value. The method stopped because its last steps did not change anything any more, although the residuals were still large. It is far from the maximum: its log-likelihood is $\val{ch07:uecm-L-bfgs}$, and Newton's method reaches $\val{ch07:uecm-L-newton}$ with a relative residual of $\val{ch07:uecm-newton}$. The message of a solver tells you why it stopped. Only the residual tells you whether the solution is correct. Compute it after every solve.
+Multiply the weights of the rhesus macaques by $10^7$, as if grooming were recorded in a much smaller unit, and let BFGS maximise the likelihood of the UECM. The optimiser reports success. The largest relative residual is \val{ch07:uecm-wrong}: some expected value is wrong by several times its observed value. The method stopped because its last steps did not change anything any more, although the residuals were still large. It is far from the maximum: its log-likelihood is $\val{ch07:uecm-L-bfgs}$, and Newton's method reaches $\val{ch07:uecm-L-newton}$ with a relative residual of $\val{ch07:uecm-newton}$. The message of a solver tells you why it stopped. Only the residual tells you whether the solution is correct. Compute it after every solve.
+
+The cause is a matter of units. The parameters $\beta$ are of the order of one over the mean weight, here $10^7$ times smaller than before, while the derivatives with respect to $\beta$ are as large as the strengths. Once the $\beta$ are small, a step in the direction of the gradient is far too long and leaves the domain of the model. The optimiser halves the step again and again, gives up before it is short enough, sees no change and takes this for convergence. The cure has two parts: measure $\beta$ in units of one over the mean weight, and start from values of that size, for example $\beta_i=\obs{k}_i/(2\obs{s}_i)$. All parameters are then of order 1, at the start and at the solution. For all models, the package computes the residual of a solution found with BFGS or Newton's method. If it is too large for the UECM or the DECM, the package solves the model again in these units and from this starting point, which gives a relative residual of $\val{ch07:uecm-scaled}$ here. If the residual is still too large, you get a warning or an error.
 \end{pitfall}
 
 \begin{injulia}[solve and check]
@@ -471,7 +490,7 @@ This leads to the following procedure.
 \begin{itemize}
   \item The derivatives of $\Lik$ are the residuals $\avg{C_a}-\obs{C}_a$, and its Hessian is $-\Sigma$, minus the covariance matrix of the constraints. $\Lik$ is concave, so there is one model, whatever the starting point.
   \item Nodes with equal constraints have equal parameters. The number of equations is the number of classes, for the UBCM less than $2\sqrt L$.
-  \item Newton's method solves $\Sigma\Delta=r$. The recipe $\theta_i\to\theta_i+\ln(\avg{k_i}/\obs{k}_i)$ needs no matrix. For the UBCM, the DBCM and the BiCM it converges, slowly if the network is very sparse or very dense, and Anderson acceleration repairs this. For the RBCM it can oscillate in very regular networks. For integer weights it fails, and coordinate ascent takes its place.
+  \item Newton's method solves $\Sigma\Delta=r$. The recipe $\theta_i\to\theta_i+\ln(\avg{k_i}/\obs{k}_i)$ needs no matrix. For the UBCM, the DBCM and the BiCM it converges, slowly if the network is very sparse or very dense, and Anderson acceleration repairs this. For the RBCM it can oscillate in very regular networks, which half steps repair. For integer weights it fails, and coordinate ascent takes its place.
   \item A shift of the parameters changes nothing if and only if the corresponding weighted sum of the constraints is the same in all networks. There is one such shift in the DBCM, RBCM, BiCM and DCReM, two in the DBiCM, DECM and CRWCM, and none in the UBCM, UECM and CReM.
   \item If the constraints lie on the edge of what is possible, some parameters diverge. The probabilities converge, the diverging parameters have no meaning.
   \item Judge every solution by its constraint residual.

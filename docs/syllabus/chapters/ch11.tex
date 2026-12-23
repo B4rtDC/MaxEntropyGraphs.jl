@@ -226,7 +226,7 @@ end
 B = 500
 p = (1 + count(Λ(g) >= Λ(G) for g in rand(dbcm, B))) / (B + 1)
 \end{jl}
-\code{G} and \code{dbcm} are those of the previous fragment. For some networks the default method may not converge. Then try \code{solve\_model!(large, method=:BFGS)}. A few sampled networks have no reciprocated links. The package then warns that the reciprocated degrees are all zero. This is not an error, and the value of $\Lambda$ is still correct.
+\code{G} and \code{dbcm} are those of the previous fragment. If many links are certain, the default method may not converge (\cref{ch:solving}). Then use \code{solve\_model!(large, method=:BFGS)}. A few sampled networks have no reciprocated links. The package then warns that the reciprocated degrees are all zero. This is not an error, and the value of $\Lambda$ is still correct.
 \end{injulia}
 
 \begin{figure}[ht]
