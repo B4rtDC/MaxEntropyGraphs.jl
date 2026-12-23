@@ -15,6 +15,12 @@ metric_sigma
 metric_zscore
 ```
 
+## Error of the first-order approximation
+See [How large is the error?](@ref taylor_error_section) for the background.
+```@docs
+taylor_error
+```
+
 ## Sampling
 ```@docs
 MaxEntropyGraphs.ensemble_zscores

@@ -70,7 +70,50 @@ In other cases `σₓ` can be wrong in both directions:
 * **Reciprocated links and motifs under the RBCM and the CRWCM.** `σₓ` differentiates with respect to ``a_{ij}`` and evaluates products ``a_{ij}a_{ji}`` as ``\left< a_{ij} \right>\left< a_{ji} \right>``. For the rhesus macaques network the results lie between 0.3 and 6 times the correct value.
 * **Powers of a single weight.** For the sum of the squared weights under the CReM (same network), `σₓ` returns 4,404 and a sample of 20,000 networks 11,698.
 
-For reciprocated links, wedges, triangles and motifs, `metric_sigma(model, X, method=:exact)` returns the [exact standard deviation](@ref matrix_free). In the other cases, and whenever a z-score is close to the threshold you use, check the result with [a sample](simulated.md).
+For reciprocated links, wedges, triangles and motifs, `metric_sigma(model, X, method=:exact)` returns the [exact standard deviation](@ref matrix_free). In the other cases, and whenever a z-score is close to the threshold you use, estimate the error with [`taylor_error`](@ref) (next section) or check the result with [a sample](simulated.md).
+
+### [How large is the error?](@id taylor_error_section)
+The analytical method uses the Taylor series of ``X`` around the expected matrix, cut off after the first order:
+
+```math
+X(G) = \underbrace{X\left(\left<G\right>\right)}_{\text{plug-in value}} + \underbrace{\sum_{i,j} \frac{\partial X}{\partial g_{ij}} \left(g_{ij} - \left<g_{ij}\right>\right)}_{L,\ \text{first order}} + \underbrace{R(G)}_{\text{all higher orders}}
+```
+
+The remainder ``R`` causes both errors: ``\left<X\right> - X(\left<G\right>) = \left<R\right>``, and ``\sigma[X]`` differs from ``\sigma[L]``, which is the result of `σₓ`. [`taylor_error`](@ref) estimates both:
+
+```julia
+model = UBCM(MaxEntropyGraphs.Graphs.smallgraph(:karate))
+solve_model!(model); set_Ĝ!(model); set_σ!(model)
+taylor_error(model, A -> ANND(A, 12))
+# (plugin = 10.07, bias = -2.6 ± 0.2, σ_delta = 5.46, σ = 6.8 ± 0.1), abbreviated
+```
+
+It draws networks (1,000 by default) and evaluates ``X`` and ``L`` for each of them. The mean of ``L`` is zero and its variance is known from the model. This makes ``L`` a *control variate*: with the regression slope ``\beta`` of ``X`` on ``L`` and the residuals ``r``, the estimates are
+
+```math
+\left<X\right> \approx \overline{X} - \beta \overline{L}, \qquad \sigma^{2}[X] \approx s_{r}^{2} + \beta^{2} \sigma^{2}[L]
+```
+
+Only the part of ``X`` that is not linear has to be learned from the sample. If ``L`` explains less than half of the variance of ``X``, the second formula has no advantage, and `σ` is the standard deviation of the sample. If the variance of ``L`` in the sample differs from its known value, the sample misses rare networks that matter for ``L``. The function then gives a warning and returns the results of an ordinary sample.
+
+The table compares the first order and the corrected values (from 2,000 networks) with a sample of 20,000 networks. All values are mean ± standard deviation of the metric:
+
+| Metric | Model, network | First order | Corrected | Large sample |
+|:--- |:--- | ---:| ---:| ---:|
+| `ANND` of node 12 (degree 1) | UBCM, karate club | 10.07 ± 5.46 | 7.31 ± 6.77 | 7.30 ± 6.82 |
+| `squares` | UBCM, karate club | 45.6 ± 15.0 | 45.9 ± 20.3 | 46.0 ± 20.3 |
+| `reciprocity` | DBCM, Maspalomas | 0.112 ± 0.032 | 0.111 ± 0.045 | 0.110 ± 0.045 |
+| `reciprocity` | RBCM, rhesus macaques | 0.563 ± 0.045 | 0.756 ± 0.041 | 0.756 ± 0.041 |
+| triples of persons with a common club (``V_3``) | BiCM, corporate club | 1,794 ± 405 | 1,962 ± 412 | 1,961 ± 414 |
+| sum of the squared weights | CReM, rhesus macaques | 7,581 ± 4,404 | 19,220 ± 10,760 | 19,410 ± 11,700 |
+
+If ``X`` is almost linear, the estimate is much more precise than an ordinary sample of the same size. For the ``V_3`` motif of the table, an ordinary sample needs 24 times as many networks for the same precision of the mean. If the linear part explains little, as for `M9` under the RBCM, the estimate is as precise as that of an ordinary sample, and a warning tells that the first-order result has no value for this metric.
+
+The first row of the table needs an explanation. In 35 % of the networks, node 12 has no link, and its `ANND` is then set to 0. This causes the negative bias: in the other networks, the mean is 11.2.
+
+With `method=:second_order`, the function only adds the second order of the series. It draws no networks, and it is exact on average for metrics that are sums of products of two independent entries. In other cases it can mislead. For the `ANND` of node 12 it returns a bias of about +1.2, whereas the true one is -2.8: a series around the expected matrix does not see the jump to 0 for a node without links. For metrics with squares of entries or degrees, `σ` can be much too small, because the squared deviation of a single dyad is left out. Use this method as a quick check, not as a correction.
+
+The two functions complement each other. `metric_sigma(model, X, method=:exact)` is exact and handles large networks, but only knows [a list of metrics](@ref metric_sigma). For the motifs of the bipartite models, such as ``V_3`` in the table, [`Vn_sigma`](@ref) is exact. `taylor_error` accepts any differentiable metric and needs the matrices with ``N^2`` entries.
 
 ## [Without matrices](@id matrix_free)
 `σₓ` works for any differentiable metric, but it needs matrices with ``N^2`` entries. For the built-in metrics, [`metric_mean`](@ref), [`metric_sigma`](@ref) and [`metric_zscore`](@ref) only need a solved model:

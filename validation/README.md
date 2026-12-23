@@ -80,6 +80,11 @@ The exact standard deviations of triangles, wedges and the 13 motifs against 20,
 maspalomas), RBCM and CRWCM (rhesus). Mean and variance agree within 4.5 standard errors, and the first-order value is never above the exact one. The
 formulas themselves are checked in `test/variance.jl` against a complete enumeration of all graphs with 5 nodes and all digraphs with 4 nodes.
 
+### `taylor_error.jl` — estimated error of the first-order approximation (v0.9.0) — ALL PASS (15)
+`taylor_error` with 2,000 networks against ordinary samples of 20,000 networks, for all ten models: `ANND`, squares, reciprocity, motifs, `V₃`, directed
+two-step paths and sums of squared weights. The corrected mean and standard deviation agree within 4.5 standard errors. The first-order values are up to 90 times
+too large (the mean of `M9` under the RBCM) and 4.6 times too small (the standard deviation of the squared weights under the CRWCM).
+
 ### `undirected_dyad_factor.jl` — the within-dyad covariance bug (FIXED in v0.6.0) — ALL PASS (14/14)
 Confirmed (UBCM karate 20k samples; UECM/CReM binary layers on symmetrised rhesus, 10k):
 the pre-0.6.0 `σₓ` omitted the cross-term `sum((σ.^2).*∇X.*∇X')` required because a_ij ≡ a_ji.

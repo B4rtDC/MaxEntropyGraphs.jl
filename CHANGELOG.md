@@ -50,6 +50,9 @@ findings, with evidence, is in `validation/math_audit.md`.
     `σₓ` can be several times too small or too large there, and `metric_sigma` uses the states of the dyads instead.
   - `method=:exact` gives the exact standard deviation of wedges, triangles, motifs and reciprocated links.
   - With `gradient=(i, j) -> …` you supply the derivatives of any other metric.
+- **`taylor_error`** estimates the error of `X(m.Ĝ)` and `σₓ(m, X)`, which come from a Taylor series that is cut off after the first order. It
+  returns the bias of the expected value and the corrected standard deviation, both with a standard error, for any differentiable metric and
+  all ten models. If the metric is almost linear, this takes far fewer networks than an ordinary sample.
 - `reciprocated_links`: the number of links that are reciprocated.
 - `AIC`, `AICc` and `BIC` accept `identifiable=true`, which leaves out redundant parameters and parameters that are fixed by
   a constraint equal to zero. The default is unchanged. The criteria give a warning if more than a quarter of the
