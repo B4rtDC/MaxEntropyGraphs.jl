@@ -781,7 +781,7 @@ function _solve_enhanced!(m::AbstractMaxEntropyModel, attempt, θ₀::Vector{N},
     store! = function (sol, unit)
         Optimization.SciMLBase.successful_retcode(sol.retcode) || return N(Inf)
         m.θᵣ .= sol.u
-        @views m.θᵣ[n+1:end] .*= unit
+        m.θᵣ[n+1:end] .*= unit                    # `@views` before this line is a syntax error on Julia 1.10
         m.θᵣ[ind_inf] .= N(Inf)
         m.status[:params_computed] = true
         return constraint_residual(m, relative=true)
