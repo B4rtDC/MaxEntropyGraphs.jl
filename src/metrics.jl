@@ -560,6 +560,29 @@ function reciprocity(G::T) where T<:Graphs.AbstractGraph
     return L_recip / L
 end
 
+"""
+    reciprocated_links(A::AbstractMatrix)
+    reciprocated_links(G::Graphs.AbstractGraph)
+
+Number of links of a directed network that point back to each other, ``L^{↔} = \\sum_{i≠j} a_{ij}a_{ji}``. Both links of a
+reciprocated pair are counted, so that `reciprocated_links(G) / L`, with `L` the number of links, is the [`reciprocity`](@ref).
+
+# Examples
+```jldoctest
+julia> reciprocated_links(MaxEntropyGraphs.Graphs.SimpleDiGraph(rhesus_macaques()))
+84
+```
+"""
+function reciprocated_links(A::T) where T<:AbstractMatrix
+    size(A,1) == size(A,2) || throw(DimensionMismatch("The adjacency matrix must be square"))
+    return sum(A[i,j] * A[j,i] for i in axes(A,1) for j in axes(A,2) if i ≠ j; init=zero(promote_type(eltype(A), Int)))
+end
+
+function reciprocated_links(G::T) where T<:Graphs.AbstractGraph
+    Graphs.is_directed(G) || throw(ArgumentError("The graph must be directed for reciprocity-based metrics"))
+    return count(e -> Graphs.src(e) ≠ Graphs.dst(e) && Graphs.has_edge(G, Graphs.dst(e), Graphs.src(e)), Graphs.edges(G))
+end
+
 
 """
     weighted_reciprocity(W::AbstractMatrix)
@@ -1869,7 +1892,7 @@ end
 Sampling-based z-scores of the 13 binary triadic motif counts under the model `m`
 (`ensemble_zscores(m, motifs; ...)`). For the [`RBCM`](@ref) the expected counts `motifs(m)` are exact, but do not
 combine them with `σₓ(m, Mk)`: for motif counts, that first-order standard deviation can be wrong by a factor of
-several.
+several. `metric_zscore(m, motifs, method=:exact)` gives the z-scores with the exact standard deviation, without sampling.
 """
 motif_zscores(m::AbstractMaxEntropyModel; n::Int=500, rng::AbstractRNG=default_rng()) = ensemble_zscores(m, motifs; n=n, rng=rng)
 

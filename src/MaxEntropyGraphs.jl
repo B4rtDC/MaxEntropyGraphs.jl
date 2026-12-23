@@ -46,6 +46,8 @@ module MaxEntropyGraphs
     include("constraints.jl")
     include("utils.jl")
     include("metrics.jl")
+    include("moments.jl")
+    include("variance.jl")
     include("smallnetworks.jl")
     
     ### exports
@@ -58,7 +60,7 @@ module MaxEntropyGraphs
     export ANND, ANND_in, ANND_out
     export wedges, triangles, squares
     # reciprocity metrics
-    export reciprocity, weighted_reciprocity
+    export reciprocity, weighted_reciprocity, reciprocated_links
     export nonreciprocated_outdegree, nonreciprocated_indegree, reciprocated_degree
     export nonreciprocated_outstrength, nonreciprocated_instrength, reciprocated_outstrength, reciprocated_instrength
     for motif_name in directed_graph_motif_function_names
@@ -71,6 +73,7 @@ module MaxEntropyGraphs
     export motifs # batched directed 3-node motif spectrum
     export motif_fluxes, motif_flux, motif_intensities # weighted triadic statistics
     export ensemble_zscores, motif_zscores, flux_zscores # sampling-based significance
+    export metric_mean, metric_sigma, metric_zscore # expected value and standard deviation without N×N matrices
     export project # bipartite graph or BiCM projection
 
     ## common model functions
@@ -124,7 +127,7 @@ module MaxEntropyGraphs
                 # sampling
                 rand(model,10)
                 # metrics
-                # [TO DO]
+                metric_zscore(model, triangles, method=:exact)
             end
         end
 
@@ -144,7 +147,7 @@ module MaxEntropyGraphs
                 # sampling
                 rand(model,10)
                 # metrics
-                # [TO DO]
+                metric_zscore(model, motifs, method=:exact)
             end
         end
 

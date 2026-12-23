@@ -1678,7 +1678,7 @@ the DBCM. This requires that both the expected values (m.Ĝ) and standard deviat
     `σₓ` expands `X` around the entries of ``⟨A⟩``, where the product ``a_{ij}a_{ji}`` takes the value
     ``⟨a_{ij}⟩⟨a_{ji}⟩`` instead of its expectation ``p^{↔}_{ij}``. For the number of reciprocated links, the
     reciprocated degrees and the motifs, the result can therefore be several times too small **or** too large,
-    also when the covariance term is included. Use sampling for those metrics (see
+    also when the covariance term is included. For these metrics, use [`metric_sigma`](@ref) with `method=:exact`, or sampling (see
     [`ensemble_zscores`](@ref) and [`motif_zscores`](@ref)).
 """
 function σₓ(m::RBCM, X::Function; gradient_method::Symbol=:ReverseDiff)
