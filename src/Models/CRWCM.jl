@@ -1229,7 +1229,11 @@ Compute the likelihood maximising parameters of the CRWCM model `m`. This is a *
 first the binary (conditional) RBCM layer is solved on the reciprocal degree sequences, then the weighted
 CRWCM layer is solved on the four reciprocal strength sequences.
 
-By default both layers are computed with the fixed-point method. Channels whose strength constraint is
+By default both layers are computed with the fixed-point method. For the weighted layer, this method first
+iterates on `log(θ)`, which can only find positive rates. If that fails, it continues with a block coordinate
+ascent, which also finds negative rates. The returned `sol` is then a `NamedTuple` with the fields `zero` (the rates `θ`),
+`iterations`, `residual` and `converged`, instead of the result of `NLsolve` (in which `zero` contains `log(θ)` of the
+live channels). Channels whose strength constraint is
 zero have an undetermined parameter; after the solve those entries of `θ` are pinned to `+Inf` (an
 infinite rate, i.e. an exactly zero weight — consistent with the dyadic probability being zero).
 
@@ -1254,13 +1258,14 @@ infinite rate, i.e. an exactly zero weight — consistent with the dyadic probab
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of the weighted layer *is* its constraint residual in strength units, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 
 !!! note "`ftol` is a relative strength tolerance on the weighted layer"
-    The weighted layer is solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`),
+    The weighted layer is first solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`),
     over the live channels only. The fixed-point map obeys ``G_i = θ_i⟨s_i⟩/s_i`` exactly, so the
     log-space increment is exactly ``\\log(⟨s_i⟩/s_i)``, and `ftol` therefore bounds the **relative**
     strength residual ``|⟨s_i⟩/s_i - 1|`` on each of the four channels. That makes it invariant under a
     rescaling of the weights: `ftol=1e-8` means eight significant digits on every strength whatever the
     units. (Solving in `θ` directly would instead bound ``|G_i - θ_i| = (θ_i/s_i)|⟨s_i⟩ - s_i|``, whose
-    conversion factor ``s_i/θ_i`` grows as the *square* of the weight scale.) Use
+    conversion factor ``s_i/θ_i`` grows as the *square* of the weight scale.) The block coordinate ascent, if
+    it is needed, bounds the same quantity. Use
     [`constraint_residual`](@ref) to measure the achieved residual in either absolute or relative form.
 
 # Examples
@@ -1301,7 +1306,7 @@ function solve_model!(m::CRWCM; # weighted (CRWCM) layer settings
     ## Part 1 - conditional binary layer (RBCM on the reciprocal degree sequences)
     cond_model = RBCM(d_out = m.d_out, d_in = m.d_in, d_rec = m.d_rec, precision = N)
     # only hand `ftol` down when the binary layer can act on it, so that it never warns on our behalf
-    solve_model!(cond_model, method=method_conditional, initial=initial_conditional,
+    _solve_binary_layer!(cond_model; method=method_conditional, initial=initial_conditional,
                              AD_method=AD_method_conditional, analytical_gradient=analytical_gradient_conditional,
                              maxiters=maxiters, ftol=(method_conditional == :fixedpoint ? ftol : nothing),
                              abstol=abstol, reltol=reltol, verbose=verbose)
@@ -1331,9 +1336,17 @@ function solve_model!(m::CRWCM; # weighted (CRWCM) layer settings
         # a dead channel has no finite θ (`log(0) = -Inf`), and since its dyadic probabilities vanish
         # identically it never enters a live row, so holding it at its zero θ₀ leaves them untouched.
         ind_live = vcat(m.s_out_nz, n .+ m.s_in_nz, 2*n .+ m.s_rec_nz, 3*n .+ m.s_rec_nz)
-        θ_sol, sol = _logspace_fixedpoint(FP_model!, θ₀, ind_live, ftol, maxiters)
-        if NLsolve.converged(sol)
-            verbose && @info "Fixed point iteration converged after $(sol.iterations) iterations"
+        # The likelihood is a sum of two independent parts, so the exact block updates treat them one after the other.
+        ascent! = function (θ)
+            one_way = _rate_ascent!(view(θ, 1:n), view(θ, n+1:2*n), m.s_out, m.s_in,
+                                    (i, j) -> i == j ? zero(N) : _CRWCM_f⭢(x, y, z, i, j), ftol, maxiters)
+            one_way[1] || return one_way
+            mutual  = _rate_ascent!(view(θ, 2*n+1:3*n), view(θ, 3*n+1:4*n), m.s_rec_out, m.s_rec_in,
+                                    (i, j) -> i == j ? zero(N) : _CRWCM_f⭤(x, y, z, i, j), ftol, maxiters)
+            return mutual[1], max(one_way[2], mutual[2]), max(one_way[3], mutual[3])
+        end
+        θ_sol, sol, converged = _solve_rates(FP_model!, ascent!, θ₀, ind_live, ftol, maxiters, verbose)
+        if converged
             m.θ .= θ_sol
             m.θ[ind_dead] .= Inf
             m.status[:params_computed] = true

@@ -95,7 +95,8 @@ which is (to first order) the **relative** constraint residual ``⟨x_i⟩/x_i -
 bounds the infinity norm of that increment, so in log space `ftol` becomes a relative constraint
 tolerance: it is invariant under a rescaling of the weights, unlike the linear-space increment
 ``|G_i - θ_i| = (θ_i/x_i)|⟨x_i⟩ - x_i|``, whose conversion factor ``x_i/θ_i`` grows as the square of the
-weight scale. Working in `u` also enforces `θ > 0` for free, keeping the iterates feasible.
+weight scale. Working in `u` keeps the iterates feasible, but it also means that only solutions with `θ > 0` can be
+found, while the models require no more than positive sums of two rates. [`_solve_rates`](@ref) deals with the others.
 
 Entries outside `live` are **dead channels** (a zero constrained value, for which `log(θ₀) = -Inf` is not
 a usable starting point). They are held at their `θ₀` value throughout and returned unchanged, leaving
@@ -123,6 +124,452 @@ function _logspace_fixedpoint(FP!, θ₀::Vector{N}, live::AbstractVector{<:Inte
     end
 
     return θ_sol, sol
+end
+
+
+"""
+    _rate_root(w, b, s, t₀, gap)
+
+Solve ``\\sum_k w_k/(t + b_k) = s`` for the only root with `t + b[k] > 0` wherever `w[k] > 0`. The start `t₀` may
+be any number and `gap` is a buffer. Entries with `w[k] = 0` are ignored. Returns `Inf` if all of them are zero.
+
+The left-hand side decreases from `+∞` to `0` on the domain `t > -b_min`, so the root exists and is unique for every
+`s > 0`. It is found in the variable ``u = \\log(t + b_{min})``, the logarithm of the distance to the edge of the
+domain, by Newton steps on ``\\log(\\cdot) = \\log(s)`` that are safeguarded by bisection. That distance can be many
+orders of magnitude smaller than `t` itself, for a pair of nodes with a very large weight, so an absolute tolerance on
+`t` would not do. The bracket is exact: every denominator is at least the distance, which gives the upper end, and
+the term with the smallest `b` alone gives the lower end.
+"""
+function _rate_root(w::AbstractVector{N}, b::AbstractVector{N}, s::N, t₀::N, gap::AbstractVector{N}) where {N<:Real}
+    b_min = N(Inf); w_min = zero(N); w_sum = zero(N)
+    @inbounds for k in eachindex(w, b)
+        iszero(w[k]) && continue
+        w_sum += w[k]
+        if b[k] < b_min
+            b_min = b[k]; w_min = w[k]
+        end
+    end
+    iszero(w_sum) && return N(Inf)
+    @inbounds for k in eachindex(w, b)
+        gap[k] = iszero(w[k]) ? N(Inf) : b[k] - b_min
+    end
+    lo = log(w_min / s); hi = log(w_sum / s); target = log(s)
+    u = t₀ + b_min > 0 ? clamp(log(t₀ + b_min), lo, hi) : hi
+    for _ in 1:100
+        δ = exp(u); value = zero(N); slope = zero(N)
+        @inbounds @simd for k in eachindex(w, gap)
+            r = 1 / (δ + gap[k])
+            value += w[k] * r
+            slope += w[k] * r * r
+        end
+        mismatch = log(value) - target
+        abs(mismatch) <= 4 * eps(N) && break
+        mismatch > 0 ? (lo = u) : (hi = u)
+        hi - lo <= 2 * eps(N) * max(one(N), abs(u)) && break
+        step = u + mismatch * value / (δ * slope)
+        u = lo < step < hi ? step : (lo + hi) / 2
+    end
+
+    t = exp(u) - b_min
+
+    # the distance can be too small to be stored next to `b_min`: stay strictly inside the domain
+    return t + b_min > 0 ? t : nextfloat(-b_min)
+end
+
+
+# Limits of `_accelerated_ascent!`: when the Newton steps start, and when they are given up.
+const _ASCENT_SWEEPS = 50
+const _ASCENT_REJECTIONS = 3
+const _ASCENT_PATIENCE = 10
+
+
+"""
+    _accelerated_ascent!(x, sweep!, state, newton!, weight, ftol, maxiters)
+
+Repeat the exact block update `sweep!(x)` until the constraints are met. `state(x)` returns the log-likelihood, an
+estimate of its rounding error and the largest relative constraint residual. `newton!(x)` takes one damped Newton step on
+all parameters together and returns whether it succeeded. Returns `(converged, iterations, residual)`, with the solution
+in `x`.
+
+A sweep maximises the likelihood over one parameter (or one block) at a time, so it never decreases the likelihood. It can
+be slow: if a hub carries most of the weight of its neighbour, the data determine the sum of the two rates well but their
+difference hardly, and thousands of sweeps are needed. Two measures deal with this:
+
+1. The sweeps are combined with Anderson acceleration (memory 5). The least-squares problem is weighted by the strengths
+   (`weight`), so that a change counts relative to the size of the parameter it belongs to. An extrapolation that decreases
+   the likelihood is discarded. The history of the good points is kept: without it, the next two sweeps lead to the same
+   bad extrapolation again. The extrapolated point need not lie inside the domain of the likelihood: an exact update is
+   defined for all real values of the other parameters and returns a point inside the domain.
+2. If $(_ASCENT_REJECTIONS) extrapolations have been discarded, or after $(_ASCENT_SWEEPS) sweeps, every sweep is preceded by a
+   Newton step. It uses the curvature in all directions, so the slow direction is no obstacle, but it needs a matrix with
+   one row and column per node and a factorisation of it. This is why it is not used from the start. If neither the
+   likelihood nor the residual improves in $(_ASCENT_PATIENCE) iterations with a Newton step, the accelerated sweeps continue until
+   `maxiters`. This happens for networks with link probabilities that are zero or one up to rounding.
+
+`performance/robustness/rates.jl` compares the result with the other solvers.
+"""
+function _accelerated_ascent!(x::Vector{N}, sweep!, state, newton!, weight::AbstractVector, ftol::Real, maxiters::Int) where {N<:Real}
+    start = copy(x)                 # the point where the current sweep starts
+    good  = copy(x)                 # the last sweep that did not decrease the likelihood
+    points = Vector{Vector{N}}(); changes = Vector{Vector{N}}()
+    L_good = N(-Inf); best = N(Inf); iteration = 0
+
+    # accelerated sweeps, until `limit` iterations have been done or `patience` extrapolations have been discarded
+    accelerate! = function (limit, patience)
+        empty!(points); empty!(changes); L_good = N(-Inf)
+        while iteration < min(limit, maxiters) && patience > 0
+            iteration += 1
+            copyto!(start, x)
+            sweep!(x)
+            L, rounding, residual = state(x)
+            residual <= ftol && return true
+            best = min(best, residual)
+            if !(L >= L_good - rounding)
+                isempty(points) && break        # not even a plain sweep gives a finite likelihood
+                copyto!(x, good); L_good = N(-Inf); patience -= 1
+                continue
+            end
+            L_good = L; copyto!(good, x)
+            push!(points, copy(x)); push!(changes, weight .* (x .- start))
+            if length(points) > 6
+                popfirst!(points); popfirst!(changes)
+            end
+            length(points) == 1 && continue
+            Δc = reduce(hcat, [changes[k+1] .- changes[k] for k in 1:length(changes)-1])
+            Δp = reduce(hcat, [points[k+1] .- points[k] for k in 1:length(points)-1])
+            scale = [max(maximum(abs, c), floatmin(N)) for c in eachcol(Δc)]
+            if all(isfinite, Δc)
+                # The pseudo-inverse also deals with the gauge direction of the directed models. `Float64` is accurate
+                # enough for the coefficients, and `LinearAlgebra` has no pseudo-inverse for `BigFloat`.
+                inverse = pinv(Float64.(Δc ./ scale'); rtol=max(Float64(eps(N)), eps(Float64))^(3/4))
+                x .-= Δp * (N.(inverse * Float64.(changes[end])) ./ scale)
+            end
+            all(isfinite, x) || copyto!(x, good)
+        end
+        copyto!(x, good)
+        return false
+    end
+
+    # Newton steps and plain sweeps in turn, until neither the likelihood nor the residual improves
+    newton_steps! = function ()
+        L_best = N(-Inf); idle = 0
+        while iteration < maxiters && idle < _ASCENT_PATIENCE
+            iteration += 1; idle += 1
+            for step! in (newton!, sweep!)
+                step!(x) === false && continue
+                L, rounding, residual = state(x)
+                residual <= ftol && return true
+                if L > L_best + rounding || residual < best / 2
+                    idle = 0
+                end
+                L_best = max(L, L_best); best = min(best, residual)
+            end
+        end
+        copyto!(good, x)
+        return false
+    end
+
+    converged = accelerate!(_ASCENT_SWEEPS, _ASCENT_REJECTIONS) || newton_steps!() || accelerate!(maxiters, maxiters)
+
+    return converged, iteration, converged ? state(x)[3] : best
+end
+
+
+"""
+    _newton_step!(x, H, g, state, damping)
+
+Move `x` along the Newton direction `H \\ g`, with `g` the gradient of the log-likelihood and `H` minus its Hessian (both
+triangles filled, overwritten). The step is halved until the likelihood `state(x)[1]` increases enough. Returns `false`, with
+`x` unchanged, if there is no such step.
+
+`H` is positive semi-definite. It is scaled to a unit diagonal, which makes the step independent of the unit of the
+weights, and `damping` times the largest element of the scaled gradient is added to the diagonal. This deals with directions in
+which the likelihood is constant (a constant added to all out-rates and subtracted from all in-rates) or almost constant (the
+network falls apart into components, up to links with a very small probability). An undamped step moves so far in these
+directions that the differences between the rates are lost by rounding. The convergence stays fast, because the gradient
+goes to zero.
+"""
+function _newton_step!(x::Vector{N}, H::Matrix{N}, g::Vector{N}, state, damping::Real) where {N<:Real}
+    n = length(x)
+    L, _, _ = state(x)
+    scale = N[1 / sqrt(H[i, i]) for i in 1:n]
+    (isfinite(L) && all(isfinite, scale) && all(isfinite, g)) || return false
+    H .*= scale .* scale'
+    ridge₀ = N(damping) * maximum(abs, scale .* g)
+    for ridge in (ridge₀ + 4 * eps(N), ridge₀ + 64 * n * eps(N))
+        @inbounds for j in 1:n
+            for i in 1:j-1
+                H[i, j] = H[j, i]       # a failed factorisation has overwritten the upper triangle
+            end
+            H[j, j] = 1 + ridge
+        end
+        F = cholesky!(Symmetric(H, :U), check=false)
+        issuccess(F) || continue
+        direction = scale .* (F \ (scale .* g))
+        gain = dot(g, direction)
+        (all(isfinite, direction) && gain >= 0) || continue
+        x₀ = copy(x); λ = one(N)
+        for _ in 1:60
+            x .= x₀ .+ λ .* direction
+            L_new, rounding, _ = state(x)
+            L_new >= L + N(1e-4) * λ * gain - rounding && return true
+            λ /= 2
+        end
+        copyto!(x, x₀)
+    end
+    return false
+end
+
+
+"""
+    _unreachable_strengths(s, ftol)
+    _unreachable_strengths(s_out, s_in, ftol)
+
+Return a message if no network has the given strengths up to a relative error of `ftol`, and `nothing` otherwise.
+
+Every link adds its weight to the strength of both of its nodes, so no node can have a larger strength than all others
+together. In a directed network, the out-strengths and the in-strengths must also have the same sum. Strengths that
+come from a network always satisfy this. Strengths that the user supplies may not, and the likelihood then has no maximum.
+"""
+function _unreachable_strengths(s::AbstractVector, ftol::Real)
+    ftol = max(ftol, 16 * eps(float(eltype(s))))    # the sums are rounded, which matters for `Float32`
+    total = sum(s)
+    nodes = findall(sᵢ -> 2 * sᵢ - total > ftol * total, s)
+    return isempty(nodes) ? nothing : "No network has these strengths: node $(only(nodes)) has a larger strength than all other nodes together."
+end
+
+function _unreachable_strengths(s_out::AbstractVector, s_in::AbstractVector, ftol::Real)
+    ftol = max(ftol, 16 * eps(float(eltype(s_out))))
+    total_out = sum(s_out); total_in = sum(s_in); total = total_out + total_in
+    abs(total_out - total_in) > ftol * total && return "No network has these strengths: the out-strengths sum to $(total_out) and the in-strengths to $(total_in)."
+    nodes = findall(i -> s_out[i] + s_in[i] - total / 2 > ftol * total, eachindex(s_out, s_in))
+    return isempty(nodes) ? nothing : "No network without self-loops has these strengths: the out- and in-strength of node $(first(nodes)) together exceed the total weight of the network."
+end
+
+
+"""
+    _check_strengths(model, degree => strength...)
+
+Throw an `ArgumentError` if a node has links but no strength, or a strength but no links.
+
+Such a pair of constraints has no solution: a link has a positive weight. The constructors only warn about zero values,
+because a node without links in one direction is fine in the directed models.
+"""
+function _check_strengths(model::Symbol, sequences::Pair...)
+    for (d, s) in sequences
+        nodes = findall(i -> iszero(d[i]) != iszero(s[i]), eachindex(d, s))
+        isempty(nodes) || throw(ArgumentError("The $(model) model has no solution: node(s) $(join(nodes, ", ")) have links but zero strength in the same direction, or a strength but no links."))
+    end
+    return nothing
+end
+
+
+"""
+    _rate_ascent!(θ, s, p, ftol, maxiters)
+
+Solve ``\\sum_{j ≠ i} p_{ij}/(θ_i + θ_j) = s_i`` for all `i` (the `CReM`) with exact updates of one node at a time. See
+[`_accelerated_ascent!`](@ref). `p(i, j)` returns the probability of a link and must be zero for `i == j`.
+"""
+function _rate_ascent!(θ::Vector{N}, s::Vector{N}, p::P, ftol::Real, maxiters::Int) where {N<:Real, P}
+    unreachable = any(iszero, s) ? "Node(s) $(join(findall(iszero, s), ", ")) have no links. Remove them from the network, or use a gradient-based method." :
+                                   _unreachable_strengths(s, ftol)
+    isnothing(unreachable) || (@warn unreachable; return false, 0, N(Inf))
+    n = length(θ); w = zeros(N, n); gap = zeros(N, n)
+    sweep! = function (θ)
+        for i in 1:n
+            @inbounds for j in 1:n
+                w[j] = p(i, j)
+            end
+            θ[i] = _rate_root(w, θ, s[i], θ[i], gap)
+        end
+    end
+    state = function (θ)
+        L = zero(N); size = zero(N); residual = zero(N)     # `size`: sum of the absolute values of all terms of `L`
+        @inbounds for i in 1:n
+            expected = zero(N); acc = zero(N)
+            for j in 1:n
+                pij = p(i, j)
+                iszero(pij) && continue
+                expected += pij / (θ[i] + θ[j])
+                if j < i
+                    term = pij * log_nan(θ[i] + θ[j])
+                    acc += term; size += abs(term)
+                end
+            end
+            L += acc - θ[i] * s[i]
+            size += abs(θ[i] * s[i])
+            residual = max(residual, abs(expected / s[i] - 1))
+        end
+        return L, (8 + sqrt(N(n))) * eps(N) * size, residual
+    end
+    newton! = function (θ)
+        H = zeros(N, n, n); g = copy(s)
+        @inbounds for j in 1:n, i in 1:n
+            pij = p(i, j)
+            iszero(pij) && continue
+            expected = pij / (θ[i] + θ[j])
+            H[i, j] = expected / (θ[i] + θ[j])
+            H[j, j] += H[i, j]
+            g[j] -= expected
+        end
+        g .*= -1
+        return _newton_step!(θ, H, g, state, 1e-8)
+    end
+
+    return _accelerated_ascent!(θ, sweep!, state, newton!, s, ftol, maxiters)
+end
+
+
+"""
+    _rate_ascent!(θ_out, θ_in, s_out, s_in, p, ftol, maxiters)
+
+Solve ``\\sum_{j} p_{ij}/(θ^{out}_i + θ^{in}_j) = s^{out}_i`` for all `i` and ``\\sum_{i} p_{ij}/(θ^{out}_i + θ^{in}_j) =
+s^{in}_j`` for all `j` (the `DCReM` and each block of the `CRWCM`). The out-rates do not appear in each other's
+equations, so all of them are updated exactly for given in-rates, and the other way around. Only entries with a
+positive strength are solved for. The other rates are left as they are. See [`_accelerated_ascent!`](@ref).
+"""
+function _rate_ascent!(θ_out::AbstractVector{N}, θ_in::AbstractVector{N}, s_out::Vector{N}, s_in::Vector{N}, p::P,
+                       ftol::Real, maxiters::Int) where {N<:Real, P}
+    unreachable = _unreachable_strengths(s_out, s_in, ftol)
+    isnothing(unreachable) || (@warn unreachable; return false, 0, N(Inf))
+    rows = findall(!iszero, s_out); cols = findall(!iszero, s_in)
+    a = θ_out[rows]; b = θ_in[cols]     # `a` follows from `b`, which is the state of the iteration
+    sr = s_out[rows]; sc = s_in[cols]
+    w_row = zeros(N, length(cols)); gap_row = zeros(N, length(cols))
+    w_col = zeros(N, length(rows)); gap_col = zeros(N, length(rows))
+    update_rows! = function (b)
+        for k in eachindex(rows)
+            @inbounds for l in eachindex(cols)
+                w_row[l] = p(rows[k], cols[l])
+            end
+            a[k] = _rate_root(w_row, b, sr[k], a[k], gap_row)
+        end
+    end
+    sweep! = function (b)
+        update_rows!(b)
+        for l in eachindex(cols)
+            @inbounds for k in eachindex(rows)
+                w_col[k] = p(rows[k], cols[l])
+            end
+            b[l] = _rate_root(w_col, a, sc[l], b[l], gap_col)
+        end
+    end
+    expected_in = zeros(N, length(cols))
+    state = function (b)
+        L = zero(N); size = zero(N); residual = zero(N)     # `size`: sum of the absolute values of all terms of `L`
+        expected_in .= zero(N)
+        @inbounds for k in eachindex(rows)
+            expected = zero(N); acc = zero(N)
+            for l in eachindex(cols)
+                pkl = p(rows[k], cols[l])
+                iszero(pkl) && continue
+                expected += pkl / (a[k] + b[l])
+                expected_in[l] += pkl / (a[k] + b[l])
+                term = pkl * log_nan(a[k] + b[l])
+                acc += term; size += abs(term)
+            end
+            L += acc - a[k] * sr[k]
+            size += abs(a[k] * sr[k])
+            residual = max(residual, abs(expected / sr[k] - 1))
+        end
+        @inbounds for l in eachindex(cols)
+            L -= b[l] * sc[l]
+            size += abs(b[l] * sc[l])
+            residual = max(residual, abs(expected_in[l] / sc[l] - 1))
+        end
+        return L, (8 + sqrt(N(length(rows) + length(cols)))) * eps(N) * size, residual
+    end
+    # Newton step on the likelihood as a function of `b` alone, with the optimal `a` for every `b`. This function is concave
+    # as well. Minus its Hessian is the Schur complement of the diagonal block of `a`, a matrix with zero row sums: the
+    # diagonal follows from the other elements, all of the same sign, without loss of precision.
+    newton! = function (b)
+        update_rows!(b)
+        C = zeros(N, length(rows), length(cols)); g = .-sc
+        @inbounds for l in eachindex(cols), k in eachindex(rows)
+            pkl = p(rows[k], cols[l])
+            iszero(pkl) && continue
+            expected = pkl / (a[k] + b[l])
+            g[l] += expected
+            C[k, l] = expected / (a[k] + b[l])
+        end
+        C ./= sqrt.(sum(C, dims=2))
+        H = transpose(C) * C
+        @inbounds for l in eachindex(cols)
+            H[l, l] = zero(N)
+            H[l, l] = sum(@view H[:, l])
+            for k in eachindex(cols)
+                k == l || (H[k, l] = -H[k, l])
+            end
+        end
+        done = _newton_step!(b, H, g, b -> (update_rows!(b); state(b)), 1e-3)
+        done || update_rows!(b)
+        return done
+    end
+    result = _accelerated_ascent!(b, sweep!, state, newton!, sc, ftol, maxiters)
+    θ_out[rows] .= a; θ_in[cols] .= b
+
+    return result
+end
+
+
+"""
+    _solve_binary_layer!(model; kwargs...)
+
+Solve the binary layer `model` of a two-step model. If that fails, explain which layer failed and what can help, and throw the
+original error.
+"""
+function _solve_binary_layer!(model; method::Symbol, kwargs...)
+    try
+        solve_model!(model; method=method, kwargs...)
+    catch e
+        if e isa ConvergenceError || _anderson_broke(e)
+            isolated = model isa UBCM ? findall(iszero, model.d) : Int[]
+            advice = !isempty(isolated) ? " Node(s) $(join(isolated, ", ")) have no links: remove them from the network." :
+                     method == :fixedpoint ? " Try `method_conditional = :BFGS`." : ""
+            @warn "The binary layer ($(nameof(typeof(model)))) could not be solved, so the weighted layer was not attempted.$(advice)"
+        end
+        rethrow()
+    end
+    return model
+end
+
+
+"""
+    _solve_rates(FP!, ascent!, θ₀, live, ftol, maxiters, verbose)
+
+Solve the weighted layer of the `CReM`, `DCReM` or `CRWCM` with `method = :fixedpoint`, and return `(θ, sol, converged)`.
+
+The first attempt is [`_logspace_fixedpoint`](@ref) on the map `FP!`. It is fast, but it iterates on `log(θ)` and can
+only reach solutions in which every rate is positive. The model requires no more than positive **sums** ``θ_i + θ_j``,
+and a node whose strength is large compared to that of its neighbours has a negative rate. This is common in networks
+with heterogeneous weights, and the first attempt then fails within a few dozen evaluations. In that case
+`ascent!(θ)` solves the same equations without the restriction, see [`_rate_ascent!`](@ref).
+"""
+function _solve_rates(FP!, ascent!, θ₀::Vector{N}, live::AbstractVector{<:Integer}, ftol::Real, maxiters::Int, verbose::Bool) where {N}
+    attempt = try
+        _logspace_fixedpoint(FP!, θ₀, live, ftol, maxiters)
+    catch e
+        _anderson_broke(e) || rethrow()
+        nothing
+    end
+    if !isnothing(attempt) && NLsolve.converged(attempt[2])
+        verbose && @info "Fixed point iteration converged after $(attempt[2].iterations) iterations"
+        return attempt[1], attempt[2], true
+    end
+    verbose && @info "No solution with positive rates found; continuing with block coordinate ascent, which allows negative rates"
+    θ = copy(θ₀)
+    converged, iterations, residual = ascent!(θ)
+    if converged
+        verbose && @info "Block coordinate ascent converged after $(iterations) sweeps"
+    elseif iterations > 0       # otherwise the ascent has explained why it did not start
+        @warn """`:fixedpoint` stopped after $(iterations) sweeps with a relative strength residual of $(residual) (ftol = $(ftol)).
+        If this residual is acceptable, use a larger `ftol`. Otherwise, try a larger `maxiters` or `method = :BFGS`.
+        The usual cause is a binary layer that is nearly deterministic, i.e., with link probabilities that are zero or one up to rounding: it may be impossible to represent the solution."""
+    end
+
+    # same fields as the solution of the UECM and the DECM, which are solved by block coordinate ascent as well
+    θ[setdiff(eachindex(θ), live)] .= N(Inf)
+    return θ, (zero = θ, iterations = iterations, residual = residual, converged = converged), converged
 end
 
 
@@ -260,7 +707,8 @@ end
 
 
 # the two ways in which the internal least-squares of the accelerator can fail (see `_anderson_memory_ladder`)
-_anderson_broke(e) = e isa NLsolve.IsFiniteException || e isa SingularException
+# (a singular triangular system gives a `LAPACKException` up to Julia 1.10, and a `SingularException` in later versions)
+_anderson_broke(e) = e isa NLsolve.IsFiniteException || e isa SingularException || e isa LAPACKException
 
 """
     _anderson_memory_ladder(FP!, θ₀; ftol, maxiters, verbose=false, damped_fallback=false)

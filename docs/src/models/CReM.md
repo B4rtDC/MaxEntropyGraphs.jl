@@ -39,7 +39,9 @@ solve_model!(model)
 
 !!! note
 
-    The weighted parameters ``\theta`` are the **direct** exponential rates (they appear as ``\ln(\theta_i + \theta_j)`` in the log-likelihood), so a solution requires ``\theta_i + \theta_j > 0``. Every initial guess is therefore strictly positive. The default solver is the (stable) `fixedpoint`; `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region.
+    The weighted parameters ``\theta`` are the **direct** exponential rates (they appear as ``\ln(\theta_i + \theta_j)`` in the log-likelihood), so a solution requires ``\theta_i + \theta_j > 0`` for every pair of nodes. The rates may be negative. This is common: a node whose strength is large compared to that of its neighbours has a negative rate. The default `fixedpoint` method therefore works in two steps. It first tries a fast iteration on ``\ln(\theta)``, which can only find positive rates. If that fails, it continues with a block coordinate ascent, combined with Newton steps if the network needs them (they use a matrix with one row and one column per node). `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region, but they are less reliable if the weights span many orders of magnitude (see `performance/robustness/readme.md` in the repository).
+
+    Every node needs at least one link and a positive strength.
 
 ## Expected adjacency and weights
 ```julia

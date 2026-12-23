@@ -1877,9 +1877,8 @@
             # undirected graph info loss warning message
             Gu = MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedGraph(MaxEntropyGraphs.rhesus_macaques())
             @test_logs (:warn, "The graph is undirected, while the DCReM model is directed, the out- and in-quantities will be the same") match_mode=:any DCReM(Gu)
-            # zero degree / zero strength node warnings
-            @test_logs (:warn, "The graph has vertices with zero out- or in-degree, this may lead to convergence issues.") match_mode=:any DCReM(d_out=[0, 1, 1], d_in=[1, 0, 1], s_out=[0.0, 1.0, 1.0], s_in=[1.0, 0.0, 1.0])
-            @test_logs (:warn, "The graph has vertices with zero out- or in-strength, this may lead to convergence issues.") match_mode=:any DCReM(d_out=[0, 1, 1], d_in=[1, 0, 1], s_out=[0.0, 1.0, 1.0], s_in=[1.0, 0.0, 1.0])
+            # a node without links in one direction is supported: no warning
+            @test_logs DCReM(d_out=[0, 1, 1], d_in=[1, 0, 1], s_out=[0.0, 1.0, 1.0], s_in=[1.0, 0.0, 1.0])
             # invalid combination of parameters
             @test_throws ArgumentError DCReM(MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(0)) # zero node graph
             @test_throws ArgumentError DCReM(MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(1)) # single node graph

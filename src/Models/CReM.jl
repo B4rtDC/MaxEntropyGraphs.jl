@@ -232,8 +232,8 @@ end
 Compute the gradient of the log-likelihood of the CReM model in a non-allocating manner, computing the
 marginal edge probability on the fly (`f` = per-node binary fitness).
 
-The inner loop is branch-free (the spurious `j == i` self-term is folded out afterwards) so that it
-vectorises (`@simd`). `∂L/∂θᵢ = -sᵢ + Σⱼ≠ᵢ fᵢⱼ/(θᵢ + θⱼ)`.
+The inner loop is branch-free, so that it vectorises (`@simd`). `∂L/∂θᵢ = -sᵢ + Σⱼ≠ᵢ fᵢⱼ/(θᵢ + θⱼ)`. The term with
+`j == i` must not be added and subtracted afterwards: a rate can be negative or zero, so `fᵢᵢ/(2θᵢ)` can be arbitrarily large.
 
 See also [`∇L_CReM_minus!`](@ref).
 """
@@ -243,11 +243,8 @@ function ∇L_CReM!(∇L::AbstractVector, θ::AbstractVector, s::AbstractVector,
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
             fij = fᵢ * f[j] / (1 + fᵢ * f[j])
-            acc += fij / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(fij), fij / (θᵢ + θ[j]))
         end
-        # subtract the spurious j == i self-term (fᵢᵢ/(2θᵢ)) that the branch-free sum included
-        fii = fᵢ * fᵢ / (1 + fᵢ * fᵢ)
-        acc -= fii / (2 * θᵢ)
         ∇L[i] = -s[i] + acc
     end
 
@@ -259,14 +256,14 @@ end
     ∇L_CReM!(∇L::AbstractVector, θ::AbstractVector, s::AbstractVector, f::AbstractMatrix)
 
 Compute the gradient of the log-likelihood of the CReM model, using the precomputed marginal probability
-matrix `f` (i.e. `model.Ĝ`). The `f[i,i] = 0` diagonal makes the self-term vanish automatically.
+matrix `f` (i.e. `model.Ĝ`).
 """
 function ∇L_CReM!(∇L::AbstractVector, θ::AbstractVector, s::AbstractVector, f::AbstractMatrix)
     @inbounds for i in eachindex(θ)
         θᵢ = θ[i]
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
-            acc += f[i,j] / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(f[i,j]), f[i,j] / (θᵢ + θ[j]))
         end
         ∇L[i] = -s[i] + acc
     end
@@ -289,10 +286,8 @@ function ∇L_CReM_minus!(∇L::AbstractVector, θ::AbstractVector, s::AbstractV
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
             fij = fᵢ * f[j] / (1 + fᵢ * f[j])
-            acc += fij / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(fij), fij / (θᵢ + θ[j]))
         end
-        fii = fᵢ * fᵢ / (1 + fᵢ * fᵢ)
-        acc -= fii / (2 * θᵢ)
         ∇L[i] = s[i] - acc
     end
 
@@ -311,7 +306,7 @@ function ∇L_CReM_minus!(∇L::AbstractVector, θ::AbstractVector, s::AbstractV
         θᵢ = θ[i]
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
-            acc += f[i,j] / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(f[i,j]), f[i,j] / (θᵢ + θ[j]))
         end
         ∇L[i] = s[i] - acc
     end
@@ -373,8 +368,8 @@ Compute an initial guess `θ₀` for the maximum likelihood parameters of the we
 model `m`.
 
 The CReM parameters `θ` are the **direct** rate parameters (they appear as `log(θᵢ + θⱼ)` in the
-log-likelihood), so every method returns strictly positive, feasible values — a negative `θᵢ + θⱼ` would
-put the objective outside its domain. The forms mirror NEMtropy's `crema` initial guesses:
+log-likelihood), so every method returns strictly positive values, for which `θᵢ + θⱼ > 0` always holds. The
+solution itself may contain negative values. The forms mirror NEMtropy's `crema` initial guesses:
 - `:strengths` (default): `θᵢ = 𝟙[sᵢ > 0] / Σⱼ sⱼ`.
 - `:strengths_minor`: `θᵢ = 𝟙[sᵢ > 0] / (sᵢ + 1)`.
 - `:random`: random values drawn from ``U(0,1)``.
@@ -939,9 +934,9 @@ end
 
 
 
-# The CReM weighted layer requires `θᵢ + θⱼ > 0` (the argument of the `log(θᵢ + θⱼ)` term). The default
-# `:fixedpoint` recipe starts from a positive guess and stays positive, so it sidesteps this barrier
-# entirely; the gradient-based methods, however, can step out of the feasible region, where the
+# The CReM weighted layer requires `θᵢ + θⱼ > 0` (the argument of the `log(θᵢ + θⱼ)` term). Both steps of the
+# default `:fixedpoint` method stay inside this region by construction (see `_solve_rates`); the
+# gradient-based methods, however, can step out of the feasible region, where the
 # (domain-guarded) objective is `NaN`. A BackTracking line search halves the step until the objective is
 # finite, keeping the iterates feasible — so the gradient methods get their own optimizer instances.
 const CReM_optimization_methods = Dict( :LBFGS  => OptimizationOptimJL.LBFGS( linesearch = OptimizationOptimJL.Optim.LineSearches.BackTracking()),
@@ -956,7 +951,10 @@ first the binary (conditional) UBCM layer is solved on the degree sequence, then
 is solved on the strength sequence.
 
 By default the weighted layer is computed with the fixed-point method using the strength sequence as
-initial guess (the CReM fixed-point recipe is stable, unlike the UECM's).
+initial guess. This method first iterates on `log(θ)`, which can only find positive rates. If that fails, it
+continues with a block coordinate ascent, which also finds the negative rate of a node whose strength is large
+compared to that of its neighbours. The returned `sol` is then a `NamedTuple` with the fields `zero` (the rates `θ`),
+`iterations`, `residual` and `converged`, instead of the result of `NLsolve` (in which `zero` contains `log(θ)`).
 
 # Arguments (weighted CReM layer)
 - `method::Symbol`: solution method, `:fixedpoint` (default) or any of :$(join(keys(MaxEntropyGraphs.optimization_methods), ", :", " and :")).
@@ -979,14 +977,14 @@ initial guess (the CReM fixed-point recipe is stable, unlike the UECM's).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of the weighted layer *is* its constraint residual in strength units, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 
 !!! note "`ftol` is a relative strength tolerance on the weighted layer"
-    The weighted layer is solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`).
+    The weighted layer is first solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`).
     The fixed-point map obeys ``G_i = θ_i⟨s_i⟩/s_i`` exactly, so the log-space increment is exactly
     ``\\log(⟨s_i⟩/s_i)``, and `ftol` therefore bounds the **relative** strength residual
     ``|⟨s_i⟩/s_i - 1|``. That makes it invariant under a rescaling of the weights: `ftol=1e-8` means
     eight significant digits on every strength whatever the units. (Solving in `θ` directly would instead
     bound ``|G_i - θ_i| = (θ_i/s_i)|⟨s_i⟩ - s_i|``, whose conversion factor ``s_i/θ_i`` grows as the
-    *square* of the weight scale.) Use [`constraint_residual`](@ref) to measure the achieved residual in
-    either absolute or relative form.
+    *square* of the weight scale.) The block coordinate ascent, if it is needed, bounds the same quantity. Use
+    [`constraint_residual`](@ref) to measure the achieved residual in either absolute or relative form.
 """
 function solve_model!(m::CReM;  # weighted (CReM) layer settings
                                 method::Symbol=:fixedpoint,
@@ -1013,10 +1011,11 @@ function solve_model!(m::CReM;  # weighted (CReM) layer settings
     method ≠ :fixedpoint && method_conditional ≠ :fixedpoint && !isnothing(ftol) && @warn _ftol_unused_msg(method) maxlog=1
     ftol = isnothing(ftol) ? _DEFAULT_FTOL : ftol
 
+    _check_strengths(:CReM, m.d => m.s)
     ## Part 1 - conditional binary layer (UBCM on the degree sequence)
     cond_model = UBCM(d = m.d, precision = N)
     # only hand `ftol` down when the binary layer can act on it, so that it never warns on our behalf
-    solve_model!(cond_model, method=method_conditional, initial=initial_conditional,
+    _solve_binary_layer!(cond_model; method=method_conditional, initial=initial_conditional,
                              AD_method=AD_method_conditional, analytical_gradient=analytical_gradient_conditional,
                              maxiters=maxiters, ftol=(method_conditional == :fixedpoint ? ftol : nothing),
                              abstol=abstol, reltol=reltol, verbose=verbose)
@@ -1035,12 +1034,12 @@ function solve_model!(m::CReM;  # weighted (CReM) layer settings
         G_buffer = zeros(N, length(θ₀))
         FP_model! = m.status[:G_computed] ? (θ::Vector) -> CReM_iter!(θ, m.s, m.Ĝ, G_buffer) :
                                             (θ::Vector) -> CReM_iter!(θ, m.s, x, G_buffer)
-        # solve in log-parameter space, where the increment is the *relative* strength residual and
-        # `ftol` is scale-invariant (see `_logspace_fixedpoint`). Every node is live: a zero-strength
-        # node has no finite θᵢ, so it is left to fail loudly rather than being masked away.
-        θ_sol, sol = _logspace_fixedpoint(FP_model!, θ₀, eachindex(θ₀), ftol, maxiters)
-        if NLsolve.converged(sol)
-            verbose && @info "Fixed point iteration converged after $(sol.iterations) iterations"
+        # link probabilities for the exact block updates (see `_rate_ascent!`)
+        ascent! = m.status[:G_computed] ? (θ -> _rate_ascent!(θ, m.s, (i, j) -> (@inbounds m.Ĝ[i,j])::N, ftol, maxiters)) :
+                                          (θ -> _rate_ascent!(θ, m.s, (i, j) -> i == j ? zero(N) : (@inbounds xixj = x[i] * x[j]; xixj / (1 + xixj)), ftol, maxiters))
+        # `ftol` bounds the *relative* strength residual in both steps (see `_solve_rates`)
+        θ_sol, sol, converged = _solve_rates(FP_model!, ascent!, θ₀, eachindex(θ₀), ftol, maxiters, verbose)
+        if converged
             m.θ .= θ_sol
             m.status[:params_computed] = true
         else

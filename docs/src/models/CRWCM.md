@@ -42,7 +42,9 @@ solve_model!(model)
 
 !!! note
 
-    The weighted parameters ``\theta`` are the **direct** exponential rates, so the feasible region requires positive rate sums; every initial guess is strictly positive and the gradient methods use a `BackTracking` line search. *Dead channels* (zero strength ⟺ zero dyadic probability everywhere, e.g. nodes without any non-reciprocated out-link) have an undetermined parameter: they are excluded from the optimisation and pinned to ``+\infty`` (an infinite rate, i.e. an exactly zero weight) after the solve. The default `fixedpoint` solver is stable; like the DCReM, the weighted layer has a per-block gauge freedom, so only rate sums are identified.
+    The weighted parameters ``\theta`` are the **direct** exponential rates, so a solution requires positive rate sums. The rates may be negative, and the sign of a single rate has no meaning because of the gauge freedom described below. In some networks, however, no shift makes all rates positive: this happens if a node has a large out-strength and a large in-strength in the same block (one-way or reciprocated) compared to its neighbours. The default `fixedpoint` method therefore works in two steps. It first tries a fast iteration on ``\ln(\theta)``, which can only find positive rates. If that fails, it continues with a block coordinate ascent, combined with Newton steps if the network needs them (they use a matrix with one row and one column per node). `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region, but they are less reliable if the weights span many orders of magnitude (see `performance/robustness/readme.md` in the repository).
+
+    *Dead channels* (zero strength ⟺ zero dyadic probability everywhere, e.g. nodes without any non-reciprocated out-link) have an undetermined parameter: they are excluded from the optimisation and pinned to ``+\infty`` (an infinite rate, i.e. an exactly zero weight) after the solve. Like the DCReM, the weighted layer has a per-block gauge freedom, so only rate sums are identified.
 
 ## Expected adjacency and weights
 ```julia

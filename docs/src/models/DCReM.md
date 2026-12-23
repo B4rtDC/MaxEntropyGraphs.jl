@@ -35,7 +35,11 @@ solve_model!(model)
 
 !!! note
 
-    The weighted parameters ``\theta`` are the **direct** exponential rates (they appear as ``\ln(\theta^{o}_i + \theta^{i}_j)`` in the log-likelihood), so a solution requires ``\theta^{o}_i + \theta^{i}_j > 0``. Every initial guess is therefore strictly positive. The default solver is the (stable) `fixedpoint`; `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region. Note that the directed weighted layer has a *gauge freedom* (``\theta^{o} + c``, ``\theta^{i} - c`` leaves all rates invariant): individual parameter values are not unique, only the rate sums are.
+    The weighted parameters ``\theta`` are the **direct** exponential rates (they appear as ``\ln(\theta^{o}_i + \theta^{i}_j)`` in the log-likelihood), so a solution requires ``\theta^{o}_i + \theta^{i}_j > 0`` for every ``i \neq j``. The rates may be negative, and the sign of a single rate has no meaning because of the gauge freedom described below. In some networks, however, no shift makes all rates positive: this happens if a node has a large out-strength and a large in-strength compared to its neighbours. The default `fixedpoint` method therefore works in two steps. It first tries a fast iteration on ``\ln(\theta)``, which can only find positive rates. If that fails, it continues with a block coordinate ascent, combined with Newton steps if the network needs them (they use a matrix with one row and one column per node). `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region, but they are less reliable if the weights span many orders of magnitude (see `performance/robustness/readme.md` in the repository).
+
+    A node without outgoing (or incoming) links is allowed. The corresponding rate does not enter the likelihood. It is excluded from the optimisation and set to ``+\infty`` (an exactly zero weight) after the solve.
+
+    Note that the directed weighted layer has a *gauge freedom* (``\theta^{o} + c``, ``\theta^{i} - c`` leaves all rates invariant): individual parameter values are not unique, only the rate sums are.
 
 ## Expected adjacency and weights
 ```julia

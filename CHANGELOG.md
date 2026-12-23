@@ -31,6 +31,13 @@ findings, with evidence, is in `validation/math_audit.md`.
 
 - `UECM` and `CReM` throw an `ArgumentError` for a directed graph, unless you pass both `d` and `s`.
 - A wrong type of input for a constructor always gives a `TypeError`.
+- `solve_model!` throws an `ArgumentError` for a `CReM` or `DCReM` in which a node has links but no strength, or the other way
+  around. If the weighted layer of the `CReM`, `DCReM` or `CRWCM` cannot be solved, it throws a `ConvergenceError` and explains the
+  cause in a warning. It used to throw an exception of `NLsolve`. If the binary layer fails, the error is that of the binary model,
+  and a warning says so.
+- For the `CReM`, `DCReM` and `CRWCM`, the second output of `solve_model!` is a `NamedTuple` (`zero`, `iterations`, `residual`,
+  `converged`) if the first attempt of the solver fails. This is always the case if the solution has negative rates. Its `zero` contains
+  the rates, whereas the `zero` of the `NLsolve` result contains their logarithm. The other outputs are unchanged.
 
 ### Added
 
@@ -41,6 +48,15 @@ findings, with evidence, is in `validation/math_audit.md`.
 
 ### Fixed
 
+- **`CReM`, `DCReM` and `CRWCM`: the default solver often failed on networks with heterogeneous weights**, on most of them for the
+  `CReM` and on 10 to 20 % for the `DCReM` and the `CRWCM`. It could only find positive rates, but a node whose strength is large
+  compared to that of its neighbours has a negative one. The solver now continues with a block coordinate ascent and Newton steps in
+  that case. It solves 895 of 901 difficult networks (v0.8.1: 390, `:BFGS`: 516). Networks that were already solved give exactly the same result.
+- **`DCReM` accepts nodes without outgoing or incoming links.** The default solver used to fail. The gradient-based methods sometimes
+  failed, sometimes found the solution and sometimes reported success for a wrong one, most often `:Newton`. If you used them for such a network, please
+  compute the result again. The rate of a direction without links is `Inf` (it used to be an arbitrary number).
+- `constraint_residual` and the analytical gradients of the `CReM` and the `DCReM` lost precision, or returned `NaN`, for solutions with a rate (or a
+  sum of the two rates of a node) close to zero and for nodes with an extreme fitness.
 - Networks with a tree-like structure could fail to solve, because the automatic derivative of `softplus` was wrong at 0.
 - `project` returns a graph without edges if no two nodes share a neighbour. It used to throw an error.
 - `AIC`, `AICc` and `BIC` of the `UECM` and the `DECM` returned `NaN` for a network with a constraint equal to zero.
