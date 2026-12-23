@@ -145,8 +145,10 @@ end # module
         # the undirected counts: one link and one self-loop contain neither a triangle nor a wedge
         pair = Gr.SimpleGraph([1 1; 1 0])
         @test triangles(pair) == triangles([1 1; 1 0]) == 0
+        @test wedges(pair) == wedges([1 1; 1 0]) == 0
         web = Gr.SimpleGraph(Gr.SimpleDiGraph(littlerock())); clean = UBCM(web).G
         @test triangles(web) == triangles(Gr.adjacency_matrix(web)) == triangles(clean)
+        @test wedges(web) == wedges(Gr.adjacency_matrix(web)) == wedges(clean)
         # removing the diagonal may change the type of the matrix, but not the inferred result
         X = rand(M.Xoshiro(1), 5, 5)
         @test (@inferred M13(X)) ≈ (@inferred M13(transpose(collect(transpose(X))))) ≈ (@inferred M13(view(X, 1:5, 1:5)))
@@ -189,6 +191,34 @@ end # module
             @test_throws ArgumentError f(nothing)
         end
         @test_throws DimensionMismatch DBCM(Gr.SimpleDiGraph(4), d_out=[1, 1, 1], d_in=[1, 1, 1])
+    end
+
+    @testset "ANND_in averages over the in-neighbours" begin
+        g = MathAudit.random_digraph(M.Xoshiro(3), 12, 0.25); A = MathAudit.dense(g)
+        k = vec(sum(A, dims=1))
+        reference = [iszero(k[i]) ? 0.0 : sum(k[j] for j in 1:12 if A[j,i] == 1) / k[i] for i in 1:12]
+        @test ANND_in(A) ≈ reference
+        @test ANND_in(g) ≈ reference
+        @test [ANND_in(A, i) for i in 1:12] ≈ reference
+        @test ANND_in(Gr.adjacency_matrix(g)) ≈ reference
+        @test ANND_in(A) ≈ ANND_out(collect(transpose(A)))
+        @test ANND_in(Gr.SimpleDiGraph(chesapeakebay()))[5] ≈ 2.0
+    end
+
+    @testset "wedges: the model value is the exact expectation" begin
+        # enumerate all 1024 graphs on 5 nodes with unequal link probabilities
+        pairs = [(i,j) for i in 1:5 for j in i+1:5]; p = [0.05 + 0.09 * k for k in eachindex(pairs)]
+        P = zeros(5, 5); for (k, (i,j)) in enumerate(pairs); P[i,j] = P[j,i] = p[k]; end
+        mean = 0.0
+        for bits in 0:2^10-1
+            on = [(bits >> (k-1)) & 1 == 1 for k in 1:10]
+            deg = zeros(Int, 5); for (k, (i,j)) in enumerate(pairs); on[k] && (deg[i] += 1; deg[j] += 1); end
+            mean += prod(ifelse.(on, p, 1 .- p)) * sum(d * (d - 1) for d in deg) / 2
+        end
+        @test wedges(P) ≈ mean
+        m = UBCM(Gr.smallgraph(:karate)); solve_model!(m); set_Ĝ!(m)
+        @test wedges(m) ≈ 578.3336 atol=1e-3                                      # the observed value is 528
+        @test wedges(m) ≈ wedges(m.G) + sum(m.Ĝ .* (1 .- m.Ĝ)) / 2 rtol=1e-6      # ⟨k²⟩ = ⟨k⟩² + Var(k)
     end
 
     @testset "projection: the correction covers all pairs" begin

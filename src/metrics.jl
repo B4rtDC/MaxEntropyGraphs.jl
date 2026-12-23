@@ -879,11 +879,14 @@ ANND_out(G::T, v::Vector{Int}=collect(Graphs.vertices(G)); kwargs...) where {T<:
 
 
 """
-ANND_out(A::T, vs=1:size(A,1); check_dimensions::Bool=true, check_directed::Bool=true) where {T<:AbstractMatrix}
+    ANND_out(A::T, vs=1:size(A,1); check_dimensions::Bool=true) where {T<:AbstractMatrix}
 
-Return a vector corresponding to the average nearest neighbor outdegree (ANND) all nodes in the graph with adjacency matrix `A`. 
-If v is specified, only return the ANND_out for nodes in v. 
+Return the average nearest neighbour outdegree of the nodes in the graph with adjacency matrix `A`: the mean
+outdegree of the nodes that ``i`` points to,
 
+``k^{nn,out}_i = \\sum_{j} a_{ij} k^{out}_j / k^{out}_i``.
+
+If `vs` is specified, only the values of the nodes in `vs` are returned.
 
 See also: [`ANND_in`](@ref), [`ANND`](@ref)
 """
@@ -917,7 +920,8 @@ function ANND_in(G::T, i::Int; kwargs...) where {T<:Graphs.AbstractGraph}
     if iszero(Graphs.indegree(G,i))
         return zero(Float64)
     else
-        return mapreduce(x -> Graphs.indegree(G, x), +, Graphs.neighbors(G, i), init=zero(Float64)) / Graphs.indegree(G, i)
+        # average over the nodes that point TO i (`Graphs.neighbors` would give the nodes that i points to)
+        return mapreduce(x -> Graphs.indegree(G, x), +, Graphs.inneighbors(G, i), init=zero(Float64)) / Graphs.indegree(G, i)
     end
 end
 
@@ -925,11 +929,15 @@ ANND_in(G::T, v::Vector{Int}=collect(Graphs.vertices(G)); kwargs...) where {T<:G
 
 
 """
-ANND_in(A::T, vs=1:size(A,1); check_dimensions::Bool=true, check_directed::Bool=true) where {T<:AbstractMatrix}
+    ANND_in(A::T, vs=1:size(A,1); check_dimensions::Bool=true) where {T<:AbstractMatrix}
 
-Return a vector corresponding to the average nearest neighbor indegree (ANND) all nodes in the graph with adjacency matrix `A`. 
-If v is specified, only return the ANND_in for nodes in v. 
+Return the average nearest neighbour indegree of the nodes in the graph with adjacency matrix `A`: the mean
+indegree of the nodes that point **to** ``i``,
 
+``k^{nn,in}_i = \\sum_{j} a_{ji} k^{in}_j / k^{in}_i``.
+
+It is the mirror image of [`ANND_out`](@ref): `ANND_in(A) == ANND_out(transpose(A))`.
+If `vs` is specified, only the values of the nodes in `vs` are returned.
 
 See also: [`ANND_out`](@ref), [`ANND`](@ref)
 """
@@ -943,7 +951,7 @@ function ANND_in(A::T, i::Int; check_dimensions::Bool=true) where {T<:AbstractMa
     if iszero(sum(@view A[:,i]))
         return zero(Float64)
     else
-        return mapreduce(x -> A[i,x] * sum(@view A[:,x]), +, 1:size(A,1), init=zero(Float64)) / sum(@view A[:,i])
+        return mapreduce(x -> A[x,i] * sum(@view A[:,x]), +, 1:size(A,1), init=zero(Float64)) / sum(@view A[:,i])
     end
 end
 
@@ -953,9 +961,10 @@ function ANND_in(A::T, vs=1:size(A,1); check_dimensions::Bool=true) where {T<:Ab
         throw(DimensionMismatch("`A` must be a square matrix."))
     end
 
-    # compute: ANND_in uses in-degrees (column sums) both in numerator and denominator -> a single gemv
+    # compute: ANND_in uses in-degrees (column sums) both in numerator and denominator, and averages over the
+    # in-neighbours, i.e. over the column of `i` -> a single gemv with the transpose
     k = vec(sum(A, dims=1))
-    return _annd_ratio(A * k, k, vs)
+    return _annd_ratio(transpose(A) * k, k, vs)
 end
 
 function ANND(m::UBCM)
@@ -990,6 +999,10 @@ end
 
 Compute the number of (expected) wedges for an undirected graph. Can be done directly from the graph, based on the adjacency matrix or a UBCM model.
 
+The number of wedges is ``\\sum_i \\sum_{j<l} a_{ij}a_{il} = \\frac{1}{2}\\sum_i (k_i^2 - \\sum_j a_{ij}^2)``. For the model this
+gives the exact expected value. It is larger than the observed number: the observed degrees are fixed, whereas the
+degrees of the ensemble fluctuate around them. Self-loops are ignored.
+
 # Arguments
 For the adjacency matrix `A`, the following arguments can be passed:
 - `check_dimensions`: if true, check that `A` is a square matrix, otherwise throw an error.
@@ -1005,8 +1018,8 @@ julia> solve_model!(model);
 
 julia> set_Ĝ!(model);
 
-julia> (wedges(G), wedges(MaxEntropyGraphs.Graphs.adjacency_matrix(G)), wedges(model))
-(528.0, 528.0, 528.0000011499742)
+julia> (wedges(G), wedges(MaxEntropyGraphs.Graphs.adjacency_matrix(G)), round(wedges(model), digits=4))
+(528.0, 528.0, 578.3336)
 ```
 """
 function wedges end
@@ -1026,10 +1039,11 @@ function wedges(A::T; check_dimensions::Bool=true, check_directed::Bool=true) wh
         throw(ArgumentError( "The matrix is not symmetrical. Consider using ANND_in or ANND_out instead."))
     end
 
-    # compute
-    d = sum(A, dims=1)
-
-    return sum(d .* (d .- one(eltype(A))) ./ 2)
+    # compute Σᵢ Σ_{j<l} aᵢⱼaᵢₗ = Σᵢ (kᵢ² - Σⱼ aᵢⱼ²) / 2. For a 0/1 matrix this equals Σᵢ kᵢ(kᵢ - 1)/2. The latter
+    # uses aᵢⱼ² = aᵢⱼ, which fails for probabilities, whereas this form is multilinear in the entries and is
+    # therefore the exact expectation when `A` is an expected adjacency matrix.
+    A₀ = _without_diagonal(A)
+    return (sum(abs2, sum(A₀, dims=1)) - sum(abs2, A₀)) / 2
 end
 
 function wedges(m::UBCM)
