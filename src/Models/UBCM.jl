@@ -672,6 +672,7 @@ Compute the likelihood maximising parameters of the UBCM model `m`.
 - `AD_method::Symbol`: autodiff method to use, can be any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")). Performance depends on the size of the problem (defaults to `:AutoZygote`),
 - `analytical_gradient::Bool`: set the use the analytical gradient instead of the one generated with autodiff (defaults to `false`)
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest UBCM_solve
 # default use
@@ -713,6 +714,11 @@ function solve_model!(m::UBCM;  # common settings
     # initial guess
     θ₀ = initial_guess(m, method=initial)
     if method==:fixedpoint
+        # the recipe -ln(k/Σ…) is infinite for a node without links, so that no variant of the iteration can work
+        if any(iszero, m.dᵣ)
+            @warn "The UBCM has nodes without links: $(_node_list(findall(iszero, m.d))). Their parameter is infinite, which `:fixedpoint` cannot handle. Please remove these nodes: they have no influence on the other ones. The alternative is `method = :BFGS` with `initial = :uniform`."
+            throw(ConvergenceError(method, nothing))
+        end
         # initiate buffers
         x_buffer = zeros(N,length(m.dᵣ)); # buffer for x = exp(-θ)
         G_buffer = zeros(N,length(m.dᵣ)); # buffer for G(x)
@@ -733,6 +739,11 @@ function solve_model!(m::UBCM;  # common settings
             m.status[:params_computed] = true;
             set_xᵣ!(m);
         else
+            a = _tight_degrees(m.d)
+            causes = isnothing(a) ? String[] :
+                     a == 1 ? ["linked to all other nodes: " * _node_list(_saturated(m.d, m.d))] :
+                     ["the $(a) nodes with the largest degrees ($(sort(m.d, rev=true)[a]) or more) are all linked with each other, and nodes with a degree below $(a) are linked to these nodes only"]
+            @warn _no_finite_solution_message("UBCM", sol, ftol, causes; complete=true)
             throw(ConvergenceError(method, nothing))
         end
     else
@@ -754,17 +765,11 @@ function solve_model!(m::UBCM;  # common settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, optimization_methods[method]; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose 
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
-            end
-            m.θᵣ .= sol.u;
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+        # check convergence, and compare the solution with the constraints
+        _store_checked!(m, m.θᵣ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
+            m.θᵣ .= sol.u
         end
+        set_xᵣ!(m);
     end
 
     return m, sol

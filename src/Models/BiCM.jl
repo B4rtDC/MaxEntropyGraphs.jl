@@ -847,6 +847,7 @@ Compute the likelihood maximising parameters of the BiCM model `m`.
 - `AD_method::Symbol`: autodiff method to use, can be any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")). Performance depends on the size of the problem (defaults to `:AutoZygote`),
 - `analytical_gradient::Bool`: set the use the analytical gradient instead of the one generated with autodiff (defaults to `false`)
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest BiCM_solve
 # default use
@@ -917,6 +918,8 @@ function solve_model!(m::BiCM;  # common settings
             set_xᵣ!(m);
             set_yᵣ!(m);
         else
+            a = _tight_degrees(m.d⊥, m.d⊤)
+            @warn _no_finite_solution_message("BiCM", sol, ftol, _tight_layer_cause(a); complete=true)
             throw(ConvergenceError(method, nothing))
         end
     else
@@ -956,22 +959,16 @@ function solve_model!(m::BiCM;  # common settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, optimization_methods[method]; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose 
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
-            end
-            m.θᵣ .= sol.u;
+        # check convergence, and compare the solution with the constraints
+        _store_checked!(m, m.θᵣ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
+            m.θᵣ .= sol.u
             # Restore the dead channels (zero-degree classes). The `:fixedpoint` branch already did
             # this, and so do the DECM/RBCM/UECM in *both* branches; here it used to happen by
             # accident, because θ₀'s Inf entries were handed to the optimiser and came back untouched.
-            m.θᵣ[ind_inf] .= N(Inf);
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            m.θᵣ[ind_inf] .= N(Inf)
         end
+        set_xᵣ!(m);
+        set_yᵣ!(m);
     end
 
     return m, sol

@@ -497,7 +497,11 @@ function _solve_dbicm_channel(m::DBiCM, ch::Symbol, θ_ch::Vector{N}, method::Sy
         # on. Solving both channels jointly would make the accelerator's least-squares rank-deficient
         # by two — an untested regime, and the reason this model does not do that.
         sol = _anderson_memory_ladder(FP_model!, θ_ch; ftol=ftol, maxiters=maxiters, verbose=verbose)
-        NLsolve.converged(sol) || throw(ConvergenceError(method, nothing, c.name))
+        if !NLsolve.converged(sol)
+            a = _tight_degrees(reduce(vcat, fill.(d_own, f_own)), reduce(vcat, fill.(d_opp, f_opp)))
+            @warn _no_finite_solution_message("DBiCM (channel $(c.name))", sol, ftol, _tight_layer_cause(a); complete=true)
+            throw(ConvergenceError(method, nothing, c.name))
+        end
         verbose && @info "Fixed point iteration converged after $(sol.iterations) iterations (channel $(c.name))"
         return sol.zero, sol
     else
@@ -544,6 +548,7 @@ evaluate `-log(0/0)`.
 Returns `(m, sol)`, where `sol` is a `NamedTuple` `(out = ..., in = ...)` holding each channel's
 solution object, or `nothing` for a channel that carried no links.
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest DBiCM_solve
 julia> using Graphs
@@ -579,6 +584,7 @@ function solve_model!(m::DBiCM;  method::Symbol=:fixedpoint,
 
     θ₀ = initial_guess(m, method=initial)
     sols = Dict{Symbol, Any}(:out => nothing, :in => nothing)
+    before = (copy(m.θᵣ), copy(m.status))
 
     for (ch, key) in ((:to_top, :out), (:to_bottom, :in))
         c = _channel(m, ch)
@@ -604,6 +610,14 @@ function solve_model!(m::DBiCM;  method::Symbol=:fixedpoint,
     end
 
     m.status[:params_computed] = m.status[:out_params_computed] && m.status[:in_params_computed]
+    if method ≠ :fixedpoint
+        # the return code of an optimiser is not enough to accept the solution, see `_store_checked!`
+        residual = constraint_residual(m, relative=true); strict = all(isnothing, (abstol, reltol, g_tol))
+        if _rejected(residual, strict)
+            m.θᵣ .= before[1]; foreach(k -> m.status[k] = before[2][k], keys(before[2]))
+        end
+        _report_residual(residual, method, nothing, strict)
+    end
     set_xᵣ!(m)
     return m, (out = sols[:out], in = sols[:in])
 end

@@ -1263,13 +1263,9 @@ function solve_model!(m::DCReM; # weighted (DCReM) layer settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, opt; solve_kwargs...)
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            verbose && @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        _store_checked!(m, m.θ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
             m.θ .= sol.u
             m.θ[ind_dead] .= N(Inf)
-            m.status[:params_computed] = true
-        else
-            throw(ConvergenceError(method, sol.retcode))
         end
     end
 

@@ -618,6 +618,7 @@ Compute the likelihood maximising parameters of the RBCM model `m`.
     same ladder covers the accelerator's ordinary ill-conditioning on denser networks, which used to
     throw out of `solve_model!` on roughly one dense graph in five.
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest RBCM_solve
 # default use
@@ -679,6 +680,12 @@ function solve_model!(m::RBCM;  # common settings
             set_yᵣ!(m);
             set_zᵣ!(m);
         else
+            causes = [what * ": " * _node_list(nodes) for (what, nodes) in (
+                        "a link with all other nodes that have links" => _saturated(m.d_out .+ m.d_in .+ m.d_rec, m.d_out .+ m.d_in .+ m.d_rec),
+                        "a one-way link to all nodes that have a one-way incoming link"   => _saturated(m.d_out, m.d_in),
+                        "a one-way link from all nodes that have a one-way outgoing link" => _saturated(m.d_in, m.d_out),
+                        "a reciprocated link with all nodes that have one" => _saturated(m.d_rec, m.d_rec)) if !isempty(nodes)]
+            @warn _no_finite_solution_message("RBCM", sol, ftol, causes)
             throw(ConvergenceError(method, nothing))
         end
     else
@@ -700,20 +707,14 @@ function solve_model!(m::RBCM;  # common settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, optimization_methods[method]; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
-            end
-            m.θᵣ .= sol.u;
-            m.θᵣ[ind_inf] .= Inf;
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-            set_zᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+        # check convergence, and compare the solution with the constraints
+        _store_checked!(m, m.θᵣ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
+            m.θᵣ .= sol.u
+            m.θᵣ[ind_inf] .= Inf
         end
+        set_xᵣ!(m);
+        set_yᵣ!(m);
+        set_zᵣ!(m);
     end
 
     return m, sol

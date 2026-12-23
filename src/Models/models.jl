@@ -853,9 +853,9 @@ _anderson_broke(e) = e isa NLsolve.IsFiniteException || e isa SingularException 
     _anderson_memory_ladder(FP!, θ₀; ftol, maxiters, verbose=false, damped_fallback=false)
 
 Run `NLsolve.fixedpoint` on the Anderson-accelerated map `FP!`, retrying down a ladder of shorter
-memories (default → `m=2` → `m=0`) whenever the accelerator fails on its own internal linear
-algebra. Returns the `NLsolve` solution object. Shared by every model whose `:fixedpoint` path is
-Anderson-accelerated: `UBCM`, `DBCM`, `RBCM`, `BiCM` and `DBiCM`.
+memories (default → `m=2` → `m=1`) whenever the accelerator fails on its own internal linear
+algebra or does not converge, and finally with half a step and no memory. Returns the `NLsolve`
+solution object. Shared by every model whose `:fixedpoint` path is Anderson-accelerated: `UBCM`, `DBCM`, `RBCM`, `BiCM` and `DBiCM`.
 
 Two distinct failures land here, and the ladder answers both. The accelerator's least-squares can
 emit `NaN` (NLsolve reports `IsFiniteException`) or be reported outright singular
@@ -901,29 +901,151 @@ and the gauge is just the one case where the rank deficiency is exact and provab
 remedy for a *different* problem — `exp` overflow at very large scale, first seen on a 250k-node
 graph — and it is kept as a last resort there rather than dropped, even though damping is measurably
 the wrong answer to the rank-deficiency above (148/183 against 158/183 for doing nothing at all).
+
+**Up to v0.8.1 the third rung was `m=0`**, and a rung was only left after a breakdown, not if it did not converge. For very dense networks this
+matters: the eigenvalues of the recipe are close to 1 there, the default memory breaks and `m=2` can wander. On 100 random graphs with 100 nodes and link
+probability 0.95, 48 of which have a finite solution, the sequence above solves all 48 and the old one 5. `m=0` solved no network that `m=1` did not solve.
+Networks with a node that is linked to all others gain as well: a network has no finite solution then, but a short memory extrapolates far enough to reach `ftol`.
+On the wheel and star graphs with 5 to 60 nodes the old sequence failed for 10 of 112, this one for none.
+
+**The last rung: half a step without acceleration** (`m=0, beta=0.5`). The full step can cycle. In the `RBCM` of a network in
+which all nodes have the same three degrees, the recipe has an eigenvalue of exactly -1: it jumps between two points for ever,
+while the gauge usually breaks the accelerator for a memory of 2 or more. There `m=1` still works, but without a guarantee. Half a step has a guarantee, for all five models. Their
+log-likelihoods are sums of ``k \\ln x`` minus ``\\ln(1+u)`` for every pair, where ``u`` is a sum of products ``x y`` of two
+fitnesses. The logarithm lies below its tangent, and each product satisfies
+``xy \\le \\tfrac12(x^2 y_0/x_0 + y^2 x_0/y_0)``, both with equality at the current point ``x_0, y_0``. This gives a lower bound of the
+likelihood in which the parameters are separated. Its maximum is ``x^2 = x_0 \\cdot G(x_0)``, with ``G`` the recipe, which is
+half a step in ``θ = -\\ln x``. So the likelihood never decreases (a minorise-maximise algorithm), and all eigenvalues
+``(1+λ)/2`` lie between 0 and 1. It is slower than the accelerated path, which is why it comes last. If there is no finite solution
+it does not converge either, see [`_no_finite_solution_message`](@ref).
 """
 function _anderson_memory_ladder(FP!, θ₀::Vector; ftol::Real, maxiters::Int,
                                  verbose::Bool=false, damped_fallback::Bool=false)
-    return try
-        NLsolve.fixedpoint(FP!, θ₀, method=:anderson, ftol=ftol, iterations=maxiters)
-    catch e
-        _anderson_broke(e) || rethrow()
-        verbose && @info "Anderson acceleration failed on its own least-squares ($(nameof(typeof(e)))); retrying with a shorter memory (m=2)"
-        try
-            NLsolve.fixedpoint(FP!, θ₀, method=:anderson, m=2, ftol=ftol, iterations=maxiters)
-        catch e2
-            _anderson_broke(e2) || rethrow()
-            verbose && @info "still failing; falling back to un-accelerated Picard iteration (m=0), which has no least-squares to go singular"
-            try
-                NLsolve.fixedpoint(FP!, θ₀, method=:anderson, m=0, ftol=ftol, iterations=maxiters)
-            catch e3
-                (damped_fallback && _anderson_broke(e3)) || rethrow()
-                verbose && @info "Picard also failed; last resort, damped mixing (m=5, beta=0.5)"
-                NLsolve.fixedpoint(FP!, θ₀, method=:anderson, m=5, beta=0.5, ftol=ftol, iterations=maxiters)
-            end
+    solve(; settings...) = NLsolve.fixedpoint(FP!, θ₀; method=:anderson, ftol=ftol, iterations=maxiters, settings...)
+    rungs = Pair{NamedTuple, String}[(;)      => "",
+                                     (; m=2)  => "Anderson acceleration did not converge; retrying with a shorter memory (m=2)",
+                                     (; m=1)  => "still no convergence; retrying with the shortest memory (m=1)"]
+    damped_fallback && push!(rungs, (; m=5, beta=0.5) => "still no convergence; damped mixing (m=5, beta=0.5)")
+    push!(rungs, (; m=0, beta=0.5) => "still no convergence; last resort, half a step of the plain iteration (m=0, beta=0.5), which never decreases the likelihood")
+    for (k, (settings, message)) in enumerate(rungs)
+        verbose && !isempty(message) && @info message
+        sol = try
+            solve(; settings...)
+        catch e
+            _anderson_broke(e) || rethrow()
+            k == length(rungs) && throw(ConvergenceError(:fixedpoint, nothing))
+            continue
         end
+        (NLsolve.converged(sol) || k == length(rungs)) && return sol
     end
 end
+
+
+"""
+    _tight_degrees(d::AbstractVector)
+
+Return the smallest `a` for which the `a` nodes with the largest degrees meet the Erdős–Gallai inequality with equality,
+``\\sum_{i \\le a} d_i = a(a-1) + \\sum_{i > a} \\min(d_i, a)``, and `nothing` if there is none.
+
+With equality every network with these degrees contains all links between the `a` nodes, and the nodes with a degree below
+`a` are linked to them only. The probabilities of these pairs are 1 and 0, so that the UBCM has no finite solution. A node
+that is linked to all others is the case `a = 1`.
+"""
+function _tight_degrees(d::AbstractVector)
+    k = sort(d, rev=true); n = length(k)
+    tail = reverse(cumsum(reverse(k)))      # tail[i] = k[i] + ... + k[n]
+    head = 0; larger = n                    # `larger`: the number of nodes with a degree above a
+    for a in 1:n-1
+        head += k[a]
+        while larger > 0 && k[larger] <= a
+            larger -= 1
+        end
+        first_small = max(larger, a) + 1    # outside the group: min(k, a) = a up to here, and k from here on
+        head == a * (a - 1) + a * (first_small - a - 1) + (first_small <= n ? tail[first_small] : 0) && return a
+    end
+    return nothing
+end
+
+
+"""
+    _tight_degrees(k::AbstractVector, d::AbstractVector)
+
+The same for a bipartite network with degrees `k` and `d` in its two layers (the Gale–Ryser inequality): the smallest `a` for which
+the `a` nodes with the largest degrees in the first layer have ``\\sum_{i \\le a} k_i = \\sum_j \\min(d_j, a)``. They are then linked to
+all nodes of the second layer with a degree of `a` or more, and the nodes with a smaller degree are linked to them only.
+"""
+function _tight_degrees(k::AbstractVector, d::AbstractVector)
+    k = sort(filter(>(0), k), rev=true); d = filter(>(0), d)
+    head = 0
+    for a in 1:length(k)-1
+        head += k[a]
+        head == sum(min(dⱼ, a) for dⱼ in d) && return a
+    end
+    # the whole layer meets the inequality with equality for every network, unless a node of the other layer is linked to all of it
+    return !isempty(d) && maximum(d) == length(k) ? length(k) : nothing
+end
+
+
+"""
+    _saturated(own::AbstractVector, partner::AbstractVector)
+
+Nodes with a link to every other node that can receive one: `own[i]` equals the number of nodes `j ≠ i` with `partner[j] > 0`.
+"""
+function _saturated(own::AbstractVector, partner::AbstractVector)
+    n = count(>(0), partner)
+    return findall(i -> own[i] > 0 && own[i] == n - (partner[i] > 0), eachindex(own, partner))
+end
+
+
+# part of the docstring of `solve_model!` for the binary models
+const _BINARY_FIXEDPOINT_NOTE = """
+!!! note "When `:fixedpoint` does not converge"
+    If the accelerated iteration fails, the solver repeats it with a shorter memory, and finally with half a step and without acceleration.
+    The last variant never decreases the likelihood and converges for every network with a finite solution, although it can need more than `maxiters`
+    iterations. Some constraints have no finite solution, because they make links certain or impossible. The simplest example is a
+    node that is linked to all other nodes, such as the hub of a wheel or star graph: its parameter is infinite. The solver usually stops at a large value for which
+    the constraints are met. If many links are certain, it can approach the limit too slowly to reach `ftol`. In that case `solve_model!` gives a warning that describes these links, where it can identify them, and throws a
+    `ConvergenceError`. Then try `method = :BFGS`, or `:fixedpoint` with a larger `ftol`, for example `1e-3`.
+
+    The solution of a gradient-based method is compared with the constraints. If the largest relative residual (see [`constraint_residual`](@ref)) is above
+    $(_RESIDUAL_WARN) there is a warning, and above $(_RESIDUAL_ERROR) a `ConvergenceError`. If you set `abstol`, `reltol` or `g_tol` yourself, a finite residual only leads
+    to the warning.
+"""
+
+
+"""
+    _no_finite_solution_message(model, sol, ftol, causes)
+
+Message for a binary model whose `:fixedpoint` solve did not converge. `sol` is the result of
+[`_anderson_memory_ladder`](@ref) and `causes` a list of descriptions of links that the constraints make certain.
+
+The last rung of the ladder converges for every network with a finite solution. If it does not, the reason is almost always
+that there is none: a node that is linked to all others, for example, needs an infinite parameter. The plain iteration approaches it
+slowly (the error decreases as the inverse of the number of iterations), and the acceleration does not always help enough to reach `ftol`. The exception is a very dense
+network, which can need more than `maxiters` iterations. With `complete = true`, an empty list of `causes` means that a finite solution exists.
+"""
+function _no_finite_solution_message(model::AbstractString, sol, ftol::Real, causes::Vector{String}; complete::Bool=false)
+    lines = ["`:fixedpoint` did not converge for this $(model): after $(sol.iterations) iterations the largest relative error of a constraint is about $(@sprintf("%.1e", sol.residual_norm)) (ftol = $(ftol))."]
+    if isempty(causes) && complete
+        push!(lines, "A finite solution exists, but more iterations are necessary to find it (`maxiters`).")
+    elseif isempty(causes)
+        push!(lines, "Either it needs more iterations (`maxiters`), or some links are certain or impossible for the given constraints, so that parameters are infinite.")
+    else
+        push!(lines, "The constraints make some links certain, so that parameters are infinite and the fixed point approaches them very slowly:")
+        append!(lines, "  • " .* causes)
+    end
+    push!(lines, "Try `method = :BFGS`, or a larger `ftol`, for example 1e-3.")
+    return join(lines, "\n")
+end
+
+
+"The cause in words, for the result `a` of [`_tight_degrees`](@ref) for a bipartite network"
+_tight_layer_cause(a) = isnothing(a) ? String[] :
+    ["the $(a) node$(a == 1 ? "" : "s") with the largest degree$(a == 1 ? "" : "s") in the ⊥ layer $(a == 1 ? "is" : "are") linked to all nodes of the ⊤ layer with at least $(a) link$(a == 1 ? "" : "s"), and nodes with fewer links are linked to $(a == 1 ? "it" : "them") only"]
+
+
+"Description of the nodes `idx` for a message, with at most ten of them"
+_node_list(idx) = "node$(length(idx) == 1 ? "" : "s") " * join(first(idx, 10), ", ") * (length(idx) > 10 ? ", … ($(length(idx)) in total)" : "")
 
 
 """

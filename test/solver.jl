@@ -323,10 +323,10 @@ end
     end
 
     @testset "explanations" begin
-        # the binary layer fails: K4 has the maximum degree everywhere
+        # the binary layer fails, here because it gets a single iteration
         W = [0 1 2 3; 4 0 5 6; 7 8 0 9; 1 2 3 0]
         m = DCReM(MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(W))
-        @test_logs (:warn, r"binary layer \(DBCM\) could not be solved.*method_conditional = :BFGS") match_mode = :any (@test_throws MaxEntropyGraphs.ConvergenceError solve_model!(m, method = :BFGS))
+        @test_logs (:warn, r"binary layer \(DBCM\) could not be solved.*method_conditional = :BFGS") match_mode = :any (@test_throws MaxEntropyGraphs.ConvergenceError solve_model!(m, method = :BFGS, maxiters = 1))
         # an isolated node, in the binary layer and in the weighted layer
         isolated = CReM(d = [1, 1, 1, 0], s = [2, 2, 2, 0])
         @test_logs (:warn, r"Node\(s\) 4 have no links") match_mode = :any (@test_throws Exception solve_model!(isolated))
@@ -384,6 +384,145 @@ end
         @test root([0.0, 0.0], [1.0, 2.0], 1.0) == Inf
         @test root([1e-34], [3.0], 1.0) + 3.0 > 0               # the distance is too small to be stored: still inside the domain
     end
+end
+
+@testset "fixed point of the binary models: cycles and infinite parameters" begin
+    M = MaxEntropyGraphs
+    circulant(N, oneway, mutual) = (D = Graphs.SimpleDiGraph(N); for i in 1:N; for s in oneway; Graphs.add_edge!(D, i, mod1(i + s, N)); end;
+                                    for s in mutual; Graphs.add_edge!(D, i, mod1(i + s, N)); Graphs.add_edge!(D, mod1(i + s, N), i); end; end; D)
+
+    @testset "all nodes with the same three degrees (RBCM)" begin
+        # the full step jumps between two points for ever: an eigenvalue of -1. The solver continues with other settings
+        for (N, oneway, mutual) in ((10, (1,), (2,)), (20, (1, 2, 3), (4, 5)), (100, (1,), (2,))), initial in (:degrees, :uniform, :random, :chung_lu)
+            m = RBCM(circulant(N, oneway, mutual)); solve_model!(m; initial)
+            @test constraint_residual(m, relative = true) < 1e-6
+            # the probabilities are the same for all pairs
+            @test only(unique(round.(filter(>(0), Ĝ(m)), digits = 6))) ≈ (length(oneway) + 2 * length(mutual)) / (N - 1) atol = 1e-6
+        end
+    end
+
+    @testset "very dense networks and networks with a hub (UBCM)" begin
+        solved = 0
+        for seed in 1:20
+            G = Graphs.erdos_renyi(100, 0.95; seed)
+            isnothing(M._tight_degrees(Graphs.degree(G))) || continue
+            m = UBCM(G); solve_model!(m); solved += 1
+            @test constraint_residual(m, relative = true) < 1e-6
+        end
+        @test solved > 5
+        for n in 5:20, G in (Graphs.wheel_graph(n), Graphs.star_graph(n))
+            m = UBCM(G); solve_model!(m)
+            @test constraint_residual(m, relative = true) < 1e-6
+        end
+    end
+
+    @testset "half a step never decreases the likelihood" begin
+        rng = Xoshiro(3)
+        for rep in 1:20
+            D = Graphs.SimpleDiGraph(12); for i in 1:12, j in 1:12; i != j && rand(rng) < 0.4 && Graphs.add_edge!(D, i, j); end
+            G = Graphs.SimpleGraph(D)
+            B = rand(rng, 6, 8) .< 0.5; bip = Graphs.SimpleGraph([zeros(Bool, 6, 6) B; B' zeros(Bool, 8, 8)])
+            u, d, r = UBCM(G), DBCM(D), RBCM(D)
+            buffers(m, k) = [zeros(length(m.θᵣ)) for _ in 1:k]
+            maps = Any[(θ -> M.UBCM_reduced_iter!(θ, u.dᵣ, u.f, buffers(u, 2)...), θ -> M.L_UBCM_reduced(θ, u.dᵣ, u.f), length(u.θᵣ)),
+                       (θ -> M.DBCM_reduced_iter!(θ, d.dᵣ_out, d.dᵣ_in, d.f, d.dᵣ_out_nz, d.dᵣ_in_nz, buffers(d, 3)..., d.status[:d_unique]),
+                        θ -> M.L_DBCM_reduced(θ, d.dᵣ_out, d.dᵣ_in, d.f, d.dᵣ_out_nz, d.dᵣ_in_nz), length(d.θᵣ)),
+                       (θ -> M.RBCM_reduced_iter!(θ, r.dᵣ_out, r.dᵣ_in, r.dᵣ_rec, r.f, r.dᵣ_out_nz, r.dᵣ_in_nz, r.dᵣ_rec_nz, buffers(r, 4)..., r.status[:d_unique]),
+                        θ -> M.L_RBCM_reduced(θ, r.dᵣ_out, r.dᵣ_in, r.dᵣ_rec, r.f, r.dᵣ_out_nz, r.dᵣ_in_nz, r.dᵣ_rec_nz), length(r.θᵣ))]
+            if all(0 .< sum(B, dims = 1) .< 6) && all(0 .< sum(B, dims = 2) .< 8)
+                b = BiCM(bip)
+                push!(maps, (θ -> M.BiCM_reduced_iter!(θ, b.d⊥ᵣ, b.d⊤ᵣ, b.f⊥, b.f⊤, b.d⊥ᵣ_nz, b.d⊤ᵣ_nz, buffers(b, 3)..., b.status[:d⊥_unique]),
+                             θ -> M.L_BiCM_reduced(θ, b.d⊥ᵣ, b.d⊤ᵣ, b.f⊥, b.f⊤, b.d⊥ᵣ_nz, b.d⊤ᵣ_nz, b.status[:d⊥_unique]), length(b.θᵣ)))
+            end
+            for (recipe, L, n) in maps
+                θ = 3 .* randn(rng, n); value = L(θ); rises = true
+                for _ in 1:30
+                    G = copy(recipe(copy(θ)))
+                    live = isfinite.(G)
+                    θ[live] .= (θ[live] .+ G[live]) ./ 2
+                    next = L(θ); rises &= next >= value - 1e-10 * abs(value); value = next
+                end
+                @test rises
+            end
+        end
+    end
+
+    @testset "groups of nodes with certain links" begin
+        # every degree sequence of a network of five nodes; the reference takes the inequality for all pairs of groups
+        function on_boundary(d)
+            d = sort(d, rev = true); n = length(d)
+            return any(a + b > 0 && sum(d[1:a]) - sum(d[n-b+1:n]) == a * (n - 1 - b) for a in 0:n for b in 0:n-a)
+        end
+        pairs = [(i, j) for i in 1:5 for j in i+1:5]
+        sequences = Set(sort([count(p -> i in p, pairs[findall(isodd, code .>> (0:9))]) for i in 1:5]) for code in 1:2^10-1)
+        @test length(sequences) == 30
+        @test all(isnothing(M._tight_degrees(d)) == !on_boundary(d) for d in sequences if all(>(0), d))
+        @test M._tight_degrees([5, 3, 3, 3, 3, 3]) == 1         # the hub of a wheel
+        @test M._tight_degrees([3, 3, 1, 1, 1, 1]) == 2         # two linked hubs, each with its own leaves
+        @test isnothing(M._tight_degrees(fill(3, 8)))
+        # the same for two layers of three and four nodes
+        function on_boundary(k, d)
+            k = sort(k, rev = true); d = sort(d, rev = true); n, m = length(k), length(d)
+            return any((a, b) ∉ ((0, 0), (n, m)) && sum(k[1:a]) - sum(d[m-b+1:m]) == a * (m - b) for a in 0:n for b in 0:m)
+        end
+        layers = Set((vec(sum(B, dims = 2)), vec(sum(B, dims = 1))) for B in (reshape(isodd.(code .>> (0:11)), 3, 4) for code in 1:2^12-1))
+        @test all(isnothing(M._tight_degrees(k, d)) == !on_boundary(k, d) for (k, d) in layers if all(>(0), k) && all(>(0), d))
+    end
+
+    @testset "warning and error without a finite solution" begin
+        # few iterations: with more of them the acceleration can by chance reach a good approximation
+        function fails(m, pattern)
+            @test_logs (:warn, pattern) match_mode = :any (@test_throws M.ConvergenceError solve_model!(m, maxiters = 5))
+            @test !m.status[:params_computed]
+            solve_model!(m, method = :BFGS)
+            @test constraint_residual(m, relative = true) < 1e-4
+        end
+        fails(UBCM(Graphs.wheel_graph(6)), r"did not converge for this UBCM.*linked to all other nodes: node 1\n.*BFGS"s)
+        two_hubs = Graphs.SimpleGraph(6); foreach(e -> Graphs.add_edge!(two_hubs, e...), ((1, 2), (1, 3), (1, 4), (2, 5), (2, 6)))
+        fails(UBCM(two_hubs), r"the 2 nodes with the largest degrees \(3 or more\) are all linked with each other"s)
+        hub = circulant(8, (1,), ()); foreach(i -> Graphs.add_edge!(hub, 1, i), 2:8)
+        fails(DBCM(hub), r"a link to all nodes with incoming links: node 1"s)
+        hub = circulant(9, (1, 2), (3,)); foreach(i -> Graphs.has_edge(hub, i, 1) || Graphs.add_edge!(hub, 1, i), 2:9)
+        fails(RBCM(hub), r"a link with all other nodes that have links: node 1"s)
+        # the BiCM refuses a node that is linked to the whole other layer, but not a group of nodes
+        nested = Graphs.SimpleGraph(8); foreach(e -> Graphs.add_edge!(nested, e...), ((1, 5), (1, 6), (1, 7), (2, 5), (2, 6), (2, 8), (3, 5), (4, 6)))
+        fails(BiCM(nested), r"the 2 nodes with the largest degrees in the ⊥ layer are linked to all nodes of the ⊤ layer with at least 2 links"s)
+        # too few iterations for a network that has a solution
+        fails(UBCM(Graphs.smallgraph(:karate)), r"A finite solution exists, but more iterations are necessary")
+    end
+end
+
+@testset "gradient-based methods compare the solution with the constraints" begin
+    M = MaxEntropyGraphs
+    # a nested network: all links are certain. With automatic derivatives the optimiser reports success for a wrong solution
+    nested = Graphs.SimpleGraph(40); for i in 1:40, j in i+1:40; i + j > 40 && Graphs.add_edge!(nested, i, j); end
+    m = UBCM(nested); before = copy(m.θᵣ)
+    @test_logs (:warn, r"does not reproduce the constraints: .* rejected") match_mode = :any (@test_throws M.ConvergenceError solve_model!(m, method = :BFGS))
+    @test !m.status[:params_computed] && isequal(m.θᵣ, before)
+    @test_logs (:warn, r"linked to all other nodes: node 40.*larger `ftol`"s) match_mode = :any (@test_throws M.ConvergenceError solve_model!(m))
+    solve_model!(m, ftol = 1e-3)
+    @test constraint_residual(m, relative = true) < 1e-3
+
+    # nodes without links: a clear message for the default method
+    G = Graphs.SimpleGraph(5); foreach(e -> Graphs.add_edge!(G, e...), ((1, 2), (2, 3), (3, 4), (4, 1), (1, 3)))
+    @test_logs (:warn, r"nodes without links: node 5") match_mode = :any (@test_throws M.ConvergenceError solve_model!(UBCM(G)))
+
+    # very small weights: the default method is correct, the others must not accept a wrong solution
+    W = [0 3 0 1 2; 1 0 4 0 1; 2 0 0 5 0; 0 1 1 0 7; 1 0 2 1 0] .* 1e-9
+    sums = (; d_out = vec(sum(W .> 0, dims = 2)), d_in = vec(sum(W .> 0, dims = 1)), s_out = vec(sum(W, dims = 2)), s_in = vec(sum(W, dims = 1)))
+    S = W + W'; both = (; d = vec(sum(S .> 0, dims = 2)), s = vec(sum(S, dims = 2)))
+    for make in (() -> CReM(; both...), () -> DCReM(; sums...)), method in (:fixedpoint, :BFGS, :Newton)
+        m = make(); r = NaN
+        accepted, logs = Test.collect_test_logs() do
+            try solve_model!(m; method); r = constraint_residual(m, relative = true); true catch e; e isa M.ConvergenceError || rethrow(); false end
+        end |> reverse
+        warned = any(l -> occursin("does not reproduce the constraints well", l.message), logs)
+        method == :fixedpoint && @test accepted && r < 1e-6
+        @test !accepted || r <= 1e-3 || (warned && r <= 0.1)
+    end
+
+    # with a tolerance from the user only a result that is not finite is an error
+    @test M._rejected(NaN, false) && M._rejected(Inf, false) && !M._rejected(0.5, false) && M._rejected(0.5, true) && !M._rejected(0.05, true)
 end
 
 @testset "UECM and DECM with very large weights" begin
