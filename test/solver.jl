@@ -385,3 +385,83 @@ end
         @test root([1e-34], [3.0], 1.0) + 3.0 > 0               # the distance is too small to be stored: still inside the domain
     end
 end
+
+@testset "UECM and DECM with very large weights" begin
+    M = MaxEntropyGraphs; SWG = M.SimpleWeightedGraphs
+    function weights(rng, n, scale, directed)
+        W = zeros(Int, n, n)
+        for i in 1:n, j in (directed ? (1:n) : (i+1:n))
+            (i != j && (rand(rng) < 0.3 || j == mod1(i + 1, n) || (i, j) == (1, n))) || continue
+            W[i, j] = round(Int, scale * exp(randn(rng))); directed || (W[j, i] = W[i, j])
+        end
+        return W
+    end
+    for (Model, Net, directed) in ((UECM, SWG.SimpleWeightedGraph, false), (DECM, SWG.SimpleWeightedDiGraph, true)), scale in (10^3, 10^7, 10^9), seed in 1:2
+        m = Model(Net(weights(Xoshiro(seed), 12, scale, directed)))
+        solve_model!(m, method = :BFGS, analytical_gradient = true)
+        @test constraint_residual(m, relative = true) < 1e-4
+    end
+    # with automatic derivatives and with Newton's method
+    for kwargs in ((; method = :BFGS), (; method = :Newton, analytical_gradient = true)), (Model, Net, directed) in ((UECM, SWG.SimpleWeightedGraph, false), (DECM, SWG.SimpleWeightedDiGraph, true))
+        m = Model(Net(weights(Xoshiro(1), 8, 10^7, directed))); solve_model!(m; kwargs...)
+        @test constraint_residual(m, relative = true) < 1e-4
+    end
+
+    @testset "all weights equal to 1: parameters go to infinity, but the solution is good" begin
+        # a class with one node has no pair with itself, and the terms of that pair can be NaN: they must not count
+        star = zeros(Int, 6, 6); star[1, 2:6] .= star[2:6, 1] .= 1
+        random = [(B = rand(Xoshiro(seed), 10, 10) .< 0.4; Int.((B .| B') .& (1:10 .!= (1:10)'))) for seed in 1:12]
+        for W in [[star]; filter(W -> all(>(0), sum(W, dims = 1)), random)]
+            m = UECM(SWG.SimpleWeightedGraph(W)); solve_model!(m)
+            @test constraint_residual(m, relative = true) < 0.01
+            @test vec(sum(M.Ĝ(m), dims = 2)) ≈ vec(sum(W, dims = 2)) rtol = 0.01
+            @test vec(sum(M.Ŵ(m), dims = 2)) ≈ vec(sum(W, dims = 2)) rtol = 0.01
+        end
+    end
+
+    # nodes with the same constraints: their parameters have a lower bound, which must not exclude the solution
+    for scale in (10^9, 10^11)
+        W = zeros(Int, 12, 12); for i in 1:12, s in 1:2; j = mod1(i + s, 12); W[i, j] = W[j, i] = scale; end
+        m = UECM(SWG.SimpleWeightedGraph(W)); solve_model!(m)
+        @test constraint_residual(m, relative = true) < 1e-3
+    end
+
+    @testset "checks on the result of the optimiser" begin
+        m = UECM(SWG.SimpleWeightedGraph(weights(Xoshiro(1), 8, 50, false)))
+        solve_model!(m); θ = copy(m.θᵣ); n = length(θ) ÷ 2; dead = Int[]
+        success, limit, failure = M.Optimization.SciMLBase.ReturnCode.Success, M.Optimization.SciMLBase.ReturnCode.MaxIters, M.Optimization.SciMLBase.ReturnCode.Failure
+        result(u, retcode = success) = (; u, retcode, stats = (; time = 0.0))
+        unit = 0.02; scaled = vcat(θ[1:n], θ[n+1:end] ./ unit)
+        solve(attempt; strict = true) = M._solve_enhanced!(m, attempt, copy(θ), copy(θ), unit, dead, :BFGS, strict, false)
+        wrong = θ .+ 1.0; slightly = copy(θ); slightly[1] += 0.02
+        # a wrong first result, reported as a success: replaced by the second one
+        for first_result in (result(wrong), result(fill(NaN, 2n)), result(θ, failure))
+            solve((u, unit) -> unit == 1 ? first_result : result(scaled))
+            @test m.θᵣ ≈ θ && m.xᵣ ≈ exp.(-θ[1:n]) && m.yᵣ ≈ exp.(-θ[n+1:end])
+        end
+        # both wrong: an error, and the parameters of the model do not change
+        for u in (wrong, fill(NaN, 2n))
+            @test_logs (:warn, r"does not reproduce the constraints: .* rejected") (@test_throws M.ConvergenceError solve((_, _) -> result(u)))
+            @test m.θᵣ ≈ θ && m.status[:params_computed]
+        end
+        # a small error remains: a warning
+        @test_logs (:warn, r"does not reproduce the constraints well") solve((_, unit) -> unit == 1 ? result(slightly) : result(wrong))
+        @test m.θᵣ ≈ slightly
+        # with tolerances from the user there is only a second attempt if the first result is far off, and no error
+        attempts = Ref(0)
+        @test_logs (:warn, r"does not reproduce the constraints well") solve((_, _) -> (attempts[] += 1; result(slightly)), strict = false)
+        @test attempts[] == 1 && m.θᵣ ≈ slightly
+        for first_result in (result(wrong), result(fill(NaN, 2n)))
+            solve((_, unit) -> unit == 1 ? first_result : result(scaled), strict = false)
+            @test m.θᵣ ≈ θ
+        end
+        @test_logs (:warn, r"does not reproduce the constraints well") solve((_, unit) -> result(unit == 1 ? wrong : vcat(wrong[1:n], wrong[n+1:end] ./ unit)), strict = false)
+        @test m.θᵣ ≈ wrong
+        # both attempts can run out of iterations, and the second one can succeed
+        attempts[] = 0
+        @test_throws M.ConvergenceError solve((_, _) -> (attempts[] += 1; result(θ, limit)))
+        @test attempts[] == 2
+        solve((_, unit) -> unit == 1 ? result(θ, limit) : result(scaled))
+        @test m.θᵣ ≈ θ
+    end
+end

@@ -330,8 +330,9 @@ function ∇L_DECM_reduced!(∇L::AbstractVector, θ::AbstractVector,
         accα_in  = zero(eltype(∇L))
         accβ_out = zero(eltype(∇L))
         accβ_in  = zero(eltype(∇L))
-        @inbounds @simd for j in eachindex(α_out)
+        @inbounds for j in eachindex(α_out)
             w = F[j] - (i == j)                     # (F[j]-1) on the diagonal, F[j] elsewhere
+            iszero(w) && continue                   # no such pair, and `p` can be `NaN` or `Inf` there
             # orientation i→j (out-blocks of i)
             c1    = xᵢ_out * x_in[j]
             c2    = yᵢ_out * y_in[j]
@@ -1551,7 +1552,7 @@ By default the parameters are computed using the BFGS method with the strength s
 - `analytical_gradient::Bool`: use the analytical gradient instead of autodiff (defaults to `false`).
 
 **Notes**
-- `:fixedpoint` is **block coordinate ascent** ([`DECM_reduced_coordinate_iter!`](@ref)), not the Picard
+$(_ECM_CHECK_NOTE)- `:fixedpoint` is **block coordinate ascent** ([`DECM_reduced_coordinate_iter!`](@ref)), not the Picard
   recipe that this model used up to `v0.7.0`. That recipe's strength step provably overshoots its own root
   without bound and left the model's domain on the first iteration from any cold start: measured over 150
   random weighted digraphs it converged on **0**. The replacement solves each block exactly and is feasible
@@ -1725,23 +1726,9 @@ function solve_model!(m::DECM;  # common settings
             y_out_buffer = zeros(N, n); # buffer for y_out = exp(-β_out)
             y_in_buffer  = zeros(N, n); # buffer for y_in  = exp(-β_in)
             # define gradient function for optimisation.jl
-            # the gauge term is part of the minimised objective for `Newton`, so its gradient belongs here too
-            grad! = gauge_fix ?
-                (G, θ, p) -> begin
-                    ∇L_DECM_reduced_minus!(G, θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, x_out_buffer, x_in_buffer, y_out_buffer, y_in_buffer, n)
-                    _decm_gauge_grad!(G, θ, n)
-                end :
-                (G, θ, p) -> ∇L_DECM_reduced_minus!(G, θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, x_out_buffer, x_in_buffer, y_out_buffer, y_in_buffer, n);
+            grad! = (G, θ, p) -> ∇L_DECM_reduced_minus!(G, θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, x_out_buffer, x_in_buffer, y_out_buffer, y_in_buffer, n);
         end
-        # define objective function and its AD method
-        f = AD_for_method ∈ keys(AD_methods) ? Optimization.OptimizationFunction( gauge_fix ?
-                                                                                            (θ, p) -> - L_DECM_reduced(θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, n) + _decm_gauge(θ, n) :
-                                                                                            (θ, p) -> - L_DECM_reduced(θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, n),
-                                                                                        AD_methods[AD_for_method],
-                                                                                        grad = analytical_gradient ? grad! : nothing)                      : throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
-
-        prob = Optimization.OptimizationProblem(f, θ₀);
-        # obtain solution
+        AD_for_method ∈ keys(AD_methods) || throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
         method ∈ keys(optimization_methods) || throw(ArgumentError("The method $(method) is not supported (yet)"))
         # use the BackTracking-line-search variants (see `backtracking_optimization_methods` in
         # models.jl), falling back to the package-wide optimizer for any method without a BackTracking variant.
@@ -1750,20 +1737,23 @@ function solve_model!(m::DECM;  # common settings
         # stop before over-converging.
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
-        sol = Optimization.solve(prob, opt; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        # one run of the optimiser, with the strength parameters in units of `unit` (see `_solve_enhanced!`)
+        attempt = function (u₀, unit)
+            objective, gradient! = _in_units((θ, p) -> - L_DECM_reduced(θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, n), analytical_gradient ? grad! : nothing, unit, 2n)
+            if gauge_fix
+                # the gauge term is part of the minimised objective for `Newton`, so its gradient belongs here too. It
+                # acts on the scaled parameters, because in `θ` it would be negligible for large weights.
+                likelihood, likelihood_gradient! = objective, gradient!
+                objective = (u, p) -> likelihood(u, p) + _decm_gauge(u, n)
+                gradient! = isnothing(likelihood_gradient!) ? nothing : (G, u, p) -> (likelihood_gradient!(G, u, p); _decm_gauge_grad!(G, u, n))
             end
-            m.θᵣ .= sol.u;
-            m.θᵣ[ind_inf] .= N(Inf);
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            f = Optimization.OptimizationFunction(objective, AD_methods[AD_for_method], grad = gradient!)
+            return Optimization.solve(Optimization.OptimizationProblem(f, u₀), opt; solve_kwargs...)
         end
+        unit = N(sum(m.f .* m.dᵣ_out) / sum(m.f .* m.sᵣ_out))       # one over the mean weight
+        rate(d, s) = N[iszero(s[i]) ? 1 : d[i] / s[i] / 2 / unit for i in 1:n]
+        start = vcat(θ₀[1:2n], rate(m.dᵣ_out, m.sᵣ_out), rate(m.dᵣ_in, m.sᵣ_in))
+        sol = _solve_enhanced!(m, attempt, θ₀, start, unit, ind_inf, method, all(isnothing, (abstol, reltol, g_tol)), verbose)
     end
 
     return m, sol

@@ -269,12 +269,13 @@ function ∇L_UECM_reduced!(∇L::AbstractVector, θ::AbstractVector, d::Vector,
         @inbounds yᵢ = y[i]
         accα = zero(eltype(∇L))
         accβ = zero(eltype(∇L))
-        @inbounds @simd for j in eachindex(α)
+        @inbounds for j in eachindex(α)
+            w     = F[j] - (i == j)                     # (F[j]-1) on the diagonal, F[j] elsewhere
+            iszero(w) && continue                       # no such pair, and `p` can be `NaN` or `Inf` there
             c1    = xᵢ * x[j]
             c2    = yᵢ * y[j]
             denom = 1 + c1 * c2 - c2
             p     = (c1 * c2) / denom
-            w     = F[j] - (i == j)                     # (F[j]-1) on the diagonal, F[j] elsewhere
             accα += p * w
             accβ += (p / (1 - c2)) * w
         end
@@ -1180,7 +1181,7 @@ By default the parameters are computed using the BFGS method with the strength s
 - `analytical_gradient::Bool`: use the analytical gradient instead of autodiff (defaults to `false`).
 
 **Notes**
-- `:fixedpoint` is **block coordinate ascent** ([`UECM_reduced_coordinate_iter!`](@ref)), not the Picard
+$(_ECM_CHECK_NOTE)- `:fixedpoint` is **block coordinate ascent** ([`UECM_reduced_coordinate_iter!`](@ref)), not the Picard
   recipe that this model used up to `v0.7.0`. That recipe's strength step provably overshoots its own root
   without bound and left the model's domain on the first iteration from any cold start: measured over 150
   random weighted networks it converged on **0**. The replacement solves each block exactly and is feasible
@@ -1321,6 +1322,8 @@ function solve_model!(m::UECM;  # common settings
             # define gradient function for optimisation.jl
             grad! = (G, θ, p) -> ∇L_UECM_reduced_minus!(G, θ, m.dᵣ, m.sᵣ, m.f, x_buffer, y_buffer, length(m.dᵣ));
         end
+        method ∈ keys(optimization_methods) || throw(ArgumentError("The method $(method) is not supported (yet)"))
+        n_classes = length(m.dᵣ)
         # define objective function and its AD method
         # `Newton` needs second derivatives. Given a first-order ADtype, OptimizationBase wraps it as
         # `SecondOrder(inner, AutoForwardDiff)` (it warns that it is doing so) — and with Zygote as the inner
@@ -1330,9 +1333,7 @@ function solve_model!(m::UECM;  # common settings
         # and is what the upstream warning recommends anyway, so second-order methods use it in place of the
         # Zygote default. An explicitly requested non-Zygote backend is honoured as given.
         AD_for_method = (method === :Newton && AD_method === :AutoZygote) ? :AutoForwardDiff : AD_method
-        f = AD_for_method ∈ keys(AD_methods) ? Optimization.OptimizationFunction( (θ, p) -> - L_UECM_reduced(θ, m.dᵣ, m.sᵣ, m.f, length(m.dᵣ)),
-                                                                                        AD_methods[AD_for_method],
-                                                                                        grad = analytical_gradient ? grad! : nothing)                      : throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
+        AD_for_method ∈ keys(AD_methods) || throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
 
         # The UECM is only defined where `yᵢyⱼ < 1` over the pairs that EXIST, i.e. `βᵢ + βⱼ > 0`. Solving
         # the part of that which is a genuine box as a box-constrained problem keeps the iterates feasible:
@@ -1350,19 +1351,7 @@ function solve_model!(m::UECM;  # common settings
         #
         # `Fminbox` does not accept `Newton`, which converges unconstrained anyway, so bound only the
         # first-order methods.
-        prob = if method === :Newton
-            Optimization.OptimizationProblem(f, θ₀)
-        else
-            nθ = length(m.dᵣ)
-            βlo = N[m.f[i] > 1 ? N(_UECM_β_FLOOR) : N(-Inf) for i in 1:nθ]
-            # start strictly inside the box: `ind_inf` entries were zeroed above, which sits on the boundary
-            @views θ₀[nθ+1:end] .= max.(θ₀[nθ+1:end], βlo)
-            Optimization.OptimizationProblem(f, θ₀;
-                                             lb = vcat(fill(N(-Inf), nθ), βlo),
-                                             ub = fill(N(Inf), 2nθ))
-        end
-        # obtain solution
-        method ∈ keys(optimization_methods) || throw(ArgumentError("The method $(method) is not supported (yet)"))
+        βlo = N[m.f[i] > 1 ? N(_UECM_β_FLOOR) : N(-Inf) for i in 1:n_classes]
         # use the BackTracking-line-search variants (see `backtracking_optimization_methods` in
         # models.jl), falling back to the package-wide optimizer for any method without a BackTracking variant.
         opt = get(backtracking_optimization_methods, method, optimization_methods[method])
@@ -1370,20 +1359,25 @@ function solve_model!(m::UECM;  # common settings
         # Optim's gradient tolerance so the solve can stop before over-converging.
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
-        sol = Optimization.solve(prob, opt; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        # one run of the optimiser, with the strength parameters in units of `unit` (see `_solve_enhanced!`)
+        attempt = function (u₀, unit)
+            objective, gradient! = _in_units((θ, p) -> - L_UECM_reduced(θ, m.dᵣ, m.sᵣ, m.f, n_classes), analytical_gradient ? grad! : nothing, unit, n_classes)
+            f = Optimization.OptimizationFunction(objective, AD_methods[AD_for_method], grad = gradient!)
+            prob = if method === :Newton
+                Optimization.OptimizationProblem(f, u₀)
+            else
+                # start strictly inside the box: `ind_inf` entries were zeroed above, which sits on the boundary
+                # the same bound in both units: for very large weights the solution in `θ` can be below it
+                @views u₀[n_classes+1:end] .= max.(u₀[n_classes+1:end], 2 .* βlo)
+                Optimization.OptimizationProblem(f, u₀;
+                                                 lb = vcat(fill(N(-Inf), n_classes), βlo),
+                                                 ub = fill(N(Inf), 2n_classes))
             end
-            m.θᵣ .= sol.u;
-            m.θᵣ[ind_inf] .= N(Inf);
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            return Optimization.solve(prob, opt; solve_kwargs...)
         end
+        unit = N(sum(m.f .* m.dᵣ) / sum(m.f .* m.sᵣ))       # one over the mean weight
+        start = vcat(θ₀[1:n_classes], N[iszero(m.sᵣ[i]) ? 1 : m.dᵣ[i] / m.sᵣ[i] / 2 / unit for i in 1:n_classes])
+        sol = _solve_enhanced!(m, attempt, θ₀, start, unit, ind_inf, method, all(isnothing, (abstol, reltol, g_tol)), verbose)
     end
 
     return m, sol

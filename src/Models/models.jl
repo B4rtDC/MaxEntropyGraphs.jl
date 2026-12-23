@@ -671,6 +671,145 @@ function _ecm_runaway_message(model::AbstractString, iters::Int, residual::Real,
 end
 
 
+# Largest relative constraint residual of a solution found by a gradient-based method: above the first value there is a warning (and
+# for the UECM and the DECM a second attempt), above the second value the solution is rejected.
+const _RESIDUAL_WARN  = 1e-3
+const _RESIDUAL_ERROR = 1e-1
+
+
+"""
+    _rejected(residual, strict)
+
+Whether a solution with this largest relative constraint residual is unusable. With `strict = false` (the caller has set a tolerance of
+the optimiser) a large residual can be intended, so only a value that is not finite is rejected.
+"""
+_rejected(residual::Real, strict::Bool) = !isfinite(residual) || (strict && residual > _RESIDUAL_ERROR)
+
+
+"""
+    _report_residual(residual, method, retcode, strict; hint)
+
+Throw a [`ConvergenceError`](@ref MaxEntropyGraphs.ConvergenceError), with a warning, if a solution is [`_rejected`](@ref), and give a warning if its
+largest relative constraint residual is above $(_RESIDUAL_WARN).
+"""
+function _report_residual(residual::Real, method::Symbol, retcode, strict::Bool; hint::String="Another method can work better: `:fixedpoint`, or a gradient-based one with `analytical_gradient = true`.")
+    value = @sprintf("%.1e", residual)
+    if _rejected(residual, strict)
+        # `Inf` stands for a failure that the solver itself reported
+        isinf(residual) || @warn "$(method) stopped at a point that does not reproduce the constraints: the largest relative residual is $(value). The solution is rejected. $(hint)"
+        throw(ConvergenceError(method, retcode))
+    end
+    residual > _RESIDUAL_WARN && @warn "$(method) stopped at a point that does not reproduce the constraints well: the largest relative residual is $(value) (see `constraint_residual`). $(hint)"
+    return nothing
+end
+
+
+"""
+    _store_checked!(store!, m, θ, sol, method, strict, verbose)
+
+Store the solution `sol` of a gradient-based method in the parameters `θ` of the model `m`, by calling `store!()`, and compare it with the
+constraints (see [`_report_residual`](@ref)). The return code of an optimiser says why it stopped, not that the solution is correct: with parameters that
+overflow, or with very small or large weights, it can report success for a wrong one. If the solution is rejected, `θ` is restored.
+"""
+function _store_checked!(store!, m::AbstractMaxEntropyModel, θ::AbstractVector, sol, method::Symbol, strict::Bool, verbose::Bool)
+    Optimization.SciMLBase.successful_retcode(sol.retcode) || throw(ConvergenceError(method, sol.retcode))
+    before = (copy(θ), m.status[:params_computed])
+    store!()
+    m.status[:params_computed] = true
+    residual = constraint_residual(m, relative=true)
+    if _rejected(residual, strict)
+        θ .= before[1]; m.status[:params_computed] = before[2]
+    end
+    _report_residual(residual, method, sol.retcode, strict)
+    verbose && @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+    return nothing
+end
+
+
+# part of the docstring of `solve_model!` for the UECM and the DECM
+const _ECM_CHECK_NOTE = """
+- **The solution of a gradient-based method is checked against the constraints.** With very large weights (from about ``10^6``) the
+  parameters of the strengths are millions of times smaller than those of the degrees. A step of the optimiser can then leave the domain of the
+  model, and the optimiser can report success for a wrong solution. If the largest relative residual is above `$(_RESIDUAL_WARN)`,
+  `solve_model!` therefore solves the model once more, with the strength parameters in units of one over the mean weight and from a better starting point. It keeps the better solution. This works for weights up to
+  about ``10^{11}``, or ``10^9`` if the weights differ by many orders of magnitude. Each of the two attempts can use `maxiters` iterations. If the residual is still above `$(_RESIDUAL_WARN)` there is a warning, and above
+  `$(_RESIDUAL_ERROR)` a `ConvergenceError`. If you set `abstol`, `reltol` or `g_tol` yourself, a finite residual only leads to the
+  warning. After a second attempt the field `u` of the returned solution contains the scaled parameters. The parameters in the model are always the
+  unscaled ones. `:fixedpoint` has an absolute tolerance and does not reach it for weights of this size: it throws a `ConvergenceError`.
+"""
+
+
+"""
+    _in_units(objective, gradient!, unit, n)
+
+The functions `objective(θ, p)` and `gradient!(G, θ, p)` (or `nothing`) in terms of `u`, with `θ = u` for the first `n` parameters and
+`θ = unit * u` for the others. For `unit = 1` they are returned unchanged.
+"""
+function _in_units(objective, gradient!, unit::Real, n::Int)
+    isone(unit) && return objective, gradient!
+    to_θ(u) = vcat(u[1:n], unit .* u[n+1:end])
+    return (u, p) -> objective(to_θ(u), p),
+           isnothing(gradient!) ? nothing : (G, u, p) -> (gradient!(G, to_θ(u), p); @views G[n+1:end] .*= unit; G)
+end
+
+
+"""
+    _solve_enhanced!(m, attempt, θ₀, start, unit, ind_inf, method, strict, verbose)
+
+Solve the [`UECM`](@ref) or the [`DECM`](@ref) with a gradient-based method, check the result against the constraints and store it in `m`.
+Returns the solution of `Optimization.jl`.
+
+`attempt(θ₀, unit)` runs the optimiser from `θ₀` with the strength parameters (the second half of `θ`) measured in `unit`s, so that
+`θ = unit * u` there. The first attempt has `unit = 1`. Its return code is not enough to accept it. The parameters of the strengths are of
+the order of one over the mean weight, whereas those of the degrees are of order one. With weights of ``10^7`` the gradient is about
+``10^9``. Once the strength parameters are small, a step of that size leaves the domain of the likelihood, and the line search gives up after 52
+halvings, when the step is still too long. The box-constrained solver then restarts from the same point, sees no change, takes this for
+convergence and reports success, although the residuals are large.
+
+So the constraints are always checked. If the largest relative residual is above $(_RESIDUAL_WARN), or the first attempt failed, a second attempt starts from
+`start` with `unit` equal to one over the mean weight. All parameters are then of order one, at the start and at the solution, for any scale of
+the weights. Both changes are needed: in the new units, the default starting point is very far away. The better one of the two solutions is kept. There is a warning if its residual is still above $(_RESIDUAL_WARN), and a [`ConvergenceError`](@ref MaxEntropyGraphs.ConvergenceError) if it is above $(_RESIDUAL_ERROR) or not finite. A failed
+solve leaves `m` as it was.
+
+With `strict = false` (the caller has set a tolerance of the optimiser) a large residual can be intended: the second attempt only starts if the
+residual is above $(_RESIDUAL_ERROR), and a finite residual gives a warning but no error. Each attempt can use the full number of iterations.
+"""
+function _solve_enhanced!(m::AbstractMaxEntropyModel, attempt, θ₀::Vector{N}, start::Vector{N}, unit::N, ind_inf::Vector{Int}, method::Symbol, strict::Bool, verbose::Bool) where {N<:Real}
+    n = length(θ₀) ÷ 2
+    before = (copy(m.θᵣ), m.status[:params_computed])
+    # store a solution in the model, return its largest relative constraint residual (`Inf` if the solver reports a failure)
+    store! = function (sol, unit)
+        Optimization.SciMLBase.successful_retcode(sol.retcode) || return N(Inf)
+        m.θᵣ .= sol.u
+        @views m.θᵣ[n+1:end] .*= unit
+        m.θᵣ[ind_inf] .= N(Inf)
+        m.status[:params_computed] = true
+        return constraint_residual(m, relative=true)
+    end
+    better(a, b) = isfinite(a) && !(a >= b)       # also if b is NaN
+
+    sol = attempt(θ₀, one(N)); scale = one(N); residual = store!(sol, scale)
+    if !(residual <= (strict ? _RESIDUAL_WARN : _RESIDUAL_ERROR))       # also if it is NaN
+        verbose && @info "$(method) did not reproduce the constraints (largest relative residual: $(residual)); second attempt with the strength parameters in units of one over the mean weight"
+        second = attempt(start, unit); residual₂ = store!(second, unit)
+        if better(residual₂, residual)
+            sol, scale, residual = second, unit, residual₂
+        end
+    end
+    if _rejected(residual, strict)
+        m.θᵣ .= before[1]; m.status[:params_computed] = before[2]
+    else
+        store!(sol, scale)
+        set_xᵣ!(m)
+        set_yᵣ!(m)
+    end
+    _report_residual(residual, method, sol.retcode, strict; hint="A possible cause is a parameter that is infinite, for example for a node with only links of weight 1 or with a link to every other node.")
+    verbose && @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+
+    return sol
+end
+
+
 """
     softplus(x)
 
