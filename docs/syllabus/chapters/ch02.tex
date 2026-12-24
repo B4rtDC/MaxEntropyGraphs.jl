@@ -1,0 +1,530 @@
+\chapter{The maximum-entropy principle}\label{ch:maximum-entropy}
+
+\begin{goals}
+\begin{itemize}
+  \item compute the entropy of an ensemble, and say what it measures;
+  \item derive the probability of a network from a list of constraints, and prove that it is the right one;
+  \item obtain means and covariances of the constraints from the partition function;
+  \item recognise the constraints that lead to independent pairs of nodes;
+  \item explain why maximum entropy and maximum likelihood give the same equations;
+  \item decide whether the equations have a finite solution for a given network.
+\end{itemize}
+\end{goals}
+
+In \cref{ch:null-models} we used two null models for the karate club. Each of them preserved something on average: the number of links, or the degree of every member. But an average does not determine a probability distribution. There are many ways to assign probabilities to all networks with 34 nodes such that every expected degree is right, and they give different answers to the question whether 45 triangles are surprising. Which one should we use? If the choice is arbitrary, then so is every conclusion.
+
+This chapter gives the answer on which the rest of the text is built: use the distribution that contains no information except the constraints. We make this idea precise with the \emph{entropy}. The result is a formula for the probability of a network on which all models in this text are built. (The models of \cref{ch:continuous-weights} are built in two steps, first the links and then the weights given the links, and the principle is used in each step.) We then show that the same formula follows from a different principle, the maximum of the likelihood, and we study when its parameters exist.
+
+\section{An average does not fix the probabilities}\label{sec:ch02-problem}
+We start with a case that is small enough to see everything.
+
+\begin{example}[Two ensembles with the same averages]\label{ex:ch02-two}
+Take three nodes and require the average degrees
+\[
+\avg{k_1}=1,\qquad \avg{k_2}=1,\qquad \avg{k_3}=\tfrac12 .
+\]
+\Cref{tab:ch02-two} shows two ensembles over the eight possible networks. In ensemble (a) only two networks can occur. Nodes 1 and 2 always have degree 1, and node 3 has degree 2 in one quarter of the cases, so the averages are right. In ensemble (b) the three pairs are linked independently, with probabilities
+\begin{equation}\label{eq:ch02-three-p}
+p_{12}=\tfrac34,\qquad p_{13}=\tfrac14,\qquad p_{23}=\tfrac14 .
+\end{equation}
+The average degrees are $\frac34+\frac14=1$ for nodes 1 and 2, and $\frac14+\frac14=\frac12$ for node 3. They are right as well.
+\end{example}
+
+\begin{table}[ht]
+\centering\small
+\caption{Two ensembles with the average degrees $(1,1,\frac12)$. The first row lists the links of each network.}
+\label{tab:ch02-two}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Network & none & 12 & 13 & 23 & 12, 13 & 12, 23 & 13, 23 & all \\ \midrule
+Probability in (a) & 0 & $\frac34$ & 0 & 0 & 0 & 0 & $\frac14$ & 0 \\[3pt]
+Probability in (b) & $\frac9{64}$ & $\frac{27}{64}$ & $\frac3{64}$ & $\frac3{64}$ & $\frac9{64}$ & $\frac9{64}$ & $\frac1{64}$ & $\frac3{64}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ensemble (a) satisfies the constraints, but it says much more than that. It claims that the links 1--3 and 2--3 always occur together, that they never occur together with 1--2, and that six of the eight networks are impossible. Nothing in the constraints supports these claims. A null model should not contain them, because a comparison with the null model would then test our own inventions. We want the ensemble that makes no such claims. To find it we need a measure of how much an ensemble claims.
+
+\section{Entropy measures missing information}\label{sec:ch02-entropy}
+\begin{definition}[entropy]\label{def:ch02-entropy}
+The \emph{entropy} of an ensemble with probabilities $\Prob(G)$ is
+\begin{equation}\label{eq:ch02-entropy}
+S[\Prob]=-\sum_{G\in\G}\Prob(G)\ln\Prob(G),
+\end{equation}
+where a term with $\Prob(G)=0$ counts as 0.
+\end{definition}
+
+The quantity $-\ln\Prob(G)$ is large if $G$ is improbable. We can read it as our surprise if we learn that the network is $G$. The entropy is the average surprise, so it measures how much we do not know before we see the network. Three properties support this reading.
+\begin{itemize}
+  \item \emph{It is never negative, and it is zero only if one network has probability 1.} Then nothing is unknown.
+  \item \emph{If $n$ networks are equally probable, it equals $\ln n$.} More possibilities mean more missing information. For this reason we can read $e^{S}$ as an effective number of networks, also if the probabilities are not equal.
+  \item \emph{The entropies of independent parts add.} If $\Prob(G)=\Prob_1(G_1)\Prob_2(G_2)$ for two independent parts of the network, then $-\ln\Prob=-\ln\Prob_1-\ln\Prob_2$. Taking the average gives $S[\Prob]=S[\Prob_1]+S[\Prob_2]$.
+\end{itemize}
+Shannon introduced the entropy in this form to measure information. The textbook by Cover and Thomas \cite{cover2006elements} treats it in detail. With the natural logarithm the unit is called \emph{nat}. If we divide by $\ln2$, the unit is the \emph{bit}: the entropy is then roughly the average number of yes/no questions needed to identify the network.
+
+One link with probability $p$ has the entropy
+\begin{equation}\label{eq:ch02-h}
+h(p)=-p\ln p-(1-p)\ln(1-p).
+\end{equation}
+It is 0 for $p=0$ and $p=1$, and largest for $p=\frac12$, where it equals $\ln2$, i.e.\ one bit. For ensemble (b) in \cref{ex:ch02-two} the three links are independent, so the entropy is $3h(\frac14)=\val{ch02:three-S2}$ nats, because $h(\frac34)=h(\frac14)$. For ensemble (a) it is $h(\frac14)=\val{ch02:three-S1}$ nats. The first number is larger: ensemble (b) claims less.
+
+This suggests a principle. It goes back to Jaynes \cite{jaynes1957information}. In our words:
+\begin{quote}
+\emph{Among all distributions that satisfy the constraints, use the one with the largest entropy.}
+\end{quote}
+Every other distribution that satisfies the constraints has less missing information. It must have obtained the additional information from somewhere, and it was not from the constraints.
+
+\begin{pitfall}[the entropy belongs to the ensemble]
+A single network has no entropy in this sense. The principle does not say that the observed network is random, or that nature maximises an entropy. It is a rule for us: it tells how to describe what we do not know. The set $\G$ is part of this description. We count every network with named nodes once, so before we impose constraints, all networks are equally probable.
+\end{pitfall}
+
+\section{Relative entropy}\label{sec:ch02-gibbs}
+To prove that a certain distribution has the largest entropy, we need a tool to compare two distributions. The \emph{relative entropy} (or Kullback-Leibler divergence) of $\Prob$ with respect to $Q$ is
+\begin{equation}\label{eq:ch02-kl}
+D(\Prob\,\|\,Q)=\sum_{G\in\G}\Prob(G)\ln\frac{\Prob(G)}{Q(G)} ,
+\end{equation}
+where we assume $Q(G)>0$ for all $G$. It behaves like a distance between the two distributions, although it is not symmetric.
+
+\begin{lemma}[Gibbs' inequality]\label{th:ch02-gibbs}
+$D(\Prob\,\|\,Q)\ge0$, with equality only if $\Prob(G)=Q(G)$ for all $G$.
+\end{lemma}
+\begin{proof}
+For every $t>0$ we have $\ln t\le t-1$, with equality only for $t=1$: the line $t-1$ is the tangent of the concave function $\ln t$ at $t=1$. Apply this with $t=Q(G)/\Prob(G)$ to all networks with $\Prob(G)>0$:
+\[
+-D(\Prob\,\|\,Q)=\sum_{\Prob(G)>0}\Prob(G)\ln\frac{Q(G)}{\Prob(G)}\le\sum_{\Prob(G)>0}\Prob(G)\left(\frac{Q(G)}{\Prob(G)}-1\right)=\sum_{\Prob(G)>0}Q(G)-1\le0 .
+\]
+If the result is 0, then every step is an equality. The first step requires $Q(G)=\Prob(G)$ whenever $\Prob(G)>0$. The last step requires $Q(G)=0$ for all other networks, and there are none because $Q>0$.
+\end{proof}
+
+A first use: let $Q(G)=1/n$ for $n$ networks. Then $D(\Prob\,\|\,Q)=\ln n-S[\Prob]\ge0$, so $S[\Prob]\le\ln n$. \emph{Without constraints, the uniform distribution has the largest entropy.} For the three nodes of \cref{ex:ch02-two} the upper limit is $\ln8=\val{ch02:three-Smax}$.
+
+\section{The maximum-entropy distribution}\label{sec:ch02-maxent}
+\subsection*{Derivation}
+Let $C_1(G),\dots,C_m(G)$ be the constraints, for example the degrees of all nodes, and $c_1,\dots,c_m$ the values that their averages must have. We look for the probabilities that solve
+\begin{equation}\label{eq:ch02-problem}
+\text{maximise } S[\Prob]\quad\text{subject to}\quad \sum_G\Prob(G)=1\quad\text{and}\quad\sum_G\Prob(G)\,C_a(G)=c_a\ \text{ for all }a.
+\end{equation}
+The unknowns are the numbers $\Prob(G)$, one for each network. We use Lagrange multipliers: $\lambda$ for the first condition and $\theta_a$ for each constraint. The function
+\[
+F=S[\Prob]-\lambda\Big(\sum_G\Prob(G)-1\Big)-\sum_{a=1}^m\theta_a\Big(\sum_G\Prob(G)C_a(G)-c_a\Big)
+\]
+must have derivative zero with respect to each $\Prob(G)$. The derivative of $-\Prob\ln\Prob$ is $-\ln\Prob-1$, so
+\[
+-\ln\Prob(G)-1-\lambda-\sum_a\theta_aC_a(G)=0
+\qquad\Longrightarrow\qquad
+\Prob(G)=e^{-1-\lambda}\,e^{-\sum_a\theta_aC_a(G)} .
+\]
+The first factor is the same for all networks. The condition $\sum_G\Prob(G)=1$ fixes it. We obtain
+\begin{equation}\label{eq:ch02-maxent}
+\boxed{\;\Prob(G)=\frac{e^{-H(G)}}{Z},\qquad H(G)=\sum_{a=1}^m\theta_aC_a(G),\qquad Z=\sum_{G\in\G}e^{-H(G)}\;}
+\end{equation}
+The function $H$ is called the \emph{Hamiltonian} and the normalising constant $Z$ is called the \emph{partition function}. The names come from statistical physics, where $H$ is an energy: states with a high energy have a low probability \cite{park2004statistical}. You do not need any physics to use them. In statistics, a family of distributions of the form \cref{eq:ch02-maxent} is called an \emph{exponential family}, and the models are known as \emph{exponential random graphs}.
+
+There is one parameter $\theta_a$ for each constraint. Its value follows from the condition $\avg{C_a}=c_a$. This is a system of $m$ equations with $m$ unknowns, and \cref{ch:solving} explains how it is solved.
+
+\begin{pitfall}[the sign of the parameters]
+We write $H=+\sum_a\theta_aC_a$ and $\Prob=e^{-H}/Z$. A large $\theta_a$ therefore makes networks with a large $C_a$ \emph{less} probable. If $C_a$ is the degree of a node, a large $\theta_a$ means few links. Some authors use the opposite sign. Always check the convention before you compare parameters from different sources. The variable $x_a=e^{-\theta_a}$, which we use in later chapters, has the intuitive direction: large $x_a$, many links.
+\end{pitfall}
+
+\subsection*{Proof that it is the maximum}
+Setting derivatives to zero gives a stationary point. It does not prove that we found a maximum, or that there is only one. We also ignored the condition $\Prob(G)\ge0$. The following theorem closes these gaps, with a short proof that does not use any derivatives.
+
+\begin{theorem}[maximum entropy]\label{th:maxent}
+Let $\G$ be a finite or countable set of networks. Suppose that $\theta=(\theta_1,\dots,\theta_m)$ is such that $Z=\sum_{G}e^{-\sum_a\theta_aC_a(G)}$ is finite and that the distribution $\Prob_\theta(G)=e^{-\sum_a\theta_aC_a(G)}/Z$ satisfies the constraints $\avg{C_a}=c_a$. Then every other distribution $\Prob$ on $\G$ that satisfies the constraints has a smaller entropy:
+\[
+S[\Prob]<S[\Prob_\theta]=\ln Z+\sum_{a}\theta_ac_a .
+\]
+\end{theorem}
+\begin{proof}
+From $-\ln\Prob_\theta(G)=\ln Z+\sum_a\theta_aC_a(G)$ it follows that, for \emph{any} distribution $\Prob$ that satisfies the constraints,
+\begin{equation}\label{eq:ch02-cross}
+-\sum_G\Prob(G)\ln\Prob_\theta(G)=\ln Z+\sum_a\theta_a\sum_G\Prob(G)C_a(G)=\ln Z+\sum_a\theta_ac_a .
+\end{equation}
+The right-hand side does not depend on $\Prob$. For $\Prob=\Prob_\theta$ the left-hand side is $S[\Prob_\theta]$, which gives the formula for the entropy. For another $\Prob$, the definition of the relative entropy and \cref{eq:ch02-cross} give
+\[
+D(\Prob\,\|\,\Prob_\theta)=-S[\Prob]-\sum_G\Prob(G)\ln\Prob_\theta(G)=S[\Prob_\theta]-S[\Prob] .
+\]
+By \cref{th:ch02-gibbs} this is positive.
+\end{proof}
+
+The last formula says more than the theorem: the entropy that a distribution lacks is its relative entropy with respect to the maximum-entropy distribution. The theorem has one ``if'': it assumes that a suitable $\theta$ exists. \Cref{sec:finite-optimum} discusses when this is the case.
+
+\begin{example}[Three nodes, solved by hand]\label{ex:ch02-three}
+We return to the average degrees $(1,1,\frac12)$. The Hamiltonian is
+\[
+H=\theta_1k_1+\theta_2k_2+\theta_3k_3=(\theta_1+\theta_2)a_{12}+(\theta_1+\theta_3)a_{13}+(\theta_2+\theta_3)a_{23},
+\]
+because a link between $i$ and $j$ adds 1 to both $k_i$ and $k_j$. With $x_i=e^{-\theta_i}$ we get $e^{-H}=(x_1x_2)^{a_{12}}(x_1x_3)^{a_{13}}(x_2x_3)^{a_{23}}$. The sum over all eight networks is a product of three sums over 0 and 1:
+\[
+Z=(1+x_1x_2)(1+x_1x_3)(1+x_2x_3).
+\]
+So the three links are independent, and link $i$--$j$ has probability $p_{ij}=x_ix_j/(1+x_ix_j)$.
+
+The degrees require $p_{12}+p_{13}=1$, $p_{12}+p_{23}=1$ and $p_{13}+p_{23}=\frac12$. The solution is \cref{eq:ch02-three-p}. We still need the parameters. From $x_ix_j=p_{ij}/(1-p_{ij})$ we have $x_1x_2=3$ and $x_1x_3=x_2x_3=\frac13$. Hence $x_1=x_2=\sqrt3$ and $x_3=1/(3\sqrt3)$, or $\theta_1=\theta_2=\val{ch02:three-theta1}$ and $\theta_3=\val{ch02:three-theta3}$. Node 3 has the smallest degree and the largest $\theta$.
+
+Ensemble (b) of \cref{ex:ch02-two} is therefore the maximum-entropy distribution. Ensemble (a) has an entropy that is $\val{ch02:three-S2}-\val{ch02:three-S1}=\val{ch02:three-D}$ nats lower, and you can check that this is equal to $D(\text{a}\,\|\,\text{b})=\frac34\ln\frac{16}{9}+\frac14\ln16$.
+\end{example}
+
+\subsection*{Networks with the same constraints have the same probability}
+In \cref{eq:ch02-maxent} the network only enters through the values $C_a(G)$. This has a consequence that connects soft and hard constraints.
+
+\begin{proposition}\label{prop:ch02-conditional}
+All networks with the same values of the constraints have the same probability in the maximum-entropy ensemble. If we keep only the networks with $C(G)=\obs C$, the result is the microcanonical ensemble of \cref{def:ch01-micro}.
+\end{proposition}
+\begin{proof}
+If $C(G)=\obs C$ then $\Prob(G)=e^{-\sum_a\theta_a\obs C_a}/Z$, which is the same number for all these networks. If we keep only them and divide by their total probability, their probabilities are still equal, and they sum to 1. This is the definition of the microcanonical ensemble.
+\end{proof}
+
+So the canonical ensemble is a mixture of microcanonical ones: first draw the values of the constraints, then draw a network with these values, all with equal probability. In the toy network of \cref{ex:ch01-six}, each of the six networks with degrees $(3,2,2,2,1)$ has the same probability $5^5/(2^4\cdot6^6)$.
+
+\section{The partition function produces the moments}\label{sec:ch02-Z}
+The partition function looks like a constant that only serves to normalise. As a function of the parameters it contains much more.
+
+\begin{proposition}[derivatives of $\ln Z$]\label{prop:cumulants}
+Suppose that $Z(\theta)$ is finite in a neighbourhood of $\theta$. Then
+\begin{equation}\label{eq:ch02-cumulants}
+\frac{\partial\ln Z}{\partial\theta_a}=-\avg{C_a},\qquad
+\frac{\partial^2\ln Z}{\partial\theta_a\,\partial\theta_b}=\Cov[C_a,C_b].
+\end{equation}
+\end{proposition}
+\begin{proof}
+We differentiate the sum term by term:
+\[
+\frac{\partial\ln Z}{\partial\theta_a}=\frac1Z\sum_G\frac{\partial}{\partial\theta_a}e^{-\sum_b\theta_bC_b(G)}=-\sum_GC_a(G)\frac{e^{-H(G)}}Z=-\avg{C_a}.
+\]
+For the second derivative, first differentiate the probability: $\ln\Prob(G)=-H(G)-\ln Z$, so
+\begin{equation}\label{eq:ch02-dP}
+\frac{\partial\Prob(G)}{\partial\theta_b}=\Prob(G)\,\frac{\partial\ln\Prob(G)}{\partial\theta_b}=\Prob(G)\big(\avg{C_b}-C_b(G)\big).
+\end{equation}
+Then $-\frac{\partial}{\partial\theta_b}\avg{C_a}=-\sum_GC_a(G)\Prob(G)\big(\avg{C_b}-C_b(G)\big)=\avg{C_aC_b}-\avg{C_a}\avg{C_b}$.
+\end{proof}
+
+In words: the first derivatives give the averages, and the second derivatives tell how strongly the constraints fluctuate together. The second formula also says that $\partial\avg{C_a}/\partial\theta_a=-\Var[C_a]\le0$. If you increase $\theta_a$, the average of $C_a$ goes down.
+
+\begin{example}[One constraint: the Erdős-Rényi model]\label{ex:ch02-er}
+Let the number of links be the only constraint, so $H=\theta L(G)$. There are $n=\binom N2$ pairs, and $\binom nl$ networks have $l$ links. By the binomial theorem,
+\[
+Z=\sum_{l=0}^n\binom nl e^{-\theta l}=\left(1+e^{-\theta}\right)^n .
+\]
+With $p=e^{-\theta}/(1+e^{-\theta})$, \cref{prop:cumulants} gives
+\[
+\avg L=-\frac{d\ln Z}{d\theta}=\frac{n\,e^{-\theta}}{1+e^{-\theta}}=np,\qquad
+\Var[L]=\frac{d^2\ln Z}{d\theta^2}=\frac{n\,e^{-\theta}}{(1+e^{-\theta})^2}=np(1-p).
+\]
+The probability of a network is $e^{-\theta L}/(1+e^{-\theta})^n=p^L(1-p)^{n-L}$. This is the ER model of \cref{sec:ch01-er}. We introduced it there because it is simple. Now we have a reason: \emph{among all models with the right average number of links, the ER model has the largest entropy.} For the karate club, $\theta=\ln\frac{1-p}p=\val{ch02:er-theta}$.
+\end{example}
+
+\section{When are the pairs independent?}\label{sec:ch02-factorise}
+In both examples the pairs of nodes turned out to be independent. We did not assume this. It follows from the form of the constraints.
+
+\begin{proposition}[factorisation]\label{prop:factorisation}
+Let a network be given by the states $s_d$ of its pairs of nodes $d$, where every combination of states is a network of $\G$. If a pair has infinitely many states, suppose that the sums $Z_d$ below are finite. If the Hamiltonian is a sum of terms that each depend on one pair,
+\[
+H(G)=\sum_dH_d(s_d),
+\]
+then the pairs are independent:
+\begin{equation}\label{eq:ch02-factorisation}
+Z=\prod_dZ_d,\qquad \Prob(G)=\prod_d\Prob_d(s_d),\qquad \Prob_d(s)=\frac{e^{-H_d(s)}}{Z_d},\qquad Z_d=\sum_se^{-H_d(s)} .
+\end{equation}
+\end{proposition}
+\begin{proof}
+The exponential of a sum is a product, $e^{-H(G)}=\prod_de^{-H_d(s_d)}$. Summing over all networks means summing over the state of each pair separately, so the sum of products is a product of sums:
+\[
+Z=\sum_{s_1}\sum_{s_2}\cdots\prod_de^{-H_d(s_d)}=\prod_d\Big(\sum_{s}e^{-H_d(s)}\Big)=\prod_dZ_d .
+\]
+Dividing gives $\Prob(G)=\prod_de^{-H_d(s_d)}/Z_d$, and each factor sums to 1.
+\end{proof}
+
+The state $s_d$ can be of any kind. In an undirected network it is $a_{ij}\in\{0,1\}$, in a weighted one $w_{ij}\in\{0,1,2,\dots\}$, and in a directed network it is one of the four states of a dyad.
+
+This proposition is the reason why the models of this text are practical. A sum over $2^{561}$ networks becomes a product of 561 sums with two terms each. We can compute $\avg X$ for many metrics, we can sample each pair separately, and we can treat networks with many thousands of nodes.
+
+A constraint that is \emph{linear} in the entries of the matrix always has the required form. If $C_a(G)=\sum_{i<j}c^{a}_{ij}a_{ij}$ with fixed numbers $c^{a}_{ij}$, then the pair $(i,j)$ contributes $H_{ij}=\big(\sum_a\theta_ac^{a}_{ij}\big)a_{ij}$. For a binary network this gives
+\begin{equation}\label{eq:ch02-logistic}
+p_{ij}=\frac{e^{-\eta_{ij}}}{1+e^{-\eta_{ij}}}=\frac1{1+e^{\eta_{ij}}},\qquad \eta_{ij}=\sum_a\theta_ac^{a}_{ij}.
+\end{equation}
+If the constraints are the degrees, then $\eta_{ij}=\theta_i+\theta_j$, and we have the UBCM of \cref{ch:binary}. If the constraint is $L$, then $\eta_{ij}=\theta$. \Cref{tab:ch02-factorise} gives an overview.
+
+\begin{table}[ht]
+\centering\small
+\caption{Constraints with and without independent pairs.}
+\label{tab:ch02-factorise}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.44\textwidth}>{\raggedright\arraybackslash}p{0.49\textwidth}@{}}
+\toprule
+Constraint & Structure \\ \midrule
+number of links, degrees & pairs $(i,j)$ independent \\
+out- and in-degrees & all $a_{ij}$ independent, also $a_{ij}$ and $a_{ji}$ \\
+number of reciprocated links, in total or per node & dyads independent, but $a_{ij}$ and $a_{ji}$ of the same dyad dependent \\
+strengths, degrees and strengths together & pairs independent; weight and link of the same pair dependent \\
+number of wedges, triangles or other motifs & pairs dependent, no product form \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{example}[A constraint that couples the links]\label{ex:ch02-coupled}
+Take three nodes and constrain the number of triangles, $H=\theta T$. Seven networks have $T=0$ and one has $T=1$. With $t=e^{-\theta}$ we find $Z=7+t$. Four of the eight networks contain the link 1--2, and one of these is the triangle, so $p_{12}=(3+t)/(7+t)$. The links 1--2 and 1--3 are both present in two networks, so
+\[
+\avg{a_{12}a_{13}}=\frac{1+t}{7+t}\qquad\text{and}\qquad \Cov[a_{12},a_{13}]=\frac{1+t}{7+t}-\left(\frac{3+t}{7+t}\right)^2=\frac{2(t-1)}{(7+t)^2}.
+\]
+The covariance is 0 only for $t=1$, i.e.\ $\theta=0$. If triangles are favoured ($t>1$), a link makes the other links more probable. With three nodes we can still list all networks. For a larger $N$ there is no simple formula for $Z$, and models with such constraints need simulation. We do not use them in this text.
+\end{example}
+
+\section{The likelihood gives the same equations}\label{sec:ch02-likelihood}
+There is a second way to choose the parameters. A statistician who is given the family of distributions \cref{eq:ch02-maxent} and one observed network $\obs G$ would choose the parameters for which the observed network is most probable. The logarithm of that probability is the \emph{log-likelihood}
+\begin{equation}\label{eq:ch02-loglik}
+\Lik(\theta)=\ln\Prob_\theta(\obs G)=-\sum_a\theta_a\obs C_a-\ln Z(\theta),\qquad \obs C_a=C_a(\obs G).
+\end{equation}
+
+\begin{theorem}[maximum likelihood]\label{th:likelihood}
+Let $\G$ be finite. The log-likelihood \cref{eq:ch02-loglik} has the following properties.
+\begin{enumerate}
+\item Its gradient is \emph{expected minus observed}:
+\begin{equation}\label{eq:ch02-gradient}
+\frac{\partial\Lik}{\partial\theta_a}=\avg{C_a}-\obs C_a .
+\end{equation}
+\item Its matrix of second derivatives is minus the covariance matrix of the constraints:
+\begin{equation}\label{eq:ch02-hessian}
+\frac{\partial^2\Lik}{\partial\theta_a\,\partial\theta_b}=-\Cov[C_a,C_b].
+\end{equation}
+Therefore $\Lik$ is concave. It is strictly concave unless some combination $\sum_au_aC_a(G)$, with not all $u_a$ equal to 0, has the same value for all networks in $\G$.
+\item $\theta$ maximises $\Lik$ if and only if $\avg{C_a}=\obs C_a$ for all $a$. Then $\Prob_\theta$ is the maximum-entropy distribution for the observed constraints, and
+\begin{equation}\label{eq:ch02-minusS}
+\Lik(\theta)=-S[\Prob_\theta].
+\end{equation}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Parts 1 and 2: differentiate \cref{eq:ch02-loglik} and use \cref{prop:cumulants}. For the concavity, take a vector $u$ and note that $\sum_{a,b}u_au_b\Cov[C_a,C_b]=\Var\big[\sum_au_aC_a\big]\ge0$. All networks have a positive probability, so this variance is 0 only if $\sum_au_aC_a$ is the same for all networks.
+
+Part 3: for a concave function that is differentiable everywhere, a point is a maximum if and only if the gradient is zero there. By part 1 this means $\avg{C_a}=\obs C_a$. The distribution then satisfies the conditions of \cref{th:maxent}, and its entropy is $\ln Z+\sum_a\theta_a\obs C_a=-\Lik(\theta)$.
+\end{proof}
+
+The theorem joins two different questions. Maximum entropy asks: which distribution assumes nothing except the constraints? Maximum likelihood asks: which parameters make the data most probable? For models of the form \cref{eq:ch02-maxent} the answer is the same \cite{garlaschelli2008maximum}. We do not have to choose between the principles, and we may use tools from both sides. From the likelihood we take the solvers of \cref{ch:solving}, which maximise a concave function: they cannot get stuck in a local maximum that is not global. We also take the model comparison of \cref{ch:comparing}.
+
+The theorem is stated for a finite $\G$, which covers all binary networks. If the weights of the links have no upper limit, $\G$ is infinite. The formulas then hold for all $\theta$ in the interior of the region where $Z$ is finite, and a point with gradient zero is still the maximum.
+
+In part 2, the exception matters in practice. For some models a combination of the constraints is the same for all networks. The sum of all out-degrees minus the sum of all in-degrees is always 0, for example. Then different parameters describe the same distribution. This does no harm to the model itself, and \cref{sec:gauge} explains how to deal with it.
+
+\begin{example}[Two constraints: grooming among macaques]\label{ex:ch02-rhesus}
+In \cref{ch:null-models} we saw that most grooming between the macaques is returned. We now build a null model for directed networks that preserves two numbers: the number of links $L$ and the number of reciprocated pairs $R$. A dyad contributes to both constraints. Its four states have the energies
+\[
+H_d(\rn)=0,\qquad H_d(\ro)=H_d(\ri)=\theta,\qquad H_d(\rr)=2\theta+\rho,
+\]
+where $\theta$ belongs to $L$ and $\rho$ to $R$. By \cref{prop:factorisation} the $n=\binom N2$ dyads are independent, with
+\[
+Z_d=1+2e^{-\theta}+e^{-2\theta-\rho},\qquad p^{\rn}=\frac1{Z_d},\qquad p^{\ro}=p^{\ri}=\frac{e^{-\theta}}{Z_d},\qquad p^{\rr}=\frac{e^{-2\theta-\rho}}{Z_d}.
+\]
+The equations ``expected equals observed'' are $np^{\rr}=\obs R$ and $n(2p^{\ro}+2p^{\rr})=\obs L$. They can be solved by hand:
+\begin{equation}\label{eq:ch02-rhesus}
+p^{\rr}=\frac{\obs R}n,\qquad p^{\ro}=\frac{\obs L-2\obs R}{2n},\qquad \theta=\ln\frac{p^{\rn}}{p^{\ro}},\qquad \rho=\ln\frac{(p^{\ro})^2}{p^{\rn}p^{\rr}} .
+\end{equation}
+The macaques have $N=16$, $n=120$, $\obs L=111$ and $\obs R=42$. This gives $p^{\rr}=0.35$, $p^{\ro}=0.1125$, $p^{\rn}=0.425$, $\theta=\val{ch02:rhesus-theta}$ and $\rho=\val{ch02:rhesus-rho}$.
+
+The parameter $\rho$ measures the tendency to reciprocate. If $\rho=0$, the two directions are independent and we have the directed ER model with $p=\obs L/(2n)=\val{ch02:rhesus-p}$. It predicts $np^2=\val{ch02:rhesus-R-er}$ reciprocated pairs, whereas 42 are observed. A negative $\rho$ makes reciprocated pairs more probable. The size has a direct meaning: $e^{-\rho}=p^{\rn}p^{\rr}/(p^{\ro})^2=\val{ch02:rhesus-odds}$ is an odds ratio. (The \emph{odds} of an event with probability $p$ are $p/(1-p)$.) The odds that $i$ grooms $j$ are \val{ch02:rhesus-odds} times larger if $j$ grooms $i$ than if $j$ does not. The log-likelihood is \val{ch02:rhesus-L1} for the model with $L$ only, and \val{ch02:rhesus-L2} for the model with $L$ and $R$. \Cref{ch:comparing} explains how to judge such a difference. The model of \cref{sec:reciprocity} preserves reciprocated links for every node separately.
+\end{example}
+
+\subsection*{How much information is in the constraints?}
+By \cref{eq:ch02-minusS} the maximum of the log-likelihood is minus the entropy. This gives the likelihood of a null model a clear interpretation: it tells how much of the network is still unknown once the constraints are known. \Cref{tab:ch02-information} shows this for the karate club. Without constraints there is one bit per pair of nodes, 561 in total. Knowledge of the number of links removes more than a third of it. Knowledge of the 34 degrees removes more: \val{ch02:bits-ubcm} bits remain. These remaining bits describe who is a friend of whom, given how many friends everybody has. This part is what the metrics of \cref{sec:metrics} examine.
+
+\begin{table}[ht]
+\centering\small
+\caption{Entropy of three ensembles for the karate club. The last column is $e^{S}$, the effective number of networks.}
+\label{tab:ch02-information}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Constraints & Entropy (nats) & Entropy (bits) & Effective number \\ \midrule
+none & \val{ch02:S-all} & \val{ch02:bits-all} & \val{ch02:size-all} \\
+number of links (ER) & \val{ch02:S-er} & \val{ch02:bits-er} & \val{ch02:size-er} \\
+degree of every node (UBCM) & \val{ch02:S-ubcm} & \val{ch02:bits-ubcm} & \val{ch02:size-ubcm} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{injulia}[maximum likelihood and maximum entropy]
+\begin{jl}
+using MaxEntropyGraphs, Graphs
+m = UBCM(smallgraph(:karate))
+solve_model!(m)
+constraint_residual(m)            # largest |expected - observed| degree: almost 0
+
+P = Ĝ(m)                          # matrix of the link probabilities
+h(p) = -p * log(p) - (1 - p) * log(1 - p)
+S = sum(h(P[i, j]) for i in 1:34 for j in i+1:34)
+L_UBCM_reduced(m), -S             # log-likelihood and minus the entropy: equal
+\end{jl}
+\end{injulia}
+
+\section{When does a finite solution exist?}\label{sec:finite-optimum}
+\Cref{th:maxent,th:likelihood} assume that there are parameters with $\avg{C_a}=\obs C_a$. This is not always true, even though the observed network itself shows that the values $\obs C_a$ are possible.
+
+The simplest case is an ER model for a network without links. We need $p=0$, but $p=1/(1+e^{\theta})$ is positive for every finite $\theta$. The log-likelihood is $\Lik=-n\ln(1+e^{-\theta})$. It increases with $\theta$ forever and approaches 0, but it never gets there (\cref{fig:ch02-existence}, left). The solution lies ``at infinity''. The same happens with $p=1$ for a complete network. For more constraints, the question is which observed values cause this problem.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.50\textwidth,height=0.44\textwidth,xlabel={$\theta$},ylabel={$\Lik(\theta)$ per pair of nodes},xmin=-3,xmax=7,ymin=-2.1,ymax=0.25,samples=80,domain=-3:7,
+  xtick={-2,0,2,4,6}]
+\addplot[main,line width=1.1pt] {-0.13904*x-ln(1+exp(-x))};
+\addplot[black!60,line width=0.9pt,dashed] {-0.5*x-ln(1+exp(-x))};
+\addplot[alert,line width=1.1pt,densely dotted] {-ln(1+exp(-x))};
+\addplot[only marks,mark=*,mark size=1.8pt,main] coordinates {(1.8233,-0.4032)};
+\addplot[only marks,mark=*,mark size=1.8pt,black!60] coordinates {(0,-0.6931)};
+\node[font=\footnotesize,alert,anchor=south east] at (axis cs:7,0.0) {no links};
+\node[font=\footnotesize,main,anchor=south east] at (axis cs:7.1,-0.55) {density 0.14};
+\node[font=\footnotesize,black!70,anchor=east] at (axis cs:3.3,-1.75) {density 0.5};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.48\textwidth,height=0.44\textwidth,xlabel={number of links $L$},ylabel={reciprocated pairs $R$},xmin=-0.7,xmax=12.9,ymin=-0.5,ymax=6.8,
+  xtick={0,3,6,9,12},ytick={0,2,4,6}]
+\addplot[draw=none,fill=main!10] coordinates {(0,0) (6,0) (12,6)} -- cycle;
+\addplot[draw=black!50] coordinates {(0,0) (6,0) (12,6) (0,0)};
+\addplot[only marks,mark=*,mark size=2pt,main] table[x=L,y=R]{generated/ch02-inside.dat};
+\addplot[only marks,mark=o,mark size=2pt,alert,mark options={fill=white,line width=0.8pt}] table[x=L,y=R]{generated/ch02-boundary.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Left: log-likelihood of the ER model for three observed densities. A dot marks the maximum. For a network without links there is none. Right: all possible values of $(L,R)$ for directed networks with four nodes (\cref{ex:ch02-rhesus}). The triangle is their convex hull. Observed values inside (filled) have a finite solution, those on the boundary (open) do not.}
+\label{fig:ch02-existence}
+\end{figure}
+
+\subsection*{The geometric condition}
+Draw every network $G$ as a point with coordinates $C(G)=(C_1(G),\dots,C_m(G))$. The average $\avg C$ over an ensemble is a weighted average of these points. The set of all weighted averages is called the \emph{convex hull} $K$. In two dimensions it is the area inside a rubber band around the points (\cref{fig:ch02-existence}, right). In the maximum-entropy distribution every network has a positive probability, so its average is pulled away from the boundary in all directions. An observed value on the boundary can therefore not be reached.
+
+To state this precisely we need the boundary. A vector $u$ defines a direction. We write $u\cdot C=\sum_au_aC_a$. The observed $\obs C$ is on the \emph{boundary} of $K$ if there is a direction $u$ with
+\begin{equation}\label{eq:ch02-boundary}
+u\cdot C(G)\ge u\cdot\obs C\ \text{ for all $G\in\G$, and $>$ for at least one $G$.}
+\end{equation}
+All networks then lie on one side of $\obs C$. If no such $u$ exists, $\obs C$ is in the (relative) \emph{interior}. The word relative refers to directions in which nothing varies: if $u\cdot C$ is the same for all networks, $K$ is flat in that direction, and this does not count as a boundary.
+
+\begin{theorem}[existence]\label{th:ch02-existence}
+Let $\G$ be finite. The log-likelihood has a maximum at a finite $\theta$ if and only if $\obs C$ lies in the relative interior of the convex hull of $\{C(G):G\in\G\}$.
+\end{theorem}
+\begin{proof}
+Bring the first term of \cref{eq:ch02-loglik} into the sum: $\Lik(\theta)=-\ln\sum_Ge^{-\theta\cdot(C(G)-\obs C)}$.
+
+\emph{On the boundary there is no maximum.} Take $u$ from \cref{eq:ch02-boundary} and move from any $\theta$ to $\theta+tu$ with $t>0$. Each term of the sum is multiplied by $e^{-t\,u\cdot(C(G)-\obs C)}\le1$, and at least one factor is smaller than 1. The sum decreases, so $\Lik$ increases. This holds for every $\theta$, so no $\theta$ is a maximum.
+
+\emph{In the interior there is a maximum.} Directions in which $u\cdot C(G)$ is the same for all networks do not change $\Lik$, so we only consider $\theta$ perpendicular to them. For each remaining direction $u$ of length 1, the number $m(u)=\max_G\{-u\cdot(C(G)-\obs C)\}$ is positive, otherwise \cref{eq:ch02-boundary} would hold. The function $m$ is continuous on the set of directions, which is closed and bounded, so it has a smallest value $\delta>0$. The sum is at least as large as its largest term, hence $\Lik(\theta)\le-\delta\,|\theta|$, where $|\theta|$ is the length of $\theta$. Far from the origin, $\Lik$ is therefore smaller than $\Lik(0)$. The maximum over a sufficiently large ball exists because $\Lik$ is continuous, and it is the maximum over all $\theta$.
+\end{proof}
+
+The same theorem holds if we replace $\obs C$ by another point of $K$ as the required average, such as the degrees $(1,1,\frac12)$ of \cref{ex:ch02-three}. It is a special case of a general result for exponential families \cite{barndorff2014information}. If $\G$ is infinite, as for integer weights without an upper limit, one also has to take care that $Z$ is finite. We come back to this in \cref{ch:integer-weights}.
+
+In \cref{ex:ch02-rhesus} the conditions are easy to read from the figure. The solution \cref{eq:ch02-rhesus} is finite if all four probabilities are positive: there is at least one reciprocated pair, at least one link that is not reciprocated, and at least one dyad without links. The macaques satisfy all three.
+
+\subsection*{Degrees: when is the solution finite?}
+For the degrees, one case is easy to see. If a node has degree 0, all its link probabilities must be 0. If it has degree $N-1$, they must all be 1. Both require infinite parameters. But this list is not complete.
+
+\begin{example}[A path of four nodes]\label{ex:ch02-path}
+The network 1--2--3--4 has degrees $(1,2,2,1)$. No node has degree 0 or 3. Look at the sum $k_2+k_3-k_1-k_4$. In terms of the links it equals $2a_{23}-2a_{14}$, because all other links contribute $+1-1=0$. Its largest possible value is 2, and the path reaches it: $2+2-1-1=2$. So the observed degrees are on the boundary, and a model with these average degrees must have $p_{23}=1$ and $p_{14}=0$ exactly. No finite parameters can do that.
+\end{example}
+
+The example shows the general mechanism. There can be a group of nodes that has all the links it could have, and another group that has none of the links it could have.
+
+\begin{proposition}\label{prop:ch02-degrees}
+Let $\G$ be the set of all undirected networks with $N\ge3$ nodes, and let the constraints be the degrees. There is \emph{no} finite solution if and only if there are two disjoint sets of nodes, $F$ (``full'') and $E$ (``empty''), not both empty, such that in the observed network
+\begin{itemize}
+\item every node of $F$ is linked to all other nodes, except perhaps to nodes of $E$, and
+\item every node of $E$ is linked to no other node, except perhaps to nodes of $F$.
+\end{itemize}
+This is the case if and only if $\displaystyle\sum_{i\in F}\obs k_i-\sum_{j\in E}\obs k_j=|F|\,(N-1-|E|)$, where $|F|$ is the number of nodes in $F$.
+\end{proposition}
+\begin{proof}
+Put $v=-u$ in \cref{eq:ch02-boundary}. The observed degrees are on the boundary if there is a $v$ for which $\sum_iv_ik_i(G)$ varies between networks and reaches its largest value in $\obs G$. Now $\sum_iv_ik_i=\sum_{i<j}(v_i+v_j)a_{ij}$. This is largest if all pairs with $v_i+v_j>0$ are linked and no pair with $v_i+v_j<0$ is linked. Pairs with $v_i+v_j=0$ do not matter.
+
+If $F$ and $E$ exist, take $v_i=1$ in $F$, $v_i=-1$ in $E$ and $v_i=0$ elsewhere. The observed network then has all links of positive pairs and none of negative pairs. Since $N\ge3$, at least one pair has $v_i+v_j\ne0$. So $\obs k$ is on the boundary. Conversely, let $v$ be given, and let $M>0$ be the largest $|v_i|$. Take for $F$ the nodes with $v_i=M$ and for $E$ those with $v_i=-M$. A pair with one node in $F$ and the other not in $E$ has $v_i+v_j>0$, so it is linked. A pair with one node in $E$ and the other not in $F$ has $v_i+v_j<0$, so it is not linked. These are the two conditions.
+
+For the formula, use $v=1,-1,0$ again: the largest value of $\sum_iv_ik_i$ is $2$ for each pair in $F$ plus $1$ for each pair with one node in $F$ and one outside $F$ and $E$. That is $|F|(|F|-1)+|F|(N-|F|-|E|)=|F|(N-1-|E|)$.
+\end{proof}
+
+A node with degree $N-1$ is the case $F=\{i\}$, a node with degree 0 is $E=\{i\}$, and the path has $F=\{2,3\}$ and $E=\{1,4\}$. A star, with one centre linked to all other nodes, has $F=\{\text{centre}\}$. In general, look for a dense core in which everybody is linked, with around it nodes that are only linked to the core. The conditions are related to the Erdős-Gallai inequalities, which say when a list of numbers is the degree sequence of a network. Networks for which one of these inequalities is an equality are on the boundary. \citet{rinaldo2013maximum} study the problem in detail.
+
+The formula gives a fast test. For given sizes $|F|$ and $|E|$, the left-hand side is largest if $F$ contains the largest degrees and $E$ the smallest. So we only have to check $|F|$ and $|E|$, and not all sets.
+
+\begin{injulia}[does the UBCM have a finite solution?]
+\begin{jl}
+function finite_optimum(k)
+    N = length(k); s = sort(k, rev=true)
+    # do the f largest and the e smallest degrees satisfy the equality?
+    full(f, e) = sum(s[1:f]) - sum(s[N-e+1:N]) == f * (N - 1 - e)
+    return !any(full(f, e) for f in 0:N for e in 0:N-f if f + e > 0)
+end
+finite_optimum([2, 2, 1, 1])      # path of four nodes: false
+finite_optimum([3, 2, 2, 2, 1])   # toy network of chapter 1: true
+
+using Graphs
+finite_optimum(degree(smallgraph(:karate)))   # true
+\end{jl}
+\end{injulia}
+
+How common is the problem? \Cref{tab:ch02-existence} counts it for all small networks. With three nodes, \emph{every} network is on the boundary. That is why \cref{ex:ch02-three} used average degrees that no single network has. The share of networks with a finite solution grows quickly with $N$. The table gives every network the same weight, and most networks have a density near $\frac12$. Real networks are often sparser, so their share can be different. In data, the problem mostly appears for a few nodes: a species that eats nothing, a node that is linked to all others, or a small and dense core.
+
+\begin{table}[ht]
+\centering\small
+\caption{Undirected networks for which the UBCM has a finite solution, counted over all networks with $N$ nodes.}
+\label{tab:ch02-existence}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$N$ & 3 & 4 & 5 & 6 & 7 \\ \midrule
+all networks & \val{ch02:total-3} & \val{ch02:total-4} & \val{ch02:total-5} & \val{ch02:total-6} & \val{ch02:total-7} \\
+with a finite solution & \val{ch02:finite-3} & \val{ch02:finite-4} & \val{ch02:finite-5} & \val{ch02:finite-6} & \val{ch02:finite-7} \\
+share & \val{ch02:share-3}\,\% & \val{ch02:share-4}\,\% & \val{ch02:share-5}\,\% & \val{ch02:share-6}\,\% & \val{ch02:share-7}\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{What to do on the boundary}
+On the boundary there still is a distribution with the largest entropy. It gives probability 0 to some networks, so it does not have the form \cref{eq:ch02-maxent} with finite parameters. It is the limit of such distributions when the parameters grow without bound in the right direction. For the path, the limit has $p_{23}=1$, $p_{14}=0$ and $p_{12}=p_{13}=p_{24}=p_{34}=\frac12$. The average degrees are right: $1+\frac12+\frac12=2$ for nodes 2 and 3, and $\frac12+\frac12=1$ for nodes 1 and 4. The log-likelihood approaches $4\ln\frac12=\val{ch02:path-limit}$.
+
+So a null model exists also in this case. Some of its links are certain, some are impossible, and the others are random. \Cref{sec:no-finite-optimum} describes what a solver does in this situation, and how to notice it.
+
+\begin{pitfall}[a large parameter is a symptom]
+A solver works with finite numbers. For a network on the boundary it stops somewhere on the way to infinity and often reports success, because the average degrees are almost right. The parameters it returns are arbitrary. For the path of four nodes, the default method of the package returns $\theta_1=\val{ch02:path-fixedpoint}$ and the method \code{:BFGS} returns $\theta_1=\val{ch02:path-BFGS}$. Both report success. If some parameters are much larger in absolute value than all others, check whether the observed values are on the boundary before you interpret them. A large positive $\theta_i$ points to a node of $E$, a large negative one to a node of $F$.
+\end{pitfall}
+
+\begin{keypoints}
+\begin{itemize}
+  \item Many ensembles satisfy the same soft constraints. The maximum-entropy ensemble is the one that adds no other information.
+  \item It has the form $\Prob(G)=e^{-H(G)}/Z$ with $H=\sum_a\theta_aC_a$: one parameter per constraint, and a large $\theta_a$ makes a large $C_a$ improbable.
+  \item The derivatives of $\ln Z$ give the averages (with a minus sign) and the covariances of the constraints.
+  \item If each term of the constraints depends on one pair of nodes, the pairs are independent. Degrees, strengths and reciprocated links have this property. Triangles do not.
+  \item Maximising the likelihood of the observed network gives the same parameters. The gradient is expected minus observed, the function is concave, and its maximum equals minus the entropy.
+  \item A finite solution exists if and only if the observed constraints are in the interior of the set of possible averages. For degrees, a node that is linked to all or to no other nodes is one obstacle. A full core with an empty periphery is another.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+\begin{exercise}\label{ex:ch02-entropy}
+(a) Compute the entropy of the ER model with three nodes and $p=\frac14$, once with \cref{eq:ch02-entropy} and the table of \cref{ex:ch01-eight}, and once with \cref{eq:ch02-h}. (b) Compare the entropy of the ER model with $\avg L=1$ on three nodes with the entropy of the microcanonical ensemble of all networks with exactly one link. Which is larger, and why must it be so?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-solve}
+Three nodes have the average degrees $(1,\frac34,\frac34)$. Find the link probabilities and the parameters $x_i$ of the maximum-entropy distribution. For which average degrees $(\kappa_1,\kappa_2,\kappa_3)$ is there a finite solution? Use your answer to show that no observed network with three nodes has one.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-more}
+Show that an additional constraint can never increase the maximum entropy. When does it stay the same? Explain what this means for the maximum of the log-likelihood, and apply it to the ER model and the UBCM.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-wedges}
+Take three nodes and constrain the number of wedges, $H=\tau V$. (a) Show that $Z=4+3t+t^3$ with $t=e^{-\tau}$. (b) Compute $\avg V$ from $Z$ with \cref{prop:cumulants}, and check it with the definition of an average. (c) Compute $p_{12}$ and $\avg{a_{12}a_{13}}$ for $t=2$ and for $t=\frac12$. Are the links independent?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-exist}
+For which of these observed networks does the UBCM have a finite solution? Name the sets $F$ and $E$ if it does not. (a) a cycle of five nodes; (b) a path of five nodes; (c) two triangles that share one node; (d) two nodes that are both linked to each of three other nodes, without further links; (e) a triangle in which each node has one additional neighbour of its own (six nodes); (f) two separate links on four nodes.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-geometric}
+One pair of nodes has an integer weight $w\in\{0,1,2,\dots\}$ with average $\avg w=\mu$. (a) Derive the maximum-entropy distribution of $w$. For which $\theta$ is $Z$ finite? (b) Compute its variance from $\ln Z$. (c) For $\mu=1$, compare its entropy with that of a Poisson distribution with the same mean. (d) What do you expect if $w$ can be any positive real number?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-all}
+A colleague wants ``the best possible null model'' and constrains the average of every single entry $a_{ij}$ of an observed undirected network. What are the link probabilities, the log-likelihood and the entropy? What are the z-scores in this model? Explain what went wrong.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-micro}
+The microcanonical ensemble of the toy network (six networks with equal probability, \cref{ex:ch01-six}) also satisfies the soft constraint $\avg{k_i}=\obs k_i$. Compute its entropy and that of the canonical ensemble, using $\Prob(\obs G)=5^5/(2^4\cdot6^6)$. Which one does the maximum-entropy principle choose? Suggest a way to sample the microcanonical ensemble with samples of the canonical one, and explain why it does not work for the karate club.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch02-julia}
+Write a Julia program that lists all $2^{10}$ networks with five nodes and computes their probabilities for $x=(5,1,1,1,\frac15)$. Check that the probabilities sum to 1, that the average degrees are $(3,2,2,2,1)$, that $S=-\Lik$, and that the numerical derivative of $\ln Z$ with respect to $\theta_1$ is $-3$.
+\end{exercise}

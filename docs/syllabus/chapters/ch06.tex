@@ -1,0 +1,428 @@
+\chapter{Continuous weights: CReM, DCReM and CRWCM}\label{ch:continuous-weights}
+
+\begin{goals}
+\begin{itemize}
+  \item explain why the topology and the weights can be modelled in two separate steps, and what this changes;
+  \item derive the exponential distribution of the weights from the maximum of the conditional entropy;
+  \item explain what the generalised likelihood is, and in what it differs from the likelihood of the observed network;
+  \item calculate means, variances and covariances of the weights in the three models of this chapter;
+  \item use weighted reciprocity as an example of a property that one model reproduces and another does not;
+  \item choose between the one-step models of \cref{ch:integer-weights} and the two-step models of this chapter.
+\end{itemize}
+\end{goals}
+
+In the grooming network of the rhesus macaques, \val{ch06:Ld} directed links carry a total weight of \val{ch06:Wd} episodes. Of the links, \val{ch06:rec-obs} are reciprocated: if $i$ grooms $j$, then $j$ often grooms $i$. Of the weight, \val{ch06:wrec-obs} is on reciprocated links. Grooming among monkeys seems to be an exchange. Is the share of \val{ch06:wrec-obs} a consequence of how many partners each monkey has and how active it is, or of mutual links, or is there more to it?
+
+The answer requires null models that can take reciprocity as given or not, as we choose. The one-step models of \cref{ch:integer-weights} do not offer this choice. In this chapter we build the model in two steps. First a binary model decides which links exist. Any binary model can be used, also the RBCM, which knows about reciprocity. Then the weights are placed on the links. The weights are positive real numbers, so the models are also suited for amounts such as money or time, and the choice of the unit no longer matters.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Two questions, two steps}\label{sec:ch06-two-steps}
+
+A weighted network answers two questions: which nodes are linked, and how strong are the links? We can always write its probability as a product,
+\begin{equation}\label{eq:ch06-product}
+  Q(W)=\Prob(A)\;q(W\mid A).
+\end{equation}
+Here $A$ is the \emph{topology}, the binary network that belongs to $W$. $\Prob(A)$ is its probability, and $q(W\mid A)$ is the probability density of the weights on the links of $A$. Where $A$ has no link, the weight is zero.
+
+\textbf{Step 1} chooses $\Prob(A)$. For the undirected model in this chapter we use the UBCM of \cref{ch:binary}. From this step we need only the probability of a link, which we now call
+\[
+  f_{ij}=\Prob(a_{ij}=1)=\avg{a_{ij}} .
+\]
+
+\textbf{Step 2} chooses $q(W\mid A)$, with $\Prob(A)$ fixed. The principle is again maximum entropy. The entropy of the weights, given the topology and averaged over the topologies, is the \emph{conditional entropy}
+\begin{equation}\label{eq:ch06-entropy}
+  S[q]=-\sum_A\Prob(A)\int q(W\mid A)\ln q(W\mid A)\,\mathrm{d}W .
+\end{equation}
+The constraints are the strengths, on average over both steps: $\avg{s_i}=\obs{s}_i$ for all $i$.
+
+For continuous variables the entropy depends on the unit, because $q$ is a density. If all weights are multiplied by $c$, then $q$ is divided by $c$ for every link, and $S$ increases by $\ln c$ times the expected number of links. This constant is the same for all distributions $q$, so it does not affect which one has the largest entropy.
+
+The product \eqref{eq:ch06-product} is always possible, also for the UECM. The difference lies in what is maximised. The UECM maximises the entropy of links and weights together, and the strengths influence the probabilities of the links. Here the first step is finished before the strengths are used. \Cref{sec:ch06-one-or-two} compares the results.
+
+% ------------------------------------------------------------------------------------------------------
+\section{The weights: exponential distributions}\label{sec:ch06-exponential}
+
+We apply the reasoning of \cref{th:maxent} to the weights, with the Hamiltonian
+\[
+  H(W)=\sum_i\theta_is_i(W)=\sum_{i<j}(\theta_i+\theta_j)\,w_{ij}.
+\]
+For a given $A$, the density is proportional to $e^{-H(W)}$. Only the links of $A$ have a weight, and every link has its own factor. Write $r_{ij}=\theta_i+\theta_j$. The integral over one weight is $\int_0^\infty e^{-r_{ij}w}\,\mathrm{d}w=1/r_{ij}$, which is finite only if $r_{ij}>0$. So
+\begin{equation}\label{eq:ch06-conditional}
+  q_\theta(W\mid A)=\prod_{i<j:\,a_{ij}=1}r_{ij}\,e^{-r_{ij}w_{ij}},\qquad r_{ij}=\theta_i+\theta_j>0 .
+\end{equation}
+The weights are independent and each has an \emph{exponential distribution} with \emph{rate} $r_{ij}$ and mean $1/r_{ij}$. A node with a large $\theta_i$ has light links. The model is called the \emph{conditional reconstruction method} (CReM) \cite{parisi2020faster}.
+
+For the weight of a pair, without knowing whether there is a link, we combine both steps:
+\begin{equation}\label{eq:crem-q}
+  w_{ij}=0\ \text{ with probability }1-f_{ij},\qquad
+  \text{and density } f_{ij}\,r_{ij}\,e^{-r_{ij}w}\ \text{ for } w>0 .
+\end{equation}
+Compare this with the Bernoulli-geometric distribution of \cref{eq:uecm-q}. The geometric distribution is replaced by the exponential one, its continuous counterpart, and the probability of a link is now given in advance.
+
+\subsection*{Mean and variance}
+
+The exponential distribution has mean $1/r$ and second moment $2/r^2$. A link exists with probability $f_{ij}$, so $\avg{w_{ij}}=f_{ij}/r_{ij}$ and $\langle w_{ij}^2\rangle=2f_{ij}/r_{ij}^2$. As in \cref{ch:integer-weights}, $a_{ij}w_{ij}=w_{ij}$. Hence
+\begin{equation}\label{eq:crem-moments}
+  \avg{w_{ij}}=\frac{f_{ij}}{\theta_i+\theta_j},\qquad
+  \Var[w_{ij}]=\frac{f_{ij}(2-f_{ij})}{(\theta_i+\theta_j)^2},\qquad
+  \Cov[a_{ij},w_{ij}]=\avg{w_{ij}}\,(1-f_{ij}).
+\end{equation}
+In the UBCM the links of different pairs are independent, and so are the weights of different pairs.
+
+\begin{example}[The ring, a third time]\label{ex:ch06-ring}
+We return to the ring of four nodes of \cref{ex:ch05-ring}, with $k=2$ and $s=4$ for every node. Step 1: by symmetry the UBCM gives $f=2/3$ for all pairs. Step 2: the strength is $4=3\,f/r=2/r$, so $r=\frac12$ and $\theta_i=\frac14$. A link has the expected weight $1/r=2$. The variance of the weight of a pair is
+\[
+  \Var[w]=\frac{\frac23\cdot\frac43}{(1/2)^2}=\frac{32}{9}\approx3.56 .
+\]
+The UECM gave the same mean, $4/3$, but the variance $20/9\approx2.22$. The exponential distribution is wider than the geometric distribution with the same mean. If we multiply all weights by 10, then $r$ becomes $1/20$, and the standard deviation becomes exactly ten times larger.
+\end{example}
+
+% ------------------------------------------------------------------------------------------------------
+\section{The generalised likelihood}\label{sec:conditional-likelihood}
+
+How do we find $\theta$? In \cref{ch:maximum-entropy} the answer was: maximise the likelihood of the observed network. Let us try this for the weights. Given the observed topology $\obs{A}$, the logarithm of \cref{eq:ch06-conditional} is
+\begin{equation}\label{eq:ch06-observed-likelihood}
+  \ln q_\theta(\obs{W}\mid\obs{A})=-\sum_i\theta_i\obs{s}_i+\sum_{i<j}\obs{a}_{ij}\ln(\theta_i+\theta_j),
+\end{equation}
+and setting the derivatives to zero gives $\sum_{j\ne i}\obs{a}_{ij}/r_{ij}=\obs{s}_i$. This is not what we want. The expected strength in the two-step model is $\sum_{j\neq i}f_{ij}/r_{ij}$, with $f_{ij}$ instead of $\obs{a}_{ij}$. The parameters would reproduce the strengths if the topology were always the observed one, but in our ensemble the topology varies.
+
+The solution is to replace $\obs{a}_{ij}$ by its average over the ensemble of the first step. The \emph{generalised log-likelihood} \cite{parisi2020faster} is
+\begin{equation}\label{eq:ch06-likelihood}
+  \Lik(\theta)=-\sum_i\theta_i\obs{s}_i+\sum_{i<j}f_{ij}\ln(\theta_i+\theta_j).
+\end{equation}
+Its derivatives are
+\[
+  \frac{\partial\Lik}{\partial\theta_i}=-\obs{s}_i+\sum_{j\neq i}\frac{f_{ij}}{\theta_i+\theta_j}=\avg{s_i}-\obs{s}_i ,
+\]
+so at a maximum the expected strengths equal the observed strengths. The function is concave, because the logarithm of a linear function is concave and $f_{ij}\ge0$. The name ``likelihood'' is a convention: $\Lik$ is not the probability of anything that was observed. The following theorem shows why its maximum is nevertheless the right choice.
+
+\begin{theorem}\label{th:ch06-dual}
+Let $\Prob(A)$ be fixed, with link probabilities $f_{ij}$. Suppose that $\theta^\circ$ satisfies $\theta^\circ_i+\theta^\circ_j>0$ for all pairs with $f_{ij}>0$, and $\sum_{j\ne i}f_{ij}/(\theta^\circ_i+\theta^\circ_j)=\obs{s}_i$ for all $i$. Then
+\begin{enumerate}[label=(\roman*)]
+  \item among all $q(W\mid A)$ with $\avg{s_i}=\obs{s}_i$ for all $i$, the density $q_{\theta^\circ}$ has the largest conditional entropy;
+  \item $\theta^\circ$ maximises the generalised likelihood, and $\Lik(\theta^\circ)=-S[q_{\theta^\circ}]$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Take any $q$ that satisfies the constraints and any $\theta$ with $r_{ij}>0$. The relative entropy of $q(\cdot\mid A)$ with respect to $q_\theta(\cdot\mid A)$ is not negative: the proof of \cref{th:ch02-gibbs} also holds for densities, with integrals instead of sums. We average it over the topologies:
+\[
+  0\le\sum_A\Prob(A)\int q\,\ln\frac{q}{q_\theta}\,\mathrm{d}W=-S[q]-\sum_A\Prob(A)\int q\,\ln q_\theta\,\mathrm{d}W .
+\]
+In the last term, $\ln q_\theta(W\mid A)=-\sum_i\theta_is_i(W)+\sum_{i<j}a_{ij}\ln r_{ij}$. Its average only requires the averages of $s_i$, which are $\obs{s}_i$, and of $a_{ij}$, which are $f_{ij}$. The result is $\Lik(\theta)$. So
+\[
+  S[q]\le-\Lik(\theta)\qquad\text{for every such } q \text{ and } \theta,
+\]
+with equality if $q=q_\theta$. Now $q_{\theta^\circ}$ satisfies the constraints itself, so $S[q_{\theta^\circ}]=-\Lik(\theta^\circ)$. With $\theta=\theta^\circ$ the inequality becomes $S[q]\le S[q_{\theta^\circ}]$, which is (i). With $q=q_{\theta^\circ}$ it becomes $-\Lik(\theta^\circ)\le-\Lik(\theta)$, which is (ii).
+\end{proof}
+
+So the two principles agree, as in \cref{ch:maximum-entropy}, if the likelihood is averaged over the topology.
+
+\begin{pitfall}[two likelihoods with the same name]
+For the grooming network without directions, the maximum of the generalised log-likelihood \eqref{eq:ch06-likelihood} is $\val{ch06:crem-lik}$. With the same parameters, the log-likelihood \eqref{eq:ch06-observed-likelihood} of the weights on the observed links is $\val{ch06:crem-lik-observed}$. The package reports the first number. If we maximise the second function instead, we find $\val{ch06:crem-lik-observed-max}$, but these parameters are wrong for the ensemble: the expected strengths then deviate from the observed ones by $-\val{ch06:observed-low}\,\%$ to $+\val{ch06:observed-high}\,\%$. State which likelihood you use, and do not mix the two in a comparison of models (\cref{sec:ch11-weights}).
+\end{pitfall}
+
+\subsection*{Negative parameters are allowed}
+
+The rates $r_{ij}=\theta_i+\theta_j$ must be positive. The separate $\theta_i$ need not be.
+
+\begin{example}[A negative parameter]\label{ex:ch06-negative}
+Three nodes are all linked to each other, and we take this topology as known: $f_{ij}=1$. The weights are $w_{12}=w_{13}=4$ and $w_{23}=1$, so $\obs{s}=(8,5,5)$. The three expected weights $1/r_{12}$, $1/r_{13}$, $1/r_{23}$ must have the sums 8, 5 and 5. The only solution is the observed one: $r_{12}=r_{13}=\frac14$ and $r_{23}=1$. Then
+\[
+  \theta_1=\frac{r_{12}+r_{13}-r_{23}}{2}=-\frac14,\qquad
+  \theta_2=\theta_3=\frac12 .
+\]
+Node 1 has a negative parameter. Its links have rate $-\frac14+\frac12=\frac14$, which is a normal positive rate. Node 1 has a large strength compared to its neighbours, and a negative $\theta_1$ makes all its links heavier.
+\end{example}
+
+If all $f_{ij}$ are positive, at most one node can have a negative parameter, because the sum of two negative parameters is not a possible rate. This happens if the links of one node are much heavier than the links between the other nodes. In the example they have weight 4, against 1. A solver that works with $\ln\theta_i$ cannot find a negative parameter, although the solution exists. The package therefore uses a second method if the first one, which is based on $\ln\theta_i$, fails.
+
+There are networks without a finite solution, but only few. Suppose that $f_{ij}>0$ for all pairs and that $N\ge3$. In the model all pairs have a positive expected weight. Therefore, for each $i$,
+\[
+  \sum_{j\neq i}\avg{s_j}-\avg{s_i}=2\sum_{\substack{j<l\\ j,l\neq i}}\avg{w_{jl}}>0 .
+\]
+A finite solution therefore requires $0<\obs{s}_i<\sum_{j\neq i}\obs{s}_j$ for all $i$: no node may have half of the total strength or more. This condition is also sufficient. If it holds, $\obs{s}$ stays inside the set of the proof of \cref{th:ch05-finite} when we subtract a small number $(N-1)\varepsilon>0$ from every $\obs{s}_i$. So $\obs{s}_i-(N-1)\varepsilon=\sum_{j\ne i}c_{ij}$ with $c_{ij}=c_{ji}\ge0$. Now give $\varepsilon$ back to every pair: with $m_{ij}=c_{ij}+\varepsilon$ we have $\obs{s}_i=\sum_{j\ne i}m_{ij}$, and all $m_{ij}=m_{ji}$ are strictly positive. Then $\sum_i\theta_i\obs{s}_i=\sum_{i<j}m_{ij}r_{ij}$ and
+\[
+  \Lik(\theta)=\sum_{i<j}\bigl(f_{ij}\ln r_{ij}-m_{ij}r_{ij}\bigr).
+\]
+Each term is bounded above and goes to $-\infty$ if $r_{ij}\to0$ or $r_{ij}\to\infty$. So $\Lik$ has a maximum at finite positive rates. It is unique, because each term is strictly concave in $r_{ij}$ and the rates determine $\theta$ for $N\ge3$. In an observed network the condition only fails if all links belong to one node, that is, for a star. In addition, the first step must have a solution (\cref{sec:finite-optimum}).
+
+% ------------------------------------------------------------------------------------------------------
+\section{The unit no longer matters}\label{sec:ch06-unit}
+
+In \cref{sec:ch05-unit} we saw that an integer model depends on the unit of the weights. Here it does not.
+
+\begin{proposition}\label{th:ch06-scaling}
+If all observed weights are multiplied by $c>0$, then the solution $\theta$ of the CReM is divided by $c$. All weights in the ensemble are multiplied by $c$, and the probabilities of the links do not change. The maximum of $\Lik$ decreases by $\obs{L}\ln c$, where $\obs{L}$ is the observed number of links.
+\end{proposition}
+\begin{proof}
+The first step does not use the weights, so $f_{ij}$ does not change. If $\theta$ solves the equations $\sum_{j\ne i}f_{ij}/(\theta_i+\theta_j)=\obs{s}_i$, then $\theta/c$ solves them with $c\,\obs{s}_i$. If $w$ has an exponential distribution with rate $r$, then $c\,w$ has one with rate $r/c$. In \cref{eq:ch06-likelihood}, the first sum does not change, and each logarithm decreases by $\ln c$. The total decrease is $\ln c\,\sum_{i<j}f_{ij}=\obs{L}\ln c$, because the UBCM reproduces the number of links.
+\end{proof}
+
+It follows that every conclusion that does not carry a unit, such as a z-score, a p-value or the share of the weight on certain links, is the same in euros and in dollars. The value of $\Lik$ does change, but by the same constant for all models that expect the same number of links. Differences between such models are therefore meaningful. For the grooming network, multiplying the weights by 10 changes the maximum from $\val{ch06:crem-lik}$ to $\val{ch06:crem-lik10}$. The difference is $\val{ch06:L}\ln10=\val{ch06:shift}$.
+
+\begin{injulia}[the CReM and the unit of the weights]
+\begin{jl}
+using MaxEntropyGraphs, Graphs, SimpleWeightedGraphs
+G = SimpleWeightedGraph(rhesus_macaques())
+m = CReM(G)
+solve_model!(m)                    # first the UBCM, then the rates θ
+r = m.θ[6] + m.θ[8]                # rate of the weight between 6 and 8
+f = Ĝ(m)[6, 8]                     # probability of a link
+f / r, sqrt(f * (2 - f)) / r       # mean and standard deviation of the weight
+
+m10 = CReM(SimpleWeightedGraph(10 * Graphs.weights(G)))
+solve_model!(m10)
+m.θ ./ m10.θ                       # all equal to 10
+\end{jl}
+\end{injulia}
+
+% ------------------------------------------------------------------------------------------------------
+\section{Directed networks: the DCReM}\label{sec:ch06-dcrem}
+
+The directed version of the model, the \emph{DCReM}, uses the DBCM as the first step. It gives $f_{ij}$, the probability of the link from $i$ to $j$. The constraints of the second step are the out- and the in-strengths, with parameters $\theta^o_i$ and $\theta^i_i$. The superscript $i$ stands for ``in'', the subscript for the node. The derivation is the same as before, for ordered pairs. With the rate $r_{ij}=\theta^o_i+\theta^i_j$,
+\begin{equation}\label{eq:ch06-dcrem}
+\begin{gathered}
+  \Lik(\theta)=-\sum_i\bigl(\theta^o_i\sout_i+\theta^i_i\sIn_i\bigr)+\sum_{i\ne j}f_{ij}\ln(\theta^o_i+\theta^i_j),\\
+  \avg{w_{ij}}=\frac{f_{ij}}{r_{ij}},\qquad
+  \Var[w_{ij}]=\frac{f_{ij}(2-f_{ij})}{r_{ij}^2},\qquad
+  \Cov[w_{ij},w_{ji}]=0 .
+\end{gathered}
+\end{equation}
+In $\Lik$ the strengths are the observed ones. The two directions of a pair are independent in the first step, because the DBCM has independent directions, and in the second step. As for the DECM, a constant can be added to all $\theta^o_i$ and subtracted from all $\theta^i_j$ without any effect (\cref{sec:gauge}). The sign of a single parameter has no meaning here, only the sums have.
+
+A node without outgoing links has $f_{ij}=0$ for all $j$. Its $\theta^o_i$ does not appear in any link and the data do not determine it. The package sets it to $\infty$, which corresponds to a weight of zero.
+
+% ------------------------------------------------------------------------------------------------------
+\section{Reciprocity: the CRWCM}\label{sec:ch06-crwcm}
+
+Independent directions cannot describe an exchange. The \emph{conditionally reciprocal weighted configuration model} (CRWCM) \cite{divece2024commodity} takes the RBCM as the first step. We recall from \cref{sec:reciprocity} that a \emph{dyad} is a pair of nodes with its two possible links. The RBCM gives the probabilities of its states: $f^{\ro}_{ij}$ for only $i\to j$, $f^{\ri}_{ij}=f^{\ro}_{ji}$ for only $j\to i$, $f^{\rr}_{ij}$ for both links, and the rest for no link.
+
+In the second step the weight may depend on the state. A link that is not answered can be of another kind than a mutual link, and typically lighter. We therefore split the strengths of each node into four parts:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+$s^{\ro}_i=\sum_{j\neq i} w_{ij}\,a_{ij}(1-a_{ji})$ & weight sent on one-way links & parameter $\theta^{\ro}_i$\\
+$s^{\ri}_i=\sum_{j\neq i} w_{ji}\,a_{ji}(1-a_{ij})$ & weight received on one-way links & parameter $\theta^{\ri}_i$\\
+$s^{\rr,\mathrm{out}}_i=\sum_{j\neq i} w_{ij}\,a_{ij}a_{ji}$ & weight sent on reciprocated links & parameter $\theta^{\rr,o}_i$\\
+$s^{\rr,\mathrm{in}}_i=\sum_{j\neq i} w_{ji}\,a_{ij}a_{ji}$ & weight received on reciprocated links & parameter $\theta^{\rr,i}_i$\\ \bottomrule
+\end{tabular}
+\end{center}
+Given the state of the dyad, every weight has an exponential distribution, with the rates shown in \cref{fig:ch06-states}:
+\[
+  r^{\ro}_{ij}=\theta^{\ro}_i+\theta^{\ri}_j\quad\text{(one-way)},\qquad
+  r^{\rr}_{ij}=\theta^{\rr,o}_i+\theta^{\rr,i}_j\quad\text{(reciprocated)}.
+\]
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[>=Stealth,node distance=14mm,v/.style={circle,draw=black,thick,minimum size=6mm,inner sep=0pt,font=\small},font=\small]
+\foreach \x/\n in {0/a,3.7/b,7.4/c,11.1/d} {
+  \node[v] (\n i) at (\x,0) {$i$};
+  \node[v] (\n j) at (\x+1.9,0) {$j$};
+}
+\draw[->,gray,very thick] (ai) -- node[above,black] {rate $r^{\ro}_{ij}$} (aj);
+\draw[->,gray,very thick] (bj) -- node[above,black] {rate $r^{\ro}_{ji}$} (bi);
+\draw[->,main,very thick] (ci) to[bend left=28] node[above,black] {rate $r^{\rr}_{ij}$} (cj);
+\draw[->,main,very thick] (cj) to[bend left=28] node[below,black] {rate $r^{\rr}_{ji}$} (ci);
+\node at (0.95,-1.35) {probability $f^{\ro}_{ij}$};
+\node at (4.65,-1.35) {probability $f^{\ro}_{ji}$};
+\node at (8.35,-1.35) {probability $f^{\rr}_{ij}$};
+\node at (12.05,-1.35) {no link};
+\end{tikzpicture}
+\caption{The four states of a dyad in the CRWCM. Step 1 (RBCM) draws the state. Step 2 draws an exponential weight for each link that exists. One-way links and reciprocated links have different rates.}
+\label{fig:ch06-states}
+\end{figure}
+
+\noindent The generalised likelihood has the same form as before, with one term for each kind of link:
+\begin{equation}\label{eq:ch06-crwcm-likelihood}
+\begin{aligned}
+  \Lik(\theta)={}&-\sum_i\bigl(\theta^{\ro}_is^{\ro}_i+\theta^{\ri}_is^{\ri}_i+\theta^{\rr,o}_is^{\rr,\mathrm{out}}_i+\theta^{\rr,i}_is^{\rr,\mathrm{in}}_i\bigr)\\
+  &+\sum_{i\neq j}\bigl(f^{\ro}_{ij}\ln r^{\ro}_{ij}+f^{\rr}_{ij}\ln r^{\rr}_{ij}\bigr).
+\end{aligned}
+\end{equation}
+The one-way parameters and the reciprocated parameters never occur in the same term, so these are two separate problems of the same form as the DCReM.
+
+\emph{The moments.} The weight $w_{ij}$ is zero, or exponential with rate $r^{\ro}_{ij}$ (probability $f^{\ro}_{ij}$), or exponential with rate $r^{\rr}_{ij}$ (probability $f^{\rr}_{ij}$). Mean and second moment are weighted sums over these cases. The product $w_{ij}w_{ji}$ is different from zero only in the reciprocated state. There the two weights are independent, with means $1/r^{\rr}_{ij}$ and $1/r^{\rr}_{ji}$. This gives
+\begin{equation}\label{eq:crwcm-moments}
+\begin{aligned}
+  \avg{w_{ij}}&=\frac{f^{\ro}_{ij}}{r^{\ro}_{ij}}+\frac{f^{\rr}_{ij}}{r^{\rr}_{ij}},\\
+  \Var[w_{ij}]&=\frac{2f^{\ro}_{ij}}{(r^{\ro}_{ij})^2}+\frac{2f^{\rr}_{ij}}{(r^{\rr}_{ij})^2}-\avg{w_{ij}}^2,\\
+  \Cov[w_{ij},w_{ji}]&=\frac{f^{\rr}_{ij}}{r^{\rr}_{ij}\,r^{\rr}_{ji}}-\avg{w_{ij}}\avg{w_{ji}} .
+\end{aligned}
+\end{equation}
+The last line is the main difference with the DCReM. The two weights of a dyad are correlated, although they are independent once the state is known. The correlation comes from the state: if one weight is positive, the dyad is more likely to be a mutual one, and then the other weight is positive too. The covariance can also be negative, if mutual links are rare.
+
+\begin{pitfall}[a network without reciprocated links]
+If the observed network has no reciprocated links, then $f^{\rr}_{ij}=0$ for all pairs, and every network in the ensemble of the CRWCM is without reciprocated links. This is not the DCReM. The DCReM does not constrain reciprocity, so it produces reciprocated links by chance. \Cref{sec:reciprocity} explains the same point for the RBCM and the DBCM.
+\end{pitfall}
+
+% ------------------------------------------------------------------------------------------------------
+\section{Example: is grooming an exchange?}\label{sec:ch06-example}
+
+We now answer the question of the introduction. The \emph{weighted reciprocity} is the share of the total weight that is on reciprocated links \cite{divece2024commodity}:
+\begin{equation}\label{eq:ch06-wrec}
+  r_w(W)=\frac{\sum_{i\neq j}w_{ij}\,a_{ij}a_{ji}}{\sum_{i\ne j}w_{ij}} .
+\end{equation}
+For the grooming network $\obs{r}_w=\val{ch06:wrec-obs}$.
+
+\textbf{First null model: the DCReM.} It keeps the numbers of partners and the strengths, out and in, but does not know about reciprocity. For a first estimate we divide the expected numerator by the expected denominator. In the numerator, $w_{ij}$ and $a_{ji}$ are independent, so we find $\sum\avg{w_{ij}}f_{ji}/\sum\avg{w_{ij}}=\val{ch06:wrec-dcrem}$. For the standard deviation we draw $\val{ch06:n}$ networks from the model. The mean of $r_w$ in the sample is $\val{ch06:wrec-dcrem-mean}$ and the standard deviation $\val{ch06:wrec-dcrem-sd}$, so $z=\val{ch06:wrec-dcrem-z}$. None of the sampled networks reaches the observed value (\cref{fig:ch06-wrec}). Active monkeys with many partners do not explain the exchange.
+
+The weights in this example are counts, so the exponential distribution is an approximation: it allows a weight of 0.3 episodes. As a check we repeat the calculation with the DECM of \cref{sec:ch05-decm}, which has the same constraints and integer weights. It gives a mean of $\val{ch06:wrec-decm-mean}$ and $z=\val{ch06:wrec-decm-z}$. The conclusion is the same.
+
+The difference has two parts, and the model lets us separate them. One part is the topology: \val{ch06:rec-obs} of the links are reciprocated, against \val{ch06:rec-dcrem} expected ($z=\val{ch06:rec-z}$ for the number of reciprocated links). The other part is the weights. Observed one-way links have an average weight of \val{ch06:w-oneway-obs}, the DCReM expects \val{ch06:w-oneway-dcrem}. Fewer than one in a thousand of the $\val{ch06:n}$ sampled networks have one-way links that are as light. Observed reciprocated links have \val{ch06:w-mutual-obs}, against \val{ch06:w-mutual-dcrem}. So mutual links are more frequent than expected, and one-way links are weaker than expected.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.78\textwidth,height=0.36\textwidth,xmin=0.2,xmax=1.02,ymin=0,ymax=0.42,
+  xlabel={weighted reciprocity $r_w$},ylabel={fraction of the samples},xtick={0.2,0.4,0.6,0.8,1.0},
+  xticklabel style={/pgf/number format/.cd,fixed,fixed zerofill,precision=1},
+  legend style={at={(0.03,0.97)},anchor=north west},legend cell align=left]
+\addplot[const plot,fill=main!55,draw=main,area legend] table[x=x,y=y] {generated/ch06-wrec-dcrem.dat} \closedcycle;
+\addlegendentry{DCReM}
+\addplot[const plot,black,thick] table[x=x,y=y] {generated/ch06-wrec-crwcm.dat};
+\addlegendentry{CRWCM}
+\addplot[alert,very thick,dashed] table[x=x,y=y] {generated/ch06-wrec-obs.dat};
+\addlegendentry{observed}
+\end{axis}
+\end{tikzpicture}
+\caption{Weighted reciprocity in $\val{ch06:n}$ networks sampled from each model. Filled: the DCReM, which does not know about reciprocity. Outline: the CRWCM, which reproduces the observed value on average because of its constraints.}
+\label{fig:ch06-wrec}
+\end{figure}
+
+\textbf{Second null model: the CRWCM.} Its expected value is $\val{ch06:wrec-crwcm}$, equal to the observed one. This is no discovery. The numerator of \cref{eq:ch06-wrec} is $\sum_is^{\rr,\mathrm{out}}_i$, a sum of constraints, and so is the denominator. A model can never be used to test a property that it was told to reproduce. Its use is to test something else, \emph{given} reciprocity.
+
+For example: within a mutual relation, do the amounts match? If $i$ grooms $j$ often, does $j$ groom $i$ often? Consider
+\[
+  X(W)=\sum_{i<j}w_{ij}w_{ji},
+\]
+which is large if the two weights of a dyad are large together. The observed value is $\val{ch06:X-obs}$. The expected value and the variance follow from the moments, because dyads are independent. In the CRWCM, $\avg{w_{ij}w_{ji}}=f^{\rr}_{ij}/(r^{\rr}_{ij}r^{\rr}_{ji})$ and $\langle(w_{ij}w_{ji})^2\rangle=4f^{\rr}_{ij}/(r^{\rr}_{ij}r^{\rr}_{ji})^2$. In the DCReM, $f^{\rr}_{ij}$ is replaced by $f_{ij}f_{ji}$, and the rates by those of the DCReM. No sampling is needed for the mean and the standard deviation, only for the p-value.
+
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+null model & $\avg{X}$ & $\sigma[X]$ & $z$ & fraction of samples with $X\ge\obs{X}$ \\ \midrule
+DCReM & \val{ch06:X-dcrem-mean} & \val{ch06:X-dcrem-sd} & \val{ch06:X-dcrem-z} & \val{ch06:X-dcrem-p} \\
+CRWCM & \val{ch06:X-crwcm-mean} & \val{ch06:X-crwcm-sd} & \val{ch06:X-crwcm-z} & \val{ch06:X-crwcm-p} \\ \bottomrule
+\end{tabular}
+\end{center}
+
+With the CRWCM the observed value is ordinary: about one in four sampled networks has a larger one. Our conclusion is therefore limited and precise. Monkeys form mutual relations more often than their numbers of partners and their activity explain, and most grooming takes place in these relations. Once we know who has mutual relations and how much each monkey gives and receives in them, there is no evidence that the amounts are matched partner by partner.
+
+\begin{injulia}[weighted reciprocity under two null models]
+\begin{jl}
+using MaxEntropyGraphs, Random
+G = rhesus_macaques()
+weighted_reciprocity(G)                          # observed
+for m in (DCReM(G), CRWCM(G))
+    solve_model!(m)
+    println(weighted_reciprocity(m))             # ratio of expected values
+    r = ensemble_zscores(m, weighted_reciprocity; n=20_000, weighted=true,
+                         rng=Xoshiro(1))
+    println(r.μ, " ", r.σ, " ", r.z)             # from sampled networks
+end
+\end{jl}
+\end{injulia}
+
+\begin{pitfall}[weighted reciprocity of the expected matrix]
+The matrix of expected weights is easy to obtain, and \code{weighted\_reciprocity(m.Ŵ)} calculates $r_w$ from it. The result is 1, for any network in which all nodes have positive strengths. The indicators $a_{ij}$ in \cref{eq:ch06-wrec} ask whether a weight is zero, and expected weights are positive for all pairs, also for those that are rarely linked. So all links seem to be reciprocated. The documentation of an earlier version of the package recommended this use. The function \code{weighted\_reciprocity(m)} for a model, and sampling, give the correct answer. \Cref{ch:variance} explains for which metrics the expected matrix may be used.
+\end{pitfall}
+
+% ------------------------------------------------------------------------------------------------------
+\section{One step or two steps?}\label{sec:ch06-one-or-two}
+
+The UECM and the CReM have the same constraints: the degrees and the strengths. Yet they are different models. To see why, consider the one-step model for \emph{continuous} weights. Its Hamiltonian is that of the UECM, with $w_{ij}\ge0$ real. The contribution of a pair is 1 without a link, and $x_ix_j\,e^{-r_{ij}w}$ with $r_{ij}=\beta_i+\beta_j$ for a link of weight $w$. Integrating over $w$ gives
+\begin{equation}\label{eq:ch06-one-step}
+  Z_{ij}=1+\frac{x_ix_j}{r_{ij}},\qquad
+  p_{ij}=\frac{x_ix_j}{r_{ij}+x_ix_j},\qquad
+  \avg{w_{ij}}=\frac{p_{ij}}{r_{ij}} .
+\end{equation}
+Given a link, the weight is exponential with rate $r_{ij}$, as in the CReM. The difference is the link probability. In the UBCM the odds $f_{ij}/(1-f_{ij})$ are $x_ix_j$. Here they are $x_ix_j/r_{ij}$: a pair whose links are heavy is also more likely to be linked.
+
+The package does not contain this model, but it is the limit of the UECM if the unit of the weights becomes very small. For weights $cw$ with large $c$, $y_iy_j=e^{-r_{ij}/c}\approx1-r_{ij}/c$, and the odds of the UECM, $x_ix_jy_iy_j/(1-y_iy_j)$, become $c\,x_ix_j/r_{ij}$. The factor $c$ is absorbed by the $x_i$. So the UECM does not become the CReM for large weights. For the grooming network the link probabilities of the UECM differ by at most $\val{ch06:p-uecm-limit}$ from this limit, and those of the CReM by up to $\val{ch06:p-crem-limit}$.
+
+\Cref{fig:ch06-pf} compares the link probabilities of the UECM and the CReM. Both sets have the same sums per node, the observed degrees. The largest difference is for monkeys 1 and 3. Both have much weight ($\val{ch06:s1}$ and $\val{ch06:s3}$ episodes), and monkey 1 has only $\val{ch06:k1}$ partners. The UECM gives this pair the probability $\val{ch06:p13-uecm}$, the CReM $\val{ch06:p13-crem}$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.50\textwidth,height=0.44\textwidth,xlabel={$f_{ij}$ in the CReM (two steps)},ylabel={$p_{ij}$ in the UECM (one step)},
+  xmin=0,xmax=1,ymin=0,ymax=1.02,xtick={0,0.2,...,1},ytick={0,0.2,...,1}]
+\addplot[gray,thick,domain=0:1,samples=2] {x};
+\addplot[only marks,mark=*,mark size=1.3pt,main] table[x=f,y=p] {generated/ch06-pf.dat};
+\node[font=\small,anchor=east] at (axis cs:0.67,0.83) {1--3};
+\end{axis}
+\end{tikzpicture}
+\caption{Probability of a link for the pairs of the grooming network, without directions, in two models with the same constraints. Without influence of the strengths on the topology, all points would lie on the grey line.}
+\label{fig:ch06-pf}
+\end{figure}
+
+It is useful to separate two properties that are often confused. The unit of the weights does not matter because the weights are \emph{continuous}. In the one-step model \eqref{eq:ch06-one-step} it does not matter either (\cref{ex:ch06-onestep}). What the \emph{two steps} add is freedom: the topology may come from any binary model. \Cref{tab:ch06-compare} summarises the comparison.
+
+\begin{table}[ht]
+\centering
+\caption{One-step models of \cref{ch:integer-weights} and two-step models of this chapter.}
+\label{tab:ch06-compare}\par\medskip
+\small\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+& UECM, DECM & CReM, DCReM, CRWCM \\ \midrule
+Weights & integers & positive real numbers \\
+Entropy & of links and weights together & first of the links, then of the weights given the links \\
+Weight of a link & geometric & exponential \\
+Link probability & depends on degrees and strengths & depends on the binary model only \\
+Unit of the weights & matters & does not matter \\
+Reciprocity & not reproduced & reproduced by the CRWCM \\
+Likelihood & probability of the observed network & generalised, a density, averaged over the topology \\
+Parameters per node & 2 (UECM), 4 (DECM) & $1+1$, $2+2$, $3+4$ (links + weights) \\
+A node with $s_i=k_i$ & no finite solution & no problem \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+Which model should you use? For counts of events without strong reciprocity, the integer models are the natural choice. For measured amounts, or if the reciprocity must be controlled, use the two-step models. For large counts the distributions of the weights hardly differ, and what remains is the difference in the link probabilities. The two-step models are also easier to solve. Do not choose by comparing the likelihoods of an integer and a continuous model: one is a probability, the other a density that changes with the unit (\cref{sec:ch11-weights}).
+
+\begin{keypoints}
+\begin{itemize}
+  \item Step 1: any binary model gives the link probabilities $f_{ij}$. Step 2: the weights maximise the conditional entropy with the strengths as constraints. They are exponential with rate $\theta_i+\theta_j$.
+  \item The parameters maximise the generalised likelihood, in which the observed links are replaced by $f_{ij}$. Its maximum reproduces the strengths on average.
+  \item CReM and DCReM: $\avg{w}=f/r$, $\Var[w]=f(2-f)/r^2$. Only the sums of parameters must be positive.
+  \item Multiplying the weights by $c$ divides the parameters by $c$ and lowers the maximum of the log-likelihood by $\obs{L}\ln c$. The probabilities of the links and all results without a unit do not change.
+  \item In the DCReM the two directions are independent. In the CRWCM they are correlated through the state of the dyad.
+  \item A model cannot test a property that it reproduces by construction.
+  \item UECM and CReM have the same constraints but different link probabilities: in the UECM the strengths influence the topology.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch06-triangle}
+A first step gives $f_{ij}=1/2$ for all pairs of three nodes. The observed strengths are $(5,3,4)$. Find the rates $r_{ij}$ and the parameters $\theta_i$ of the CReM by hand. Are all $\theta_i$ positive? Calculate the mean and the variance of $w_{12}$.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch06-variance}
+Show that $\Var[w_{ij}]$ in \cref{eq:crem-moments} can be written as $\dfrac{f}{r^2}+\dfrac{f(1-f)}{r^2}$. Which part comes from the weight and which from the link? Is the second part ever the larger one?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch06-maxent}
+Let $q$ be any density on $(0,\infty)$ with mean $\mu$. Show with the relative entropy that its entropy $-\int q\ln q$ is at most $1+\ln\mu$, and that only the exponential distribution reaches this value. For which $\mu$ is the maximum entropy negative? Is that a problem?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch06-star}
+(a) A star has a centre and three leaves with weights 1, 2 and 3. Suppose that a first step gives $f_{ij}>0$ for all pairs. Show that the CReM has no finite solution. (b) Now add a link with a small weight $\varepsilon>0$ between two leaves. Does the condition in \cref{sec:conditional-likelihood} hold?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch06-special}
+The CRWCM contains the DCReM as a special case, but not the one of the pitfall in \cref{sec:ch06-crwcm}. Suppose that $f^{\rr}_{ij}=f_{ij}f_{ji}$, $f^{\ro}_{ij}=f_{ij}(1-f_{ji})$ and $r^{\ro}_{ij}=r^{\rr}_{ij}=r_{ij}$. Show that \cref{eq:crwcm-moments} then gives the moments of the DCReM. Say in words what the two conditions mean.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch06-onestep}
+Consider the one-step model for continuous weights of \cref{eq:ch06-one-step}. All observed weights are multiplied by $c$. Show that the new solution is $\beta_i/c$ for the strengths and $x_i/\sqrt{c}$ for the degrees, and that the link probabilities do not change.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch06-interpretation}
+A study of payments between companies finds a weighted reciprocity of 0.40. The DCReM expects 0.10, with a standard deviation of 0.02. The CRWCM expects 0.40, with a standard deviation of 0.03. Which of the following conclusions are justified? (a) More of the money flows between companies that pay each other than one would expect from the numbers of partners and the amounts. (b) The CRWCM fits the data well, because $z=0$. (c) Companies prefer partners that they trust. (d) Under the CRWCM the weighted reciprocity is not significant, so there is no reciprocity.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch06-julia}
+(Julia) (a) Fit the DCReM to the grooming network with the original weights, and with all weights multiplied by 60. Compare the z-scores of the weighted reciprocity. Use \code{SimpleWeightedDiGraph(60 .* W)}, where \code{W[i,j]} is the weight from $i$ to $j$, and the same random numbers for both. (b) Compare \code{L\_DCReM(m)} for both and explain the difference.
+\end{exercise}

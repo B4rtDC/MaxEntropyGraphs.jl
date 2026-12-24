@@ -31,19 +31,19 @@ mutable struct CReM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const f::Vector{Int}
     "Strength sequence of the graph (continuous, positive)"
     const s::Vector{N}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Expected (binary) adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected (binary) adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the (binary) adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the expected weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
 end
 
@@ -90,22 +90,32 @@ Float32
 
 ```
 """
-function CReM(G::T; d::Vector=Graphs.degree(G), s::Vector=strength(G), precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
+function CReM(G::T; d::Union{Nothing, Vector}=nothing, s::Union{Nothing, Vector}=nothing, precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:CReM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if Graphs.is_directed(G)
+            # The weights of i → j and j → i can be combined in several ways (sum, mean, maximum), and the
+            # degrees and strengths must follow from the SAME choice. `Graphs.degree` and `strength` would mix
+            # two different ones, so the choice is left to the user.
+            (isnothing(d) || isnothing(s)) && throw(ArgumentError("The CReM model is undirected and cannot derive the degrees and strengths of a directed graph, because it does not know how to combine the weights of i → j and j → i. Pass an undirected graph, for example `SimpleWeightedGraph(A + transpose(A))` with `A` the weight matrix, or pass both `d` and `s`."))
             @warn "The graph is directed, the CReM model is undirected, the directional information will be lost"
         end
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :CReM, any(!isnothing, (d, s)))
+        d = isnothing(d) ? Graphs.degree(G) : d
+        s = isnothing(s) ? strength(G) : s
+
         Graphs.nv(G) != length(d) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequence ($(length(d))) do not match")) : nothing
         Graphs.nv(G) != length(s) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the strength sequence ($(length(s))) do not match")) : nothing
         length(d) != length(s) ? throw(DimensionMismatch("The dimensions of the degree ($(length(d))) and the strength sequence ($(length(s))) do not match")) : nothing
     end
 
+    any(isnothing, (d, s)) && throw(_missing_sequence_error(:CReM, "`d` and `s`"))
     # coherence checks specific to the degree/strength sequence
     if any(iszero, d)
         @warn "The graph has vertices with zero degree, this may lead to convergence issues."
@@ -147,7 +157,7 @@ CReM(;d::Vector, s::Vector, precision::Type{<:AbstractFloat}=Float64, kwargs...)
 """
     L_CReM(θ::AbstractVector, s::AbstractVector, f::AbstractVector)
 
-Compute the log-likelihood of the CReM model given the weighted parameters `θ`, the strength sequence
+Compute the (generalised, conditional) log-likelihood of the CReM model given the weighted parameters `θ`, the strength sequence
 `s` and the per-node binary fitness `f` (`fᵢ = xᵢ`), computing the marginal edge probability
 `fᵢⱼ = fᵢfⱼ/(1 + fᵢfⱼ)` on the fly.
 
@@ -222,8 +232,8 @@ end
 Compute the gradient of the log-likelihood of the CReM model in a non-allocating manner, computing the
 marginal edge probability on the fly (`f` = per-node binary fitness).
 
-The inner loop is branch-free (the spurious `j == i` self-term is folded out afterwards) so that it
-vectorises (`@simd`). `∂L/∂θᵢ = -sᵢ + Σⱼ≠ᵢ fᵢⱼ/(θᵢ + θⱼ)`.
+The inner loop is branch-free, so that it vectorises (`@simd`). `∂L/∂θᵢ = -sᵢ + Σⱼ≠ᵢ fᵢⱼ/(θᵢ + θⱼ)`. The term with
+`j == i` must not be added and subtracted afterwards: a rate can be negative or zero, so `fᵢᵢ/(2θᵢ)` can be arbitrarily large.
 
 See also [`∇L_CReM_minus!`](@ref).
 """
@@ -233,11 +243,8 @@ function ∇L_CReM!(∇L::AbstractVector, θ::AbstractVector, s::AbstractVector,
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
             fij = fᵢ * f[j] / (1 + fᵢ * f[j])
-            acc += fij / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(fij), fij / (θᵢ + θ[j]))
         end
-        # subtract the spurious j == i self-term (fᵢᵢ/(2θᵢ)) that the branch-free sum included
-        fii = fᵢ * fᵢ / (1 + fᵢ * fᵢ)
-        acc -= fii / (2 * θᵢ)
         ∇L[i] = -s[i] + acc
     end
 
@@ -249,14 +256,14 @@ end
     ∇L_CReM!(∇L::AbstractVector, θ::AbstractVector, s::AbstractVector, f::AbstractMatrix)
 
 Compute the gradient of the log-likelihood of the CReM model, using the precomputed marginal probability
-matrix `f` (i.e. `model.Ĝ`). The `f[i,i] = 0` diagonal makes the self-term vanish automatically.
+matrix `f` (i.e. `model.Ĝ`).
 """
 function ∇L_CReM!(∇L::AbstractVector, θ::AbstractVector, s::AbstractVector, f::AbstractMatrix)
     @inbounds for i in eachindex(θ)
         θᵢ = θ[i]
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
-            acc += f[i,j] / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(f[i,j]), f[i,j] / (θᵢ + θ[j]))
         end
         ∇L[i] = -s[i] + acc
     end
@@ -279,10 +286,8 @@ function ∇L_CReM_minus!(∇L::AbstractVector, θ::AbstractVector, s::AbstractV
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
             fij = fᵢ * f[j] / (1 + fᵢ * f[j])
-            acc += fij / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(fij), fij / (θᵢ + θ[j]))
         end
-        fii = fᵢ * fᵢ / (1 + fᵢ * fᵢ)
-        acc -= fii / (2 * θᵢ)
         ∇L[i] = s[i] - acc
     end
 
@@ -301,7 +306,7 @@ function ∇L_CReM_minus!(∇L::AbstractVector, θ::AbstractVector, s::AbstractV
         θᵢ = θ[i]
         acc = zero(eltype(∇L))
         @simd for j in eachindex(θ)
-            acc += f[i,j] / (θᵢ + θ[j])
+            acc += ifelse(j == i, zero(f[i,j]), f[i,j] / (θᵢ + θ[j]))
         end
         ∇L[i] = s[i] - acc
     end
@@ -363,8 +368,8 @@ Compute an initial guess `θ₀` for the maximum likelihood parameters of the we
 model `m`.
 
 The CReM parameters `θ` are the **direct** rate parameters (they appear as `log(θᵢ + θⱼ)` in the
-log-likelihood), so every method returns strictly positive, feasible values — a negative `θᵢ + θⱼ` would
-put the objective outside its domain. The forms mirror NEMtropy's `crema` initial guesses:
+log-likelihood), so every method returns strictly positive values, for which `θᵢ + θⱼ > 0` always holds. The
+solution itself may contain negative values. The forms mirror NEMtropy's `crema` initial guesses:
 - `:strengths` (default): `θᵢ = 𝟙[sᵢ > 0] / Σⱼ sⱼ`.
 - `:strengths_minor`: `θᵢ = 𝟙[sᵢ > 0] / (sᵢ + 1)`.
 - `:random`: random values drawn from ``U(0,1)``.
@@ -613,33 +618,7 @@ both triangles of the matrix.
 Metrics mixing the two layers (functions of both the adjacency and the weight matrix) are not supported
 by this per-layer propagation; use ensemble sampling instead.
 """
-function σₓ(m::CReM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
-    if layer == :binary
-        m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-        m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-        M, S = m.Ĝ, m.σ
-    elseif layer == :weighted
-        m.status[:W_computed] ? nothing : throw(ArgumentError("The expected weights (m.Ŵ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ŵ!`"))
-        m.status[:σʷ_computed] ? nothing : throw(ArgumentError("The weight standard deviations (m.σʷ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σʷ!`"))
-        M, S = m.Ŵ, m.σʷ
-    else
-        throw(ArgumentError("Invalid layer, only :binary and :weighted are accepted"))
-    end
-
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, M)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, M)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, M)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # delta method over ordered pairs; g_ij ≡ g_ji (undirected), so Cov(g_ij, g_ji) = σ²[g_ij]:
-    # σ²[X] = Σ σ²∇² + Σ σ²∇∇ᵀ = Σ σ² ∇ (∇ + ∇ᵀ), fused into a single broadcast
-    return sqrt( sum(S .^ 2 .* ∇X .* (∇X .+ transpose(∇X))) )
-end
+σₓ(m::CReM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, layer), X, gradient_method)
 
 
 """
@@ -783,61 +762,63 @@ function strength(m::CReM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbo
 end
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::CReM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # one rate per node: the CReM has no gauge freedom
+    k = _n_parameters(N, (m.s,), 0, identifiable)
+    return k, N * (N - 1) / 2, L_CReM(m)
+end
+
 """
-    AIC(m::CReM)
+    AIC(m::CReM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the CReM model `m`. The parameters of the model must
 be computed beforehand. The (conditional) CReM has `N` parameters (one weighted parameter ``θ`` per node;
 the binary layer's `fᵢⱼ` are fixed inputs of the conditional likelihood).
 
+The likelihood used here is the generalised likelihood of the weighted layer, in which every possible link counts with
+its probability ``f_{ij}`` rather than with its presence ``a_{ij}`` in the observed network. The binary layer is **not**
+included, so two conditional models with different binary layers cannot be compared through this value alone: add the
+criterion of the binary model. The number of observations is the number of node pairs. In a sparse network far fewer
+weights are observed, so the small-sample correction of `AICc` is then too weak.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_CReM`](@ref MaxEntropyGraphs.L_CReM).
 """
-function AIC(m::CReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = m.status[:N] # number of parameters (one θ per node)
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations (node pairs)
-    L = L_CReM(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::CReM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::CReM)
+    AICc(m::CReM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the CReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_CReM`](@ref MaxEntropyGraphs.L_CReM).
 """
-function AICc(m::CReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_CReM(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::CReM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::CReM)
+    BIC(m::CReM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the CReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_CReM`](@ref MaxEntropyGraphs.L_CReM).
 """
-function BIC(m::CReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_CReM(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::CReM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """
@@ -927,9 +908,9 @@ end
 
 
 
-# The CReM weighted layer requires `θᵢ + θⱼ > 0` (the argument of the `log(θᵢ + θⱼ)` term). The default
-# `:fixedpoint` recipe starts from a positive guess and stays positive, so it sidesteps this barrier
-# entirely; the gradient-based methods, however, can step out of the feasible region, where the
+# The CReM weighted layer requires `θᵢ + θⱼ > 0` (the argument of the `log(θᵢ + θⱼ)` term). Both steps of the
+# default `:fixedpoint` method stay inside this region by construction (see `_solve_rates`); the
+# gradient-based methods, however, can step out of the feasible region, where the
 # (domain-guarded) objective is `NaN`. A BackTracking line search halves the step until the objective is
 # finite, keeping the iterates feasible — so the gradient methods get their own optimizer instances.
 const CReM_optimization_methods = Dict( :LBFGS  => OptimizationOptimJL.LBFGS( linesearch = OptimizationOptimJL.Optim.LineSearches.BackTracking()),
@@ -944,7 +925,10 @@ first the binary (conditional) UBCM layer is solved on the degree sequence, then
 is solved on the strength sequence.
 
 By default the weighted layer is computed with the fixed-point method using the strength sequence as
-initial guess (the CReM fixed-point recipe is stable, unlike the UECM's).
+initial guess. This method first iterates on `log(θ)`, which can only find positive rates. If that fails, it
+continues with a block coordinate ascent, which also finds the negative rate of a node whose strength is large
+compared to that of its neighbours. The returned `sol` is then a `NamedTuple` with the fields `zero` (the rates `θ`),
+`iterations`, `residual` and `converged`, instead of the result of `NLsolve` (in which `zero` contains `log(θ)`).
 
 # Arguments (weighted CReM layer)
 - `method::Symbol`: solution method, `:fixedpoint` (default) or any of :$(join(keys(MaxEntropyGraphs.optimization_methods), ", :", " and :")).
@@ -962,19 +946,19 @@ initial guess (the CReM fixed-point recipe is stable, unlike the UECM's).
 # Common settings
 - `maxiters::Int`: maximum number of iterations (defaults to 1000).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it bounds the fixed-point increment in parameter space.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it is, to first order, a relative tolerance on the degrees.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of the weighted layer *is* its constraint residual in strength units, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 
 !!! note "`ftol` is a relative strength tolerance on the weighted layer"
-    The weighted layer is solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`).
+    The weighted layer is first solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`).
     The fixed-point map obeys ``G_i = θ_i⟨s_i⟩/s_i`` exactly, so the log-space increment is exactly
     ``\\log(⟨s_i⟩/s_i)``, and `ftol` therefore bounds the **relative** strength residual
     ``|⟨s_i⟩/s_i - 1|``. That makes it invariant under a rescaling of the weights: `ftol=1e-8` means
     eight significant digits on every strength whatever the units. (Solving in `θ` directly would instead
     bound ``|G_i - θ_i| = (θ_i/s_i)|⟨s_i⟩ - s_i|``, whose conversion factor ``s_i/θ_i`` grows as the
-    *square* of the weight scale.) Use [`constraint_residual`](@ref) to measure the achieved residual in
-    either absolute or relative form.
+    *square* of the weight scale.) The block coordinate ascent, if it is needed, bounds the same quantity. Use
+    [`constraint_residual`](@ref) to measure the achieved residual in either absolute or relative form.
 """
 function solve_model!(m::CReM;  # weighted (CReM) layer settings
                                 method::Symbol=:fixedpoint,
@@ -1001,10 +985,11 @@ function solve_model!(m::CReM;  # weighted (CReM) layer settings
     method ≠ :fixedpoint && method_conditional ≠ :fixedpoint && !isnothing(ftol) && @warn _ftol_unused_msg(method) maxlog=1
     ftol = isnothing(ftol) ? _DEFAULT_FTOL : ftol
 
+    _check_strengths(:CReM, m.d => m.s)
     ## Part 1 - conditional binary layer (UBCM on the degree sequence)
     cond_model = UBCM(d = m.d, precision = N)
     # only hand `ftol` down when the binary layer can act on it, so that it never warns on our behalf
-    solve_model!(cond_model, method=method_conditional, initial=initial_conditional,
+    _solve_binary_layer!(cond_model; method=method_conditional, initial=initial_conditional,
                              AD_method=AD_method_conditional, analytical_gradient=analytical_gradient_conditional,
                              maxiters=maxiters, ftol=(method_conditional == :fixedpoint ? ftol : nothing),
                              abstol=abstol, reltol=reltol, verbose=verbose)
@@ -1023,12 +1008,12 @@ function solve_model!(m::CReM;  # weighted (CReM) layer settings
         G_buffer = zeros(N, length(θ₀))
         FP_model! = m.status[:G_computed] ? (θ::Vector) -> CReM_iter!(θ, m.s, m.Ĝ, G_buffer) :
                                             (θ::Vector) -> CReM_iter!(θ, m.s, x, G_buffer)
-        # solve in log-parameter space, where the increment is the *relative* strength residual and
-        # `ftol` is scale-invariant (see `_logspace_fixedpoint`). Every node is live: a zero-strength
-        # node has no finite θᵢ, so it is left to fail loudly rather than being masked away.
-        θ_sol, sol = _logspace_fixedpoint(FP_model!, θ₀, eachindex(θ₀), ftol, maxiters)
-        if NLsolve.converged(sol)
-            verbose && @info "Fixed point iteration converged after $(sol.iterations) iterations"
+        # link probabilities for the exact block updates (see `_rate_ascent!`)
+        ascent! = m.status[:G_computed] ? (θ -> _rate_ascent!(θ, m.s, (i, j) -> (@inbounds m.Ĝ[i,j])::N, ftol, maxiters)) :
+                                          (θ -> _rate_ascent!(θ, m.s, (i, j) -> i == j ? zero(N) : (@inbounds xixj = x[i] * x[j]; xixj / (1 + xixj)), ftol, maxiters))
+        # `ftol` bounds the *relative* strength residual in both steps (see `_solve_rates`)
+        θ_sol, sol, converged = _solve_rates(FP_model!, ascent!, θ₀, eachindex(θ₀), ftol, maxiters, verbose)
+        if converged
             m.θ .= θ_sol
             m.status[:params_computed] = true
         else
@@ -1051,12 +1036,8 @@ function solve_model!(m::CReM;  # weighted (CReM) layer settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, opt; solve_kwargs...)
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            verbose && @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        _store_checked!(m, m.θ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
             m.θ .= sol.u
-            m.status[:params_computed] = true
-        else
-            throw(ConvergenceError(method, sol.retcode))
         end
     end
 

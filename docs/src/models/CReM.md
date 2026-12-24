@@ -3,7 +3,7 @@
 The Conditional Reconstruction Method (CReM) is a maximum-entropy null model for **weighted, undirected** networks with **continuous, positive** weights. It is a **two-step** model [[1](#1),[2](#2)]:
 
 1. a **binary layer** fixes the topology. The marginal probability of an edge, ``f_{ij} = \langle a_{ij} \rangle``, is supplied by a prior binary model. Here an internally-solved [`UBCM`](@ref) on the degree sequence, so ``f_{ij} = \frac{x_i x_j}{1 + x_i x_j}`` with ``x_i = e^{-\alpha_i}``;
-2. a **weighted layer** fixes the strengths. Conditional on an edge existing, the weight is exponentially distributed with rate ``\theta_i + \theta_j``. The parameters ``\theta`` (one per node) are obtained by maximising the conditional log-likelihood.
+2. a **weighted layer** fixes the strengths. Conditional on an edge existing, the weight is exponentially distributed with rate ``\theta_i + \theta_j``. The parameters ``\theta`` (one per node) are obtained by maximising the generalised log-likelihood [[2]](#2), which averages the conditional log-likelihood of the weights over the binary ensemble (``f_{ij}`` takes the place of ``a^{*}_{ij}``).
 
 Because the binary structure is taken as given, the CReM is easier to solve than the joint [`UECM`](@ref): both the fixed-point and Newton recipes converge well [[1]](#1), and the fixed point is the default.
 
@@ -13,7 +13,7 @@ Because the binary structure is taken as given, the CReM is easier to solve than
 | Hamiltonian                    | `` H(W, \theta) = \sum_{i=1}^{N} \theta_i s_{i}(W)`` |
 | $\langle a_{ij} \rangle$       | `` f_{ij} = \frac{x_i x_j}{1 + x_i x_j} \quad (\text{binary/UBCM layer})`` |
 | $q(w_{ij} \mid a_{ij}=1)$      | `` (\theta_i + \theta_j)\, e^{-(\theta_i + \theta_j) w} , \quad w > 0`` |
-| Log-likelihood                 | `` \mathcal{L}(\theta) = -\sum_{i=1}^{N} \theta_i s_{i}(W^{*}) + \sum_{i=1}^{N} \sum_{j=1, j < i}^{N} f_{ij} \ln (\theta_i + \theta_j) ``|
+| Generalised log-likelihood     | `` \mathcal{L}(\theta) = -\sum_{i=1}^{N} \theta_i s_{i}(W^{*}) + \sum_{i=1}^{N} \sum_{j=1, j < i}^{N} f_{ij} \ln (\theta_i + \theta_j) ``|
 | $\langle w_{ij} \rangle$       | `` \frac{f_{ij}}{\theta_i + \theta_j}`` |
 | $\sigma^{*}(X)$                | ``\sqrt{\sum_{i,j} \left( \sigma^{*}[a_{ij}] \frac{\partial X}{\partial a_{ij}}  \right)^{2}_{A = \langle A^{*} \rangle} + \dots }`` |
 | $\sigma^{*}[a_{ij}]$           | ``\sqrt{f_{ij} (1 - f_{ij})} ``   |
@@ -39,7 +39,9 @@ solve_model!(model)
 
 !!! note
 
-    The weighted parameters ``\theta`` are the **direct** exponential rates (they appear as ``\ln(\theta_i + \theta_j)`` in the log-likelihood), so a solution requires ``\theta_i + \theta_j > 0``. Every initial guess is therefore strictly positive. The default solver is the (stable) `fixedpoint`; `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region.
+    The weighted parameters ``\theta`` are the **direct** exponential rates (they appear as ``\ln(\theta_i + \theta_j)`` in the log-likelihood), so a solution requires ``\theta_i + \theta_j > 0`` for every pair of nodes. The rates may be negative. This is common: a node whose strength is large compared to that of its neighbours has a negative rate. The default `fixedpoint` method therefore works in two steps. It first tries a fast iteration on ``\ln(\theta)``, which can only find positive rates. If that fails, it continues with a block coordinate ascent, combined with Newton steps if the network needs them (they use a matrix with one row and one column per node). `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region, but they are less reliable if the weights span many orders of magnitude (see `performance/robustness/readme.md` in the repository).
+
+    Every node needs at least one link and a positive strength.
 
 ## Expected adjacency and weights
 ```julia
@@ -99,16 +101,26 @@ round(σₓ(model, X, layer=:weighted), digits=4)
 ```jldoctest CReM_variance; output = false
 # metric: the sum of the squared weights (not a constrained quantity)
 X = W -> sum(W .^ 2) / 2
-# expected value, standard deviation, observed value and z-score
-X_expected = X(model.Ŵ)
-X_std = σₓ(model, X, layer=:weighted)
+# the plug-in estimate Σ⟨w⟩² is not the expected value of this metric, because ⟨w²⟩ = ⟨w⟩² + σ²[w]
+X_plugin = X(model.Ŵ)
+X_expected = X_plugin + sum(abs2, model.σʷ) / 2
 X_observed = X(Graphs.weights(G))
-z_X = (X_observed - X_expected) / X_std
+round.((X_observed, X_plugin, X_expected), digits=1)
 
 # output
 
-1.6671230437867095
+(14923.0, 7581.5, 19384.7)
 ```
+
+The plug-in estimate `X(model.Ŵ)` and `σₓ` are meant for metrics in which every weight occurs to the first power. The square of a weight is the simplest counterexample. Its expectation contains the variance, which here contributes more than the square of the mean, and the first-order standard deviation is much too small: 4,404, against 11,698 in a sample of 20,000 networks. Estimate the standard deviation from a sample instead:
+
+```julia
+using Statistics
+samples = [X(MaxEntropyGraphs.Graphs.weights(g)) for g in rand(model, 1000)]
+z_X = (X_observed - X_expected) / std(samples)     # about -0.4
+```
+
+The observed value is slightly below its expectation. The plug-in estimate combined with `σₓ` would have suggested ``z = +1.7``, with the wrong sign.
 
 !!! note "Within-dyad covariance"
 
@@ -116,7 +128,7 @@ z_X = (X_observed - X_expected) / X_std
 
 !!! warning "Memory footprint"
 
-    `Ĝ`/`σˣ` and `Ŵ`/`σʷ` (with their `set_Ĝ!`/`set_σ!`/`set_Ŵ!`/`set_σʷ!` variants) materialize dense ``N \times N`` matrices, and `σₓ` requires them. This is ``O(N^2)`` memory, intended for small networks; for large networks, prefer sampling to estimate variances (see [Performance and scalability](../performance.md)).
+    `Ĝ`/`σˣ` and `Ŵ`/`σʷ` (with their `set_Ĝ!`/`set_σ!`/`set_Ŵ!`/`set_σʷ!` variants) materialize dense ``N \times N`` matrices, and `σₓ` requires them. This is ``O(N^2)`` memory, intended for small networks. [`metric_sigma`](@ref) needs no matrices for the strengths, the degrees, `ANND`, wedges, triangles and squares, see [Without matrices](@ref matrix_free). For other metrics on large networks, use [sampling](../simulated.md).
 
 ## Sampling the ensemble
 ```julia

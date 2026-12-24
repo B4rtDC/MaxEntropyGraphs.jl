@@ -5,7 +5,7 @@
 Maximum entropy model for the Undirected Binary Configuration Model (UBCM). 
     
 The object holds the maximum likelihood parameters of the model (θ) and optionally the expected adjacency matrix (G), 
-and the variance for the elements of the adjacency matrix (σ). All settings and other metadata are stored in the `status` field.
+and the standard deviation of the elements of the adjacency matrix (σ). All settings and other metadata are stored in the `status` field.
 """
 mutable struct UBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: AbstractMaxEntropyModel
     "Graph type, can be any subtype of AbstractGraph, but will be converted to SimpleGraph for the computation" # can also be empty
@@ -20,15 +20,15 @@ mutable struct UBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const dᵣ::Vector{Int}
     "Frequency of each degree in the degree sequence"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -96,10 +96,13 @@ julia> model = UBCM(G)
 UBCM{Graphs.SimpleGraphs.SimpleGraph{Int64}, Float64} (3 vertices, 1 unique degrees, 0.33 compression ratio)
 ```
 
+Self-loops are ignored, with a warning. For a directed graph the degrees are those of its undirected skeleton: a
+reciprocated pair of links counts once.
+
 See also [`Graphs.degree`](https://juliagraphs.org/Graphs.jl/stable/core_functions/core/#Graphs.degree), [`SimpleWeightedGraphs.inneighbors`](https://juliagraphs.org/SimpleWeightedGraphs.jl/stable/api/#Graphs.inneighbors-Tuple{SimpleWeightedDiGraph,%20Integer}).
 """
-function UBCM(G::T; d::Vector=Graphs.degree(G), precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
+function UBCM(G::T; d::Union{Nothing, Vector}=nothing, precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:UBCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if Graphs.is_directed(G)
@@ -110,15 +113,21 @@ function UBCM(G::T; d::Vector=Graphs.degree(G), precision::Type{<:AbstractFloat}
             @warn "The graph is weighted, the UBCM model is unweighted, the weight information will be lost"
         end
 
-        if zero(eltype(d)) ∈ d
-            @warn "The graph has vertices with zero degree, this may lead to convergence issues."
-        end
-
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :UBCM, !isnothing(d))
+        # on a directed graph `Graphs.degree` is in + out and would count a reciprocated pair twice
+        d = isnothing(d) ? _skeleton_degree(G) : d
+
+        if any(iszero, d)
+            @warn "The graph has vertices with zero degree, this may lead to convergence issues."
+        end
+
         Graphs.nv(G) != length(d) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequence ($(length(d))) do not match")) : nothing
     end
+    isnothing(d) && throw(_missing_sequence_error(:UBCM, "`d`"))
     # coherence checks specific to the degree sequence
     length(d) == 0 ? throw(ArgumentError("The degree sequence is empty")) : nothing
     length(d) == 1 ? throw(ArgumentError("The degree sequence has only one degree")) : nothing
@@ -227,7 +236,7 @@ The gradient is non-allocating and will update pre-allocated vectors (`∇L` and
 - `θ`: the maximum likelihood parameters of the model
 - `K`: the reduced degree sequence
 - `F`: the frequency of each degree in the degree sequence
-- `x`: the exponentiated maximum likelihood parameters of the model ( xᵢ = exp(-θᵢ) )
+- `x`: buffer, overwritten with ``e^{θ_i}`` (the reciprocal of the fitness ``x_i = e^{-θ_i}``)
 
 # Examples
 ```jldoctest
@@ -424,7 +433,7 @@ The methods available are:
 - `:degrees_minor`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta_{i} = -\\log(d_{i}/(\\sqrt{E} + 1))``
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta_{i} = -\\log(d_{i}/(2E))``
+- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta_{i} = -\\log(d_{i}/\\sqrt{2E})``, so that ``x_ix_j = d_id_j/(2E)`` is the Chung-Lu probability
 
 # Examples
 ```jldoctest
@@ -459,20 +468,21 @@ function initial_guess(m::UBCM; method::Symbol=:degrees)
     if isequal(method, :degrees)
         return Vector{N}(-log.(m.dᵣ))
     elseif isequal(method, :degrees_minor)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{N}(-log.(m.dᵣ ./ (sqrt(Graphs.ne(m.G)) + 1)))
+        E = sum(m.d) / 2 # number of links
+        return Vector{N}(-log.(m.dᵣ ./ (sqrt(E) + 1)))
     elseif isequal(method, :random)
         return Vector{N}(-log.(rand(N, length(m.dᵣ))))
     elseif isequal(method, :uniform)
         return Vector{N}(-log.(0.5 .* ones(N, length(m.dᵣ))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{N}(-log.(m.dᵣ ./ (2 * Graphs.ne(m.G))))
+        return Vector{N}(-log.(m.dᵣ ./ sqrt(sum(m.d)))) # sum(d) = 2E
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end
 end
 
+
+_links_overflow(m::UBCM) = _overflows(m.θᵣ, m.θᵣ, m.f)
 
 """
     set_xᵣ!(m::UBCM)
@@ -657,13 +667,14 @@ Compute the likelihood maximising parameters of the UBCM model `m`.
 - `initial::Symbol`: initial guess for the parameters ``\\Theta``, can be :degrees, :degrees_minor, :random, :uniform, or :chung_lu.
 - `maxiters::Int`: maximum number of iterations for the solver (defaults to 1000). 
 - `verbose::Bool`: set to show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point *increment* ``\\|G(\\theta) - \\theta\\|_\\infty`` in **parameter** space; it is **not** the constraint residual, and it is ignored by every other method. Use [`constraint_residual`](@ref) to measure how well the expected degrees actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point increment ``\\|G(\\theta) - \\theta\\|_\\infty``, which on this model equals ``|\\log(⟨k_i⟩/k_i)|`` and is therefore a **relative** tolerance on the degrees. The absolute mismatch can be larger by up to a factor ``k_{max}``. It is ignored by every other method. Use [`constraint_residual`](@ref) to measure the mismatch.
 - `abstol::Union{Number, Nothing}`: absolute function tolerance for convergence with the other methods (defaults to `nothing`).
 - `reltol::Union{Number, Nothing}`: relative function tolerance for convergence with the other methods (defaults to `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`); set e.g. `1e-5` to stop before over-converging (defaults to `nothing`, i.e. Optim's tight default). The gradient of this model *is* its constraint residual (up to the degree multiplicities), but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 - `AD_method::Symbol`: autodiff method to use, can be any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")). Performance depends on the size of the problem (defaults to `:AutoZygote`),
 - `analytical_gradient::Bool`: set the use the analytical gradient instead of the one generated with autodiff (defaults to `false`)
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest UBCM_solve
 # default use
@@ -705,6 +716,11 @@ function solve_model!(m::UBCM;  # common settings
     # initial guess
     θ₀ = initial_guess(m, method=initial)
     if method==:fixedpoint
+        # the recipe -ln(k/Σ…) is infinite for a node without links, so that no variant of the iteration can work
+        if any(iszero, m.dᵣ)
+            @warn "The UBCM has nodes without links: $(_node_list(findall(iszero, m.d))). Their parameter is infinite, which `:fixedpoint` cannot handle. Please remove these nodes: they have no influence on the other ones. The alternative is `method = :BFGS` with `initial = :uniform`."
+            throw(ConvergenceError(method, nothing))
+        end
         # initiate buffers
         x_buffer = zeros(N,length(m.dᵣ)); # buffer for x = exp(-θ)
         G_buffer = zeros(N,length(m.dᵣ)); # buffer for G(x)
@@ -725,6 +741,11 @@ function solve_model!(m::UBCM;  # common settings
             m.status[:params_computed] = true;
             set_xᵣ!(m);
         else
+            a = _tight_degrees(m.d)
+            causes = isnothing(a) ? String[] :
+                     a == 1 ? ["linked to all other nodes: " * _node_list(_saturated(m.d, m.d))] :
+                     ["the $(a) nodes with the largest degrees ($(sort(m.d, rev=true)[a]) or more) are all linked with each other, and nodes with a degree below $(a) are linked to these nodes only"]
+            @warn _no_finite_solution_message("UBCM", sol, ftol, causes; complete=true)
             throw(ConvergenceError(method, nothing))
         end
     else
@@ -746,17 +767,11 @@ function solve_model!(m::UBCM;  # common settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, optimization_methods[method]; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose 
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
-            end
-            m.θᵣ .= sol.u;
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+        # check convergence, and compare the solution with the constraints
+        _store_checked!(m, m.θᵣ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
+            m.θᵣ .= sol.u
         end
+        set_xᵣ!(m);
     end
 
     return m, sol
@@ -896,12 +911,25 @@ Vector{Float64} (alias for Array{Float64, 1})
 """
 degree(m::UBCM, v::Vector{Int}=collect(1:m.status[:d]); method::Symbol=:reduced) = [degree(m, i, method=method) for i in v]
 
-"""
-    AIC(m::UBCM)
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::UBCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:d]::Int
+    # one per node: the UBCM has no gauge freedom
+    k = _n_parameters(N, (m.d,), 0, identifiable)
+    return k, N * (N - 1) / 2, L_UBCM_reduced(m)
+end
 
-Compute the Akaike Information Criterion (AIC) for the UBCM model `m`. The parameters of the models most be computed beforehand. 
+"""
+    AIC(m::UBCM; identifiable::Bool=false)
+
+Compute the Akaike Information Criterion (AIC) for the UBCM model `m`. The parameters of the model must be computed beforehand.
 If the number of empirical observations becomes too small with respect to the number of parameters, you will get a warning. In 
 that case, the corrected AIC (AICc) should be used instead.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia
@@ -916,27 +944,17 @@ julia> AIC(model);
 
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_UBCM_reduced`](@ref MaxEntropyGraphs.L_UBCM_reduced).
 """
-function AIC(m::UBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d] / 2 # number of observations
-    L = L_UBCM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::UBCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::UBCM)
+    AICc(m::UBCM; identifiable::Bool=false)
 
-Compute the corrected Akaike Information Criterion (AICc) for the UBCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the corrected Akaike Information Criterion (AICc) for the UBCM model `m`. The parameters of the model must be computed beforehand.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```jldoctest
@@ -951,23 +969,18 @@ julia> AICc(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UBCM_reduced`](@ref MaxEntropyGraphs.L_UBCM_reduced).
 """
-function AICc(m::UBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d] / 2 # number of observations (divided by 2 because of symmetry)
-    L = L_UBCM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::UBCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::UBCM)
+    BIC(m::UBCM; identifiable::Bool=false)
 
-Compute the Bayesian Information Criterion (BIC) for the UBCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the Bayesian Information Criterion (BIC) for the UBCM model `m`. The parameters of the model must be computed beforehand.
 BIC is believed to be more restrictive than AIC, as the former favors models with a lower number of parameters than those favored by the latter.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia-repl
@@ -982,16 +995,7 @@ julia> BIC(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UBCM_reduced`](@ref MaxEntropyGraphs.L_UBCM_reduced).
 """
-function BIC(m::UBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d] / 2 # number of observations
-    L = L_UBCM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::UBCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 
@@ -1010,23 +1014,4 @@ For an undirected network ``a_{ij}`` and ``a_{ji}`` denote the same random varia
 ``\\mathrm{Cov}(a_{ij}, a_{ji}) = σ^{2}[a_{ij}]``. The covariance cross-term makes the result
 independent of whether `X` is written using one or both triangles of the adjacency matrix.
 """
-function σₓ(m::UBCM, X::Function; gradient_method::Symbol=:ReverseDiff)
-    # checks
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, m.Ĝ)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # delta method over ordered pairs; a_ij ≡ a_ji, so Cov(a_ij, a_ji) = σ²[a_ij]:
-    # σ²[X] = Σ σ²∇² + Σ σ²∇∇ᵀ = Σ σ² ∇ (∇ + ∇ᵀ), fused into a single broadcast
-    return sqrt( sum(m.σ .^ 2 .* ∇X .* (∇X .+ transpose(∇X))) )
-end
+σₓ(m::UBCM, X::Function; gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary), X, gradient_method)

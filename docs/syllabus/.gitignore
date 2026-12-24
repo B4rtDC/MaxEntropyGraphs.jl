@@ -1,0 +1,6 @@
+# computed by numbers/chNN.jl and make.jl
+generated/
+build/
+draft-*.tex
+syllabus.tex
+Manifest.toml

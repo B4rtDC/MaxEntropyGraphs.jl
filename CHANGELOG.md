@@ -1,5 +1,123 @@
 # Changelog
 
+## v0.9.0
+
+A review of the mathematics. **Several results change**, because the previous ones were wrong. The complete list of
+findings, with evidence, is in `validation/math_audit.md`.
+
+### Results that change
+
+- **`project` for the `BiCM` and the `DBiCM` validates fewer links.** The correction for multiple testing now covers all
+  pairs of nodes in the layer. It used to cover only the pairs that share a neighbour, which made it too lenient, above
+  all for sparse networks: on a random graph without any structure (200 × 100 nodes, link probability 0.005), 214 of the
+  219 pairs that share a neighbour were validated, and now none. If you published a validated projection, please compute
+  it again.
+- **Self-loops are ignored.** The models never described self-loops, but the constructors counted them in the degrees and
+  the motif functions gave wrong counts. Constructors now remove them with a warning (your graph is not modified), and
+  `motifs`, `M1` to `M13`, `motif_fluxes`, `reciprocity`, `triangles` and `wedges` ignore them. This affects four of the
+  food webs in the package: `chesapeakebay`, `everglades`, `littlerock` and `stmarks`.
+- **`ANND_in`** averages over the in-neighbours. It used to average over the out-neighbours.
+- **`wedges(m::UBCM)`** returns the expected number of wedges. It used to return the observed number. Values for graphs are
+  unchanged; the standard deviation from `σₓ` changes slightly.
+- **`UBCM` with a directed graph** uses the number of distinct neighbours. A reciprocated link used to count twice.
+- **`Vn_sigma` and `Vn_zscore` with `method=:delta`** include the nodes with a degree below `n`. The default,
+  `method=:exact`, is unchanged.
+- **`V_motifs(m::BiCM, layer=:⊥, precomputed=false)`** used the wrong layer. For `i == j`, `V_motifs(m, i, j)` and
+  `V_PB_parameters` now return the values that belong to the degree of the node.
+- **`AICc`** returns `Inf`, with a warning, if there are not more than `k + 1` observations. It used to return a negative
+  correction.
+
+### Changes that can require an adaptation of your code
+
+- `UECM` and `CReM` throw an `ArgumentError` for a directed graph, unless you pass both `d` and `s`.
+- A wrong type of input for a constructor always gives a `TypeError`.
+- `solve_model!` throws an `ArgumentError` for a `CReM` or `DCReM` in which a node has links but no strength, or the other way
+  around. If the weighted layer of the `CReM`, `DCReM` or `CRWCM` cannot be solved, it throws a `ConvergenceError` and explains the
+  cause in a warning. It used to throw an exception of `NLsolve`. If the binary layer fails, the error is that of the binary model,
+  and a warning says so.
+- For the `CReM`, `DCReM` and `CRWCM`, the second output of `solve_model!` is a `NamedTuple` (`zero`, `iterations`, `residual`,
+  `converged`) if the first attempt of the solver fails. This is always the case if the solution has negative rates. Its `zero` contains
+  the rates, whereas the `zero` of the `NLsolve` result contains their logarithm. The other outputs are unchanged.
+
+### Added
+
+- **`metric_mean`, `metric_sigma` and `metric_zscore`**: the expected value, the standard deviation and the z-score of a metric without
+  `N×N` matrices, for all ten models. They support the sum of the entries, degrees, strengths, reciprocated links and degrees, `reciprocity`, `ANND`,
+  `ANND_in`, `ANND_out`, `wedges`, `triangles`, `squares`, `M1` to `M13` and `motifs`. Nodes with the same constraints are treated together, so
+  large networks are possible: for a UBCM with 100,000 nodes, the exact standard deviation of the number of triangles takes 5 ms
+  and 18 KB.
+  - `method=:delta` (default) gives the result of `σₓ`. The `RBCM` and the `CRWCM` are an exception for metrics with reciprocated links:
+    `σₓ` can be several times too small or too large there, and `metric_sigma` uses the states of the dyads instead.
+  - `method=:exact` gives the exact standard deviation of wedges, triangles, motifs and reciprocated links.
+  - With `gradient=(i, j) -> …` you supply the derivatives of any other metric.
+- **`taylor_error`** estimates the error of `X(m.Ĝ)` and `σₓ(m, X)`, which come from a Taylor series that is cut off after the first order. It
+  returns the bias of the expected value and the corrected standard deviation, both with a standard error, for any differentiable metric and
+  all ten models. If the metric is almost linear, this takes far fewer networks than an ordinary sample.
+- `reciprocated_links`: the number of links that are reciprocated.
+- `AIC`, `AICc` and `BIC` accept `identifiable=true`, which leaves out redundant parameters and parameters that are fixed by
+  a constraint equal to zero. The default is unchanged. The criteria give a warning if more than a quarter of the
+  constraints is zero, because the choice can then change the ranking of models.
+- `DBCM` and `DECM` give a warning if the out- and in-sequences have different sums.
+
+### Fixed
+
+- **`CReM`, `DCReM` and `CRWCM`: the default solver often failed on networks with heterogeneous weights**, on most of them for the
+  `CReM` and on 10 to 20 % for the `DCReM` and the `CRWCM`. It could only find positive rates, but a node whose strength is large
+  compared to that of its neighbours has a negative one. The solver now continues with a block coordinate ascent and Newton steps in
+  that case. It solves 895 of 901 difficult networks (v0.8.1: 390, `:BFGS`: 516). Networks that were already solved give exactly the same result.
+- **`DCReM` accepts nodes without outgoing or incoming links.** The default solver used to fail. The gradient-based methods sometimes
+  failed, sometimes found the solution and sometimes reported success for a wrong one, most often `:Newton`. If you used them for such a network, please
+  compute the result again. The rate of a direction without links is `Inf` (it used to be an arbitrary number).
+- `constraint_residual` and the analytical gradients of the `CReM` and the `DCReM` lost precision, or returned `NaN`, for solutions with a rate (or a
+  sum of the two rates of a node) close to zero and for nodes with an extreme fitness.
+- **`UECM` and `DECM`: a gradient-based method could report success for a wrong solution if the weights are very large** (from about 10⁶). The
+  parameters of the strengths are then so small that a step of the optimiser leaves the domain of the model, after which it stops. `solve_model!` now compares the solution with the constraints. If the largest relative
+  residual is above 0.001, it solves the model again with the strength parameters in units of one over the mean weight and from a better starting point. This works for weights up to about
+  10¹¹, or 10⁹ if the weights differ by many orders of magnitude. If the residual remains above 0.001 there is a warning, and above 0.1 a `ConvergenceError`. If you fitted a `UECM` or `DECM` to such weights
+  before, please check it with `constraint_residual`. The second attempt also helps if the first one fails, for example for networks with isolated nodes: of 125 test
+  networks for the `DECM` 41 could not be solved, now 1, and of 124 for the `UECM` 31, now 3.
+- `constraint_residual` returned `NaN` for some good solutions of the `UECM`, mostly for networks in which all weights are 1.
+- **The default method of the binary models (`UBCM`, `DBCM`, `RBCM`, `BiCM`, `DBiCM`) solves more networks.** It failed for some networks with a node that is linked to
+  all others (small wheel and star graphs), for most very dense networks (48 random graphs with link probability 0.95: 5 solved, now all 48), and for `RBCM` networks in which all nodes have the
+  same three degrees with both one-way and reciprocated links. If the accelerated iteration does not converge, the solver now continues with a shorter memory
+  and finally with half steps, which never decrease the likelihood. Networks that were already solved give exactly the same result.
+- If `:fixedpoint` still does not converge for one of these five models, a warning describes the cause where it can be identified. This mainly happens for nested networks, in
+  which many links are certain and the parameters are infinite.
+- **All gradient-based methods compare their solution with the constraints.** They could report success for a wrong solution or for `NaN`, for example for nested
+  networks and for the `CReM`, `DCReM` and `CRWCM` with very small weights (about 10⁻⁸). A largest relative residual above 0.001 now gives a warning, and above 0.1 a `ConvergenceError`. If you set
+  a tolerance of the optimiser yourself (`abstol`, `reltol` or `g_tol`), a finite residual only gives the warning. A solution with parameters that are so large that
+  the probability of a link overflows is always rejected: for nested networks, the expected matrix contained `NaN` for links that are certain, and samples did not contain these links.
+- Networks with a tree-like structure could fail to solve, because the automatic derivative of `softplus` was wrong at 0.
+- `project` returns a graph without edges if no two nodes share a neighbour. It used to throw an error.
+- `AIC`, `AICc` and `BIC` of the `UECM` and the `DECM` returned `NaN` for a network with a constraint equal to zero.
+- `σₓ` threw a `DomainError` for some metrics of the `RBCM` and the `CRWCM` that do not vary at all, such as the difference between the out- and the
+  in-degree of a node that only has reciprocated links. With `gradient_method=:Zygote`, it failed for metrics without a gradient, and a metric that
+  works in place changed the expected matrix of the model.
+- `ensemble_zscores`, `motif_zscores` and `flux_zscores` no longer keep the complete sample in memory. The results are the same for the same seed.
+- `rand(m::DBiCM)` no longer builds the dense probability matrices. The samples are the same for the same seed.
+- A `UECM` or `DECM` that is built from the degrees and the strengths instead of a graph could not be solved with the default settings, because the
+  starting point used the number of links of the graph. The number now follows from the degrees, in all models.
+- `initial_guess(m, method=:chung_lu)` returns the Chung-Lu values for the `UBCM`, `DBCM` and `RBCM`, and no longer needs a
+  graph.
+
+### Documentation
+
+- **A syllabus for Master and PhD students** (PDF, on the page "Syllabus" of the documentation): the theory of all models, how they are solved,
+  the expected value and variance of metrics, significance and model comparison, with worked examples, exercises and solutions. All numbers
+  in the text are computed with the package. The source is in `docs/syllabus`.
+- The analytical page explains when the expected value of a metric is exact, and when `σₓ` is a lower bound or unreliable.
+  For motifs under the `RBCM`, use `metric_sigma` or sampling.
+- The analytical page explains that a z-score changes because the parameters are fitted to the same network, and how to correct for it
+  with a parametric bootstrap.
+- The food-web example reported a highly significant number of reciprocated triangles that came from a single self-loop.
+- The z-scores of the sum of the squared weights had the wrong sign on all five pages of the weighted models.
+- To compare the `DCReM` with the `CRWCM`, add the criterion of the binary layer.
+- The expected `ANND` of a node with many links has an error as well, because its numerator contains a hidden square. The page gives its size.
+- New warnings: the layers of a bipartite network that is not connected, and the names that Graphs.jl also exports (`triangles`, `indegree`,
+  `outdegree`).
+- The entry for v0.8.1 states that the `UBCM`, `DBCM` and `RBCM` have no gauge freedom. That is true for the `UBCM` only. The
+  `DBCM` and the `RBCM` have one redundant parameter. The fix described there is not affected.
+
 ## v0.8.1
 
 A patch release: solver robustness on the default path, and the harness that measures it.

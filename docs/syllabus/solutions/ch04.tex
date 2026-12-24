@@ -1,0 +1,104 @@
+\section*{\Cref{ch:bipartite}}
+
+\begin{solution}{ex:ch04-matrix}
+\[
+  BB^{\mathsf T}=\begin{pmatrix}2&1&0\\1&1&0\\0&0&1\end{pmatrix},\qquad
+  B^{\mathsf T}B=\begin{pmatrix}2&1&0\\1&1&0\\0&0&1\end{pmatrix}.
+\]
+The elements on the diagonal are the degrees, because $\sum_\alpha b_{i\alpha}^2=\sum_\alpha b_{i\alpha}=k_i$ (an entry is 0 or 1, so it is equal to its square). The other elements are the numbers of common neighbours: persons 1 and 2 share one club, and clubs A and B share one member, person 1. The two matrices are equal here because $B$ is symmetric. In general they have different sizes. The projection on the clubs has the single link A--B, and club C has no links.
+\end{solution}
+
+\begin{solution}{ex:ch04-regular}
+(a) All persons have the same constraint and the same parameter, so $p_{i\alpha}$ does not depend on $i$. The equation of club $\alpha$ becomes $d_\alpha=N_\bot p_{i\alpha}$, which gives $p_{i\alpha}=d_\alpha/N_\bot$. The equation of a person is then also satisfied: $\sum_\alpha d_\alpha/N_\bot=L/N_\bot=k$. The value lies between 0 and 1, so the parameters are finite. One choice is $x_i=1$ and $y_\alpha=d_\alpha/(N_\bot-d_\alpha)$.
+
+(b) $\avg{V_{ij}}=\sum_\alpha(d_\alpha/N_\bot)^2$. By \cref{eq:ch04-popularity} with $k_i=k_j=k$,
+\[
+  \avg{V_{ij}}=\frac{k^2}{N_\top}+\sum_\alpha\left(\frac{d_\alpha}{N_\bot}-\frac{k}{N_\top}\right)^2\geq\frac{k^2}{N_\top}.
+\]
+The two are equal if and only if all clubs have the same number of members.
+
+(c) With equal clubs, $\avg{V_{ij}}=4(0.5)^2=1$, which is $k^2/N_\top=4/4$. With 90, 90, 10 and 10 members it is $2(0.9)^2+2(0.1)^2=1.64$. The persons are as active as before, but two of them share 64\,\% more clubs on average, only because two of the clubs are large.
+\end{solution}
+
+\begin{solution}{ex:ch04-toy23}
+Both persons have degree 1. For club A, $q_A=0.568^2=0.323$. For clubs B and C, $q_B=q_C=0.216^2=0.047$. The mean is $0.323+2(0.047)=0.416$, and the variance is $0.323\cdot0.677+2\cdot0.047\cdot0.953=0.308$. The probability of no common club is $(1-q_A)(1-q_B)(1-q_C)=0.677\cdot0.953^2=0.615$. No common club is the most likely outcome, so the observation contains almost no information.
+\end{solution}
+
+\begin{solution}{ex:ch04-gauge}
+(a) The last term of \cref{eq:ch04-l} contains only the sums $\gamma_i+\beta_\alpha$, which do not change. The first two terms change by $-c\sum_i\obs{k}_i+c\sum_\alpha\obs{d}_\alpha$. This is zero because both layers count the same links, $\sum_i\obs{k}_i=\sum_\alpha\obs{d}_\alpha=L$.
+
+(b) Single parameters are not comparable, because each program can choose another $c$. They should compare quantities that do not depend on $c$. Examples are the probabilities $p_{i\alpha}$, the sums $\gamma_i+\beta_\alpha$, and differences within one layer such as $\gamma_1-\gamma_2$. If all $\gamma_i$ of the two researchers differ by the same number, 1.5, and all $\beta_\alpha$ by $-1.5$, then the solutions are identical.
+\end{solution}
+
+\begin{solution}{ex:ch04-cov}
+By definition,
+\[
+  \Cov[V_{ij},V_{ik}]=\sum_{\alpha,\beta}\Cov[b_{i\alpha}b_{j\alpha},\,b_{i\beta}b_{k\beta}].
+\]
+For $\alpha\neq\beta$ the two products contain four different entries of $B$. These are independent, so the covariance is zero. For $\alpha=\beta$ the entry $b_{i\alpha}$ occurs in both products, and $b_{i\alpha}^2=b_{i\alpha}$:
+\[
+  \avg{b_{i\alpha}b_{j\alpha}b_{k\alpha}}-\avg{b_{i\alpha}b_{j\alpha}}\avg{b_{i\alpha}b_{k\alpha}}
+  =p_{i\alpha}p_{j\alpha}p_{k\alpha}-p_{i\alpha}^2p_{j\alpha}p_{k\alpha}
+  =p_{i\alpha}(1-p_{i\alpha})\,p_{j\alpha}p_{k\alpha}.
+\]
+In \cref{ex:ch04-toy}, club A contributes $0.863\cdot0.137\cdot0.568^2=0.038$, and clubs B and C contribute $0.568\cdot0.432\cdot0.216^2=0.011$ each. The covariance is 0.061. It is positive but small compared with the variance of $V_{12}$, which is 0.465.
+\end{solution}
+
+\begin{solution}{ex:ch04-total}
+\emph{Observed.} Only persons 1 and 2 share a club, so the total is 1. The degrees of the clubs give the same: $\frac{2\cdot1}{2}+0+0=1$.
+
+\emph{Expected, as a sum over pairs.} Persons 2 and 3 have the same probabilities, so $\avg{V_{13}}=\avg{V_{12}}=0.736$, and $\avg{V_{23}}=0.416$ from \cref{ex:ch04-toy23}. The total is $1.89$.
+
+\emph{Expected, with \cref{eq:ch04-total-mean}.} The matrix has one entry with probability 0.863, four with 0.568 and four with 0.216. Half the sum of the variances is
+\[
+  \tfrac12\left[0.863\cdot0.137+4\cdot0.568\cdot0.432+4\cdot0.216\cdot0.784\right]=0.89,
+\]
+so the expected total is $1+0.89=1.89$.
+\end{solution}
+
+\begin{solution}{ex:ch04-interpretation}
+(a) Persons 14 and 22. They share \val{ch04:V-14-22} organisations and \val{ch04:mean-14-22} are expected, and at least as many occur with probability \val{ch04:tail-14-22}. For persons 13 and 16 the probability is \val{ch04:tail-13-16}: they are the two most active members, so \val{ch04:mean-13-16} common organisations are expected. The number of common neighbours alone is not a measure of similarity.
+
+(b) $V_{ij}$ is an integer, so $P(V_{ij}\geq v)$ takes only a few values. For most pairs no value is close to 0.1. The largest value that does not exceed 0.1 is smaller, often much smaller. The probability of a result of at most 0.1 is therefore below 0.1 for each pair, and the expected number is \val{ch04:small-expected} instead of 30. The data contain fewer pairs than that. The number varies much from sample to sample, with a standard deviation of about \val{ch04:small-sd}, because pairs with a person in common are not independent (\cref{eq:ch04-cov}). There is a second reason not to interpret the small number. The model was fitted to this network, and by \cref{eq:ch04-total-mean} the expected total is then always larger than the observed one. So the $V_{ij}$ are on average below their expected values, and small probabilities are rarer than in random networks from the model. \Cref{sec:ch10-fitted} explains this effect of the fit. There is no sign that the persons choose their organisations together. The numbers of memberships and the sizes of the organisations describe the network well.
+
+(c) They share four organisations where about two are expected. Such a result has probability \val{ch04:tail-14-22} for this pair, if the memberships are independent. In random networks with these link probabilities, about \val{ch04:extreme-expected} of the 300 pairs have a result with such a small probability. If the model is fitted again to each random network there are far fewer, see (b), but \val{ch04:extreme-refit}\,\% of the networks still have at least one such pair. The pair was also selected \emph{because} it is the most extreme one. The data do not support the statement, but they do not prove the opposite either.
+\end{solution}
+
+\begin{solution}{ex:ch04-path}
+(a) For each $\alpha$, the product $b^+_{i\alpha}b^-_{j\alpha}$ is a Bernoulli variable with probability $q_\alpha=p^+_{i\alpha}p^-_{j\alpha}$, and products for different $\alpha$ are independent. The mean is $\sum_\alpha q_\alpha$ and the variance is $\sum_\alpha q_\alpha(1-q_\alpha)$.
+
+(b) $V^{\mathrm{path}}_{ii}$ counts the nodes $\alpha$ with $i\to\alpha$ and $\alpha\to i$. This is the number of returned links of $i$. The formulas remain correct, because $b^+_{i\alpha}$ and $b^-_{i\alpha}$ are two different entries and independent in the DBiCM. In the BiCM the case $i=j$ is different: $V_{ii}=\sum_\alpha b_{i\alpha}^2=\sum_\alpha b_{i\alpha}=k_i$. The two factors are the same variable, so the probabilities are $p_{i\alpha}$ and not $p_{i\alpha}^2$.
+\end{solution}
+
+\needroom{6cm}
+\begin{solution}{ex:ch04-julia}
+\begin{jl}
+using MaxEntropyGraphs, Graphs
+G = corporateclub(); m = BiCM(G); solve_model!(m); set_Ĝ!(m)
+P = m.Ĝ
+B = [Int(has_edge(G, i, a)) for i in m.⊥nodes, a in m.⊤nodes]
+function poisson_binomial(q)                     # P(V = 0), P(V = 1), ...
+    p = [1.0]
+    for qₐ in q
+        p = [p; 0.0] .* (1 - qₐ) .+ [0.0; p] .* qₐ
+    end
+    return p
+end
+V = B' * B                                       # common members
+results = map([(a, b) for a in 1:15 for b in a+1:15]) do (a, b)
+    q = P[:, a] .* P[:, b]
+    tail = sum(poisson_binomial(q)[V[a, b]+1:end])
+    (V[a, b], sum(q), sqrt(sum(q .* (1 .- q))), tail, a, b)
+end
+maximum(results)                                 # largest number in common
+minimum(r[4] for r in results)                   # smallest probability
+
+D = SimpleDiGraph(40)
+foreach(e -> add_edge!(D, src(e), dst(e)), edges(G))    # person -> organisation
+d = DBCM(D); solve_model!(d)
+maximum(abs, Ĝ(d)[1:25, 26:40] .- P)             # zero, up to rounding
+\end{jl}
+(a) Organisations \val{ch04:top-largest-a} and \val{ch04:top-largest-b}, with \val{ch04:top-da} and \val{ch04:top-db} members, have \val{ch04:top-V} members in common. All members of the smaller organisation are also members of the larger one. The expected number is \val{ch04:top-mean} with standard deviation \val{ch04:top-sd}, and at least \val{ch04:top-V} have probability \val{ch04:top-tail}. This is not unusual, because the larger organisation contains 21 of the 25 persons.
+(b) No. The smallest probability among the \val{ch04:top-pairs} pairs is \val{ch04:top-smallest}.
+(c) The probabilities agree up to the precision of the solver. All other probabilities of the DBCM are zero, because the persons have in-degree zero and the organisations have out-degree zero.
+\end{solution}

@@ -42,7 +42,9 @@ solve_model!(model)
 
 !!! note
 
-    The weighted parameters ``\theta`` are the **direct** exponential rates, so the feasible region requires positive rate sums; every initial guess is strictly positive and the gradient methods use a `BackTracking` line search. *Dead channels* (zero strength ⟺ zero dyadic probability everywhere, e.g. nodes without any non-reciprocated out-link) have an undetermined parameter: they are excluded from the optimisation and pinned to ``+\infty`` (an infinite rate, i.e. an exactly zero weight) after the solve. The default `fixedpoint` solver is stable; like the DCReM, the weighted layer has a per-block gauge freedom, so only rate sums are identified.
+    The weighted parameters ``\theta`` are the **direct** exponential rates, so a solution requires positive rate sums. The rates may be negative, and the sign of a single rate has no meaning because of the gauge freedom described below. In some networks, however, no shift makes all rates positive: this happens if a node has a large out-strength and a large in-strength in the same block (one-way or reciprocated) compared to its neighbours. The default `fixedpoint` method therefore works in two steps. It first tries a fast iteration on ``\ln(\theta)``, which can only find positive rates. If that fails, it continues with a block coordinate ascent, combined with Newton steps if the network needs them (they use a matrix with one row and one column per node). `BFGS` and `Newton` are also available and use a `BackTracking` line search to stay inside the feasible region, but they are less reliable if the weights span many orders of magnitude (see `performance/robustness/readme.md` in the repository).
+
+    *Dead channels* (zero strength ⟺ zero dyadic probability everywhere, e.g. nodes without any non-reciprocated out-link) have an undetermined parameter: they are excluded from the optimisation and pinned to ``+\infty`` (an infinite rate, i.e. an exactly zero weight) after the solve. Like the DCReM, the weighted layer has a per-block gauge freedom, so only rate sums are identified.
 
 ## Expected adjacency and weights
 ```julia
@@ -73,17 +75,33 @@ set_Ĝ!(model); set_σ!(model)     # binary (RBCM) layer
 set_Ŵ!(model); set_σʷ!(model)    # weighted layer
 
 # delta-method standard deviation of a weighted metric (use layer=:binary for adjacency-based metrics)
-X = W -> sum(W .^ 2)             # sum of the squared weights
-X_std = σₓ(model, X, layer=:weighted)
-
-# z-score of the observed value
-W_obs = MaxEntropyGraphs.Graphs.weights(G)
-z_X = (X(W_obs) - X(model.Ŵ)) / X_std
+# here: the total weight on the links that leave the first five nodes
+σₓ(model, W -> sum(W[1:5, :]), layer=:weighted)
 ```
+
+This works for metrics in which every weight occurs to the first power. The sum of the squared weights needs more care:
+
+```julia
+X = W -> sum(W .^ 2)
+# the plug-in estimate Σ⟨w⟩² is not the expected value of this metric, because ⟨w²⟩ = ⟨w⟩² + σ²[w]
+X_plugin = X(model.Ŵ)                              # 5325.6 for the rhesus macaques network
+X_expected = X_plugin + sum(abs2, model.σʷ)        # 18480.9
+X_observed = X(MaxEntropyGraphs.Graphs.weights(G)) # 10289.0
+```
+
+The plug-in estimate `X(model.Ŵ)` and `σₓ` are meant for metrics in which every weight occurs to the first power. The square of a weight is the simplest counterexample. Its expectation contains the variance, which here contributes more than the square of the mean, and the first-order standard deviation is much too small: 4,534, against 20,813 in a sample of 20,000 networks. Estimate the standard deviation from a sample instead:
+
+```julia
+using Statistics
+samples = [X(MaxEntropyGraphs.Graphs.weights(g)) for g in rand(model, 1000)]
+z_X = (X_observed - X_expected) / std(samples)     # about -0.4
+```
+
+The observed value is slightly below its expectation. The plug-in estimate combined with `σₓ` would have suggested ``z = +1.1``, with the wrong sign.
 
 !!! warning "Memory footprint"
 
-    `Ĝ`/`σˣ` and `Ŵ`/`σʷ` (with their `set_Ĝ!`/`set_σ!`/`set_Ŵ!`/`set_σʷ!` variants) materialize dense ``N \times N`` matrices, and `σₓ` requires them. This is ``O(N^2)`` memory, intended for small networks; for large networks, prefer sampling to estimate variances (see [Performance and scalability](../performance.md)).
+    `Ĝ`/`σˣ` and `Ŵ`/`σʷ` (with their `set_Ĝ!`/`set_σ!`/`set_Ŵ!`/`set_σʷ!` variants) materialize dense ``N \times N`` matrices, and `σₓ` requires them. This is ``O(N^2)`` memory, intended for small networks. [`metric_sigma`](@ref) needs no matrices for the strengths, the degrees, `ANND_in`, `ANND_out`, the reciprocity and the motifs, see [Without matrices](@ref matrix_free). For other metrics on large networks, use [sampling](../simulated.md).
 
 ## Sampling the ensemble
 ```julia
@@ -93,9 +111,11 @@ rand(model, 10)
 
 ## Model comparison
 ```julia
-# compute the AIC (the conditional CRWCM has 4N parameters; compare within the conditional family,
-# e.g. against the DCReM with 2N parameters, both with n = N(N-1) observations)
+# compute the AIC of the weighted layer (4N parameters)
 AIC(model)
+# to compare with the DCReM, add the binary layer: the two models rest on different topologies
+binary = RBCM(MaxEntropyGraphs.Graphs.SimpleDiGraph(G)); solve_model!(binary)
+AIC(binary) + AIC(model)
 ```
 
 ## Triadic fluxes

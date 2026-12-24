@@ -8,6 +8,9 @@ using MaxEntropyGraphs
     include("./symbolics.jl")
     include("./solver.jl")
     include("./ensemble_validation.jl")
+    include("./math_audit.jl")
+    include("./variance.jl")
+    include("./taylor.jl")
     include("./aqua.jl")
 end
 

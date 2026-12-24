@@ -5,7 +5,7 @@
 Maximum entropy model for the Undirected Enhanced Configuration Model (UECM).
 
 The object holds the maximum likelihood parameters of the model (θ = [α; β]), the expected adjacency matrix (Ĝ),
-and the variance for the elements of the adjacency matrix (σ).
+and the standard deviation of the elements of the adjacency matrix (σ).
 
 The UECM constrains both the degree sequence and the (integer) strength sequence of an undirected weighted network.
 
@@ -30,21 +30,21 @@ mutable struct UECM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const sᵣ::Vector{Int}
     "Frequency of each (degree, strength) pair in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Non-zero constraints"
     const nz::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the expected weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -97,22 +97,32 @@ Float32
 The degree is taken from `Graphs.degree` and the strength from `MaxEntropyGraphs.strength` (the
 `SimpleWeightedGraphs` weighted-degree).
 """
-function UECM(G::T; d::Vector=Graphs.degree(G), s::Vector=strength(G), precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
+function UECM(G::T; d::Union{Nothing, Vector}=nothing, s::Union{Nothing, Vector}=nothing, precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:UECM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if Graphs.is_directed(G)
+            # The weights of i → j and j → i can be combined in several ways (sum, mean, maximum), and the
+            # degrees and strengths must follow from the SAME choice. `Graphs.degree` and `strength` would mix
+            # two different ones, so the choice is left to the user.
+            (isnothing(d) || isnothing(s)) && throw(ArgumentError("The UECM model is undirected and cannot derive the degrees and strengths of a directed graph, because it does not know how to combine the weights of i → j and j → i. Pass an undirected graph, for example `SimpleWeightedGraph(A + transpose(A))` with `A` the weight matrix, or pass both `d` and `s`."))
             @warn "The graph is directed, the UECM model is undirected, the directional information will be lost"
         end
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :UECM, any(!isnothing, (d, s)))
+        d = isnothing(d) ? Graphs.degree(G) : d
+        s = isnothing(s) ? strength(G) : s
+
         Graphs.nv(G) != length(d) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequence ($(length(d))) do not match")) : nothing
         Graphs.nv(G) != length(s) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the strength sequence ($(length(s))) do not match")) : nothing
         length(d) != length(s) ? throw(DimensionMismatch("The dimensions of the degree ($(length(d))) and the strength sequence ($(length(s))) do not match")) : nothing
     end
 
+    any(isnothing, (d, s)) && throw(_missing_sequence_error(:UECM, "`d` and `s`"))
     # coherence checks specific to the degree/strength sequence
     if any(iszero, d)
         @warn "The graph has vertices with zero degree, this may lead to convergence issues."
@@ -187,7 +197,7 @@ function L_UECM_reduced(θ::AbstractVector, d::Vector, s::Vector, F::Vector, n::
     # compute
     for i in eachindex(d)
         @inbounds αᵢ = α[i]; βᵢ = β[i]; Fᵢ = F[i]
-        @inbounds res -= Fᵢ * (d[i] * αᵢ + βᵢ * s[i])
+        @inbounds res -= Fᵢ * (_linear_term(d[i], αᵢ) + _linear_term(s[i], βᵢ))
         # off-diagonal pairs (j < i): weight Fᵢ·F[j]
         acc = zero(eltype(θ))
         @inbounds for j in 1:i-1
@@ -259,12 +269,13 @@ function ∇L_UECM_reduced!(∇L::AbstractVector, θ::AbstractVector, d::Vector,
         @inbounds yᵢ = y[i]
         accα = zero(eltype(∇L))
         accβ = zero(eltype(∇L))
-        @inbounds @simd for j in eachindex(α)
+        @inbounds for j in eachindex(α)
+            w     = F[j] - (i == j)                     # (F[j]-1) on the diagonal, F[j] elsewhere
+            iszero(w) && continue                       # no such pair, and `p` can be `NaN` or `Inf` there
             c1    = xᵢ * x[j]
             c2    = yᵢ * y[j]
             denom = 1 + c1 * c2 - c2
             p     = (c1 * c2) / denom
-            w     = F[j] - (i == j)                     # (F[j]-1) on the diagonal, F[j] elsewhere
             accα += p * w
             accβ += (p / (1 - c2)) * w
         end
@@ -510,8 +521,8 @@ end
 This — not the sweep-to-sweep increment — is what the `:fixedpoint` driver converges on. A constraint at
 the edge of its feasible range (a saturated degree, or `sᵢ = dᵢ`) has its optimum at an **infinite**
 parameter, so the iterate travels along a ridge for as long as it is refined and the increment never
-settles, while the residual it is chasing falls monotonically to zero. Testing the increment there asks
-for a finite fixed point that does not exist.
+settles, while the residual it is chasing tends to zero. (The likelihood increases with every sweep; the
+residual can rise temporarily.) Testing the increment there asks for a finite fixed point that does not exist.
 """
 function _uecm_constraint_residual(x::AbstractVector{N}, y::AbstractVector{N}, d::Vector, s::Vector,
                                    F::Vector, live::AbstractVector{Int}) where {N<:Real}
@@ -607,17 +618,17 @@ end
 
 Compute an initial guess `θ₀ = [α₀; β₀]` for the maximum likelihood parameters of the UECM model `m`.
 
-The methods available are:
-- `:strengths` (default): degrees/strengths normalised by the number of edges / total strength.
-- `:strengths_minor`: `1/(dᵣ+1)` and `1/(sᵣ+1)`.
-- `:random`: random values drawn from ``U(0,1)``.
-- `:uniform`: uniformly set to `-log(0.001)`.
+The methods are described by the fitness values `x₀` and `y₀`, from which `α₀ = -log(x₀)` and `β₀ = -log(y₀)`:
+- `:strengths` (default): `x₀ = dᵣ/(E+1)` with `E` the number of edges, `y₀ = sᵣ/(Σsᵣ+1)` with `Σsᵣ` the sum over the unique classes.
+- `:strengths_minor`: `x₀ = 1/(dᵣ+1)` and `y₀ = 1/(sᵣ+1)`.
+- `:random`: `x₀` and `y₀` drawn from ``U(0,1)``.
+- `:uniform`: `x₀ = y₀ = 0.001`.
 """
 function initial_guess(m::UECM; method::Symbol=:strengths)
     N = precision(m)
     if isequal(method, :strengths )
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        res = Vector{N}(-log.(vcat( m.dᵣ ./ (Graphs.ne(m.G) + 1),
+        E = sum(m.d) / 2 # number of links
+        res = Vector{N}(-log.(vcat( m.dᵣ ./ (E + 1),
                                     m.sᵣ ./ (sum(m.sᵣ) + 1)))) # will return Inf initial guesses for zero values
     elseif isequal(method, :strengths_minor)
         res = Vector{N}(-log.(vcat( ones(N, length(m.dᵣ)) ./ (m.dᵣ .+ 1),
@@ -900,35 +911,7 @@ both triangles of the matrix.
 Metrics mixing the two layers (functions of both the adjacency and the weight matrix) are not supported
 by this per-layer propagation; use ensemble sampling instead.
 """
-function σₓ(m::UECM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
-    # checks
-    if layer == :binary
-        m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-        m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-        M, S = m.Ĝ, m.σ
-    elseif layer == :weighted
-        m.status[:W_computed] ? nothing : throw(ArgumentError("The expected weights (m.Ŵ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ŵ!`"))
-        m.status[:σʷ_computed] ? nothing : throw(ArgumentError("The weight standard deviations (m.σʷ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σʷ!`"))
-        M, S = m.Ŵ, m.σʷ
-    else
-        throw(ArgumentError("Invalid layer, only :binary and :weighted are accepted"))
-    end
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, M)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, M)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, M)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # delta method over ordered pairs; g_ij ≡ g_ji (undirected), so Cov(g_ij, g_ji) = σ²[g_ij]:
-    # σ²[X] = Σ σ²∇² + Σ σ²∇∇ᵀ = Σ σ² ∇ (∇ + ∇ᵀ), fused into a single broadcast
-    return sqrt( sum(S .^ 2 .* ∇X .* (∇X .+ transpose(∇X))) )
-end
+σₓ(m::UECM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, layer), X, gradient_method)
 
 
 """
@@ -1043,66 +1026,56 @@ return strengths for nodes in `v`.
 strength(m::UECM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:reduced) = [strength(m, i, method=method) for i in v]
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::UECM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # an α and a β per node: the UECM has no gauge freedom
+    k = _n_parameters(2 * N, (m.d, m.s), 0, identifiable)
+    return k, N * (N - 1) / 2, L_UECM_reduced(m)
+end
+
 """
-    AIC(m::UECM)
+    AIC(m::UECM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the UECM model `m`. The parameters of the model must be computed
 beforehand. The UECM has `2N` parameters (an ``\\alpha`` and a ``\\beta`` per node).
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_UECM_reduced`](@ref MaxEntropyGraphs.L_UECM_reduced).
 """
-function AIC(m::UECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 2 * m.status[:N] # number of parameters (α and β per node)
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations (node pairs)
-    L = L_UECM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::UECM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::UECM)
+    AICc(m::UECM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the UECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UECM_reduced`](@ref MaxEntropyGraphs.L_UECM_reduced).
 """
-function AICc(m::UECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_UECM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::UECM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::UECM)
+    BIC(m::UECM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the UECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_UECM_reduced`](@ref MaxEntropyGraphs.L_UECM_reduced).
 """
-function BIC(m::UECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] / 2 # number of observations
-    L = L_UECM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::UECM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """
@@ -1201,14 +1174,14 @@ By default the parameters are computed using the BFGS method with the strength s
 - `initial::Symbol`: initial guess, `:strengths` (default), `:strengths_minor`, `:random`, or `:uniform`.
 - `maxiters::Int`: maximum number of iterations (defaults to 1000).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch between an expected and an observed reduced degree or strength — rather than the parameter-space increment used by the binary models. (The `CReM`/`DCReM`/`CRWCM` layers already use `ftol` this way.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to check any solve.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch between an expected and an observed reduced degree or strength — rather than the parameter-space increment used by the binary models. (The weighted layers of the `CReM`, `DCReM` and `CRWCM` use `ftol` as a bound on the *relative* residual instead.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to check any solve.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of this model *is* its constraint residual (up to the multiplicities), and it is the tolerance to reach for on the default path, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 - `AD_method::Symbol`: autodiff method, any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")) (defaults to `:AutoZygote`).
 - `analytical_gradient::Bool`: use the analytical gradient instead of autodiff (defaults to `false`).
 
 **Notes**
-- `:fixedpoint` is **block coordinate ascent** ([`UECM_reduced_coordinate_iter!`](@ref)), not the Picard
+$(_ECM_CHECK_NOTE)- `:fixedpoint` is **block coordinate ascent** ([`UECM_reduced_coordinate_iter!`](@ref)), not the Picard
   recipe that this model used up to `v0.7.0`. That recipe's strength step provably overshoots its own root
   without bound and left the model's domain on the first iteration from any cold start: measured over 150
   random weighted networks it converged on **0**. The replacement solves each block exactly and is feasible
@@ -1221,9 +1194,10 @@ By default the parameters are computed using the BFGS method with the strength s
   solve runs the full `maxiters` before giving up, so lower it if you want the answer sooner.
   The legacy map is still exported as [`UECM_reduced_iter!`](@ref).
 - the L-BFGS method is known to be unstable for this model and should not be used.
-- **`:Newton` requires the default `initial = :strengths`.** The UECM likelihood lives on the open box
-  `βᵢ > 0`; the first-order methods carry that box explicitly (via `Fminbox`), but `Fminbox` does not
-  accept `Newton`, so `:Newton` solves the box-constrained problem without box protection. From
+- **`:Newton` requires the default `initial = :strengths`.** The UECM likelihood lives where
+  `βᵢ + βⱼ > 0` for every existing pair (see "The feasible set" below). The first-order methods protect the
+  part of that condition that is a box (via `Fminbox`), but `Fminbox` does not accept `Newton`, so `:Newton`
+  solves the constrained problem without that protection. From
   `:strengths` that is fine (residuals `1e-9`–`1e-14` on every network tested), but from a far start —
   `:uniform` sets `β = 6.9`, i.e. `y ≈ 1e-3`, against an optimum near `β ≈ 8e-3` — the Newton step
   overshoots past `β = 0`, where the objective is `NaN`, and the solve aborts with a `ConvergenceError`.
@@ -1247,7 +1221,12 @@ Unlike the `DECM`, the UECM has **no gauge freedom**: its pair terms couple `α�
 so a shift adds `2c` rather than cancelling, and the Hessian has no null directions. On clean data it is
 well conditioned (`κ ≈ 250`–`7000`). It does share the `DECM`'s runaway constraints, though: a saturated
 degree (`k = n-1`) drives `α → -∞`, and a node all of whose links carry weight `1` (`s = k`) drives
-`β → +∞`. In the extreme where *every* weight is `1`, `s = k` holds for every node, the whole `β` block
+`β → +∞`. These are the conditions at a single node. The general one is that the constraints must lie strictly
+inside the set of sequences that networks can realise. A group of nodes can also sit on its boundary, for example a
+clique that holds all the links its members can have (a tight Erdős–Gallai inequality), and then several parameters
+diverge together.
+
+In the extreme where *every* weight is `1`, `s = k` holds for every node, the whole `β` block
 is unidentifiable and the model degenerates to a [`UBCM`](@ref) — the strength sequence then carries no
 information beyond the degree sequence.
 """
@@ -1343,6 +1322,8 @@ function solve_model!(m::UECM;  # common settings
             # define gradient function for optimisation.jl
             grad! = (G, θ, p) -> ∇L_UECM_reduced_minus!(G, θ, m.dᵣ, m.sᵣ, m.f, x_buffer, y_buffer, length(m.dᵣ));
         end
+        method ∈ keys(optimization_methods) || throw(ArgumentError("The method $(method) is not supported (yet)"))
+        n_classes = length(m.dᵣ)
         # define objective function and its AD method
         # `Newton` needs second derivatives. Given a first-order ADtype, OptimizationBase wraps it as
         # `SecondOrder(inner, AutoForwardDiff)` (it warns that it is doing so) — and with Zygote as the inner
@@ -1352,9 +1333,7 @@ function solve_model!(m::UECM;  # common settings
         # and is what the upstream warning recommends anyway, so second-order methods use it in place of the
         # Zygote default. An explicitly requested non-Zygote backend is honoured as given.
         AD_for_method = (method === :Newton && AD_method === :AutoZygote) ? :AutoForwardDiff : AD_method
-        f = AD_for_method ∈ keys(AD_methods) ? Optimization.OptimizationFunction( (θ, p) -> - L_UECM_reduced(θ, m.dᵣ, m.sᵣ, m.f, length(m.dᵣ)),
-                                                                                        AD_methods[AD_for_method],
-                                                                                        grad = analytical_gradient ? grad! : nothing)                      : throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
+        AD_for_method ∈ keys(AD_methods) || throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
 
         # The UECM is only defined where `yᵢyⱼ < 1` over the pairs that EXIST, i.e. `βᵢ + βⱼ > 0`. Solving
         # the part of that which is a genuine box as a box-constrained problem keeps the iterates feasible:
@@ -1372,19 +1351,7 @@ function solve_model!(m::UECM;  # common settings
         #
         # `Fminbox` does not accept `Newton`, which converges unconstrained anyway, so bound only the
         # first-order methods.
-        prob = if method === :Newton
-            Optimization.OptimizationProblem(f, θ₀)
-        else
-            nθ = length(m.dᵣ)
-            βlo = N[m.f[i] > 1 ? N(_UECM_β_FLOOR) : N(-Inf) for i in 1:nθ]
-            # start strictly inside the box: `ind_inf` entries were zeroed above, which sits on the boundary
-            @views θ₀[nθ+1:end] .= max.(θ₀[nθ+1:end], βlo)
-            Optimization.OptimizationProblem(f, θ₀;
-                                             lb = vcat(fill(N(-Inf), nθ), βlo),
-                                             ub = fill(N(Inf), 2nθ))
-        end
-        # obtain solution
-        method ∈ keys(optimization_methods) || throw(ArgumentError("The method $(method) is not supported (yet)"))
+        βlo = N[m.f[i] > 1 ? N(_UECM_β_FLOOR) : N(-Inf) for i in 1:n_classes]
         # use the BackTracking-line-search variants (see `backtracking_optimization_methods` in
         # models.jl), falling back to the package-wide optimizer for any method without a BackTracking variant.
         opt = get(backtracking_optimization_methods, method, optimization_methods[method])
@@ -1392,20 +1359,25 @@ function solve_model!(m::UECM;  # common settings
         # Optim's gradient tolerance so the solve can stop before over-converging.
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
-        sol = Optimization.solve(prob, opt; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        # one run of the optimiser, with the strength parameters in units of `unit` (see `_solve_enhanced!`)
+        attempt = function (u₀, unit)
+            objective, gradient! = _in_units((θ, p) -> - L_UECM_reduced(θ, m.dᵣ, m.sᵣ, m.f, n_classes), analytical_gradient ? grad! : nothing, unit, n_classes)
+            f = Optimization.OptimizationFunction(objective, AD_methods[AD_for_method], grad = gradient!)
+            prob = if method === :Newton
+                Optimization.OptimizationProblem(f, u₀)
+            else
+                # start strictly inside the box: `ind_inf` entries were zeroed above, which sits on the boundary
+                # the same bound in both units: for very large weights the solution in `θ` can be below it
+                @views u₀[n_classes+1:end] .= max.(u₀[n_classes+1:end], 2 .* βlo)
+                Optimization.OptimizationProblem(f, u₀;
+                                                 lb = vcat(fill(N(-Inf), n_classes), βlo),
+                                                 ub = fill(N(Inf), 2n_classes))
             end
-            m.θᵣ .= sol.u;
-            m.θᵣ[ind_inf] .= N(Inf);
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            return Optimization.solve(prob, opt; solve_kwargs...)
         end
+        unit = N(sum(m.f .* m.dᵣ) / sum(m.f .* m.sᵣ))       # one over the mean weight
+        start = vcat(θ₀[1:n_classes], N[iszero(m.sᵣ[i]) ? 1 : m.dᵣ[i] / m.sᵣ[i] / 2 / unit for i in 1:n_classes])
+        sol = _solve_enhanced!(m, attempt, θ₀, start, unit, ind_inf, method, all(isnothing, (abstol, reltol, g_tol)), verbose)
     end
 
     return m, sol

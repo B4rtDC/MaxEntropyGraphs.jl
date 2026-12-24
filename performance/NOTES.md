@@ -62,6 +62,8 @@ Conventions:
 ### EXP-003  Matrix-free Ĝ audit (Phase 6c)
 - Question: the dense expected-adjacency matrix is O(n²) (~500 GB at n=250k Float64). How much of
   the package forces materializing it?
+- Correction (v0.9.0): the finding below is too broad. `ANND`, `wedges`, `triangles`, `squares` and the motifs of a
+  model need the stored `Ĝ`, and `V_motifs(m)` does by default. `docs/src/performance.md` has the correct list.
 - Finding (code audit + measurement): **metric values and sampling are already matrix-free**: they
   use the element accessors `A(m,i,j)` / `f_UBCM`/`f_DBCM`/`f_BiCM` over the reduced parameters, never
   the matrix. Measured at n=8000: `degree(m)` allocates 0.25 MB, one `A(m,i,j)` call allocates 0 bytes
@@ -156,6 +158,8 @@ Conventions:
   * **Dense materialization wall.** `setup` (`set_Ĝ!`+`set_σ!`) is O(n²): 152 MiB / 0.16 s at N=1000,
     2.16 GiB / 2.5 s at N=3162, **16.2 GiB / 17.7 s at N=10 000**, the practical ceiling for the
     stored path is ≈ n = 5–8 k on a 16 GB machine (two dense matrices + the AD tape).
+    Correction (v0.9.0): these are cumulative *allocations*. The two stored matrices take 16n² bytes, i.e. 1.6 GB at
+    N=10 000, and `σₓ` of `triangles` allocates about 80n² bytes more (1.3 GB measured at N=4000).
   * **stored vs fresh.** Reusing the materialized matrices is ~100× faster per call than rebuilding
     them (UBCM sum N=1000: 2.4 ms stored vs 160 ms fresh). Materialize once if you evaluate `σₓ` for
     more than one or two metrics.
@@ -164,7 +168,8 @@ Conventions:
     896 B (N=100) → 8 KiB (N=1000) → **28 KiB (N=3162)**, i.e. O(n) memory and O(n³) time, versus
     Zygote's 1.38 TiB at the same size. (The DBCM/DCReM analytic variants call the package accessor
     `A(m,i,j)` and still allocate ≈ n²·8 B because that accessor is not allocation-free (an
-    independent minor follow-up.)
+    independent minor follow-up.) Correction (v0.9.0): the accessor allocates nothing. The benchmark loop was
+    type-unstable, because `m.status[:d]` was read without a type assertion.
 - Decision: **keep `:ReverseDiff` as the σₓ default** (documented in `docs/src/performance.md`). Ship the
   materialized path as-is for n ≲ 5 k. A **matrix-free `σₓ` fast path** (closed-form `∂X/∂g_ij` for
   degree / edge-count / ANND / triangles) is now benchmark-justified (it lifts the size ceiling by
@@ -280,6 +285,26 @@ Conventions:
 
 - Decision: keep. The figures are regenerated from this campaign. `robustness/` is the home for
   the convergence tables that `validation/*.md` quotes, which were previously unreproducible.
+
+### EXP-017  Variance without matrices: `metric_sigma` (0.9.0)
+- Hypothesis: nodes with the same constraints are interchangeable, so the streaming path of EXP-013 can run over the U distinct classes
+  instead of over the n nodes. The time then depends on U, and exact variances of triadic counts come within reach.
+- Change / config: `src/moments.jl` (moments of a dyad per pair of classes, for each model and layer) and `src/variance.jl` (kernels and
+  `metric_mean`/`metric_sigma`/`metric_zscore`). Julia 1.12.6 (aarch64). Barabási–Albert graphs with 6 links per new node; the directed ones have
+  a link in both directions for 20 % of the connected pairs (reciprocity 0.33).
+- Correctness: complete enumeration of all graphs with 5 nodes and all digraphs with 4 nodes (`rtol 1e-10`), equality with `σₓ` on real networks
+  (`rtol 1e-9`), 54 comparisons with 20,000 samples (`validation/numeric/streaming_variance.jl`).
+- Result (exact σ, one thread unless noted):
+  * UBCM `triangles`: n=10,000 (U=125) 0.5 ms / 8 KB; n=100,000 (U=272) 5 ms / 18 KB. The two matrices would take 160 GB.
+  * DBCM n=10,000 (U=606): `M13` 0.14 s, all 13 motifs 1.5 s, 0.2 MB. RBCM n=10,000 (U=1,382), 4 threads: 0.4 s and 4.4 s.
+  * DECM n=1,000 (U=925): `M13` 0.5 s, all motifs 5.2 s. Two constraints per direction leave little to compress, and the time grows as U³.
+  * User gradient, n=10,000: 0.06 s, 16 bytes.
+- Julia 1.10 and 1.11 do not infer a type that a closure captures (`T = eltype(...)`): the kernels allocated gigabytes and were up to 460 times
+  slower there. The number type is now a parameter of the moment types, and the allocation test covers all kernels.
+- A race in the first version: the per-task buffer had the same name as a variable of the enclosing function, so all tasks shared it. One thread gave
+  the correct result; four threads gave an exact σ *below* the first-order one, which is impossible and gave it away. The worker is a separate function
+  now, and `test/variance.jl` contains a case that fails with a shared buffer.
+- Decision: keep. `σₓ` remains the route for arbitrary metrics on small networks.
 
 <!-- Template:
 ### EXP-NNN  <short title>

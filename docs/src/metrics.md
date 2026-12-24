@@ -10,10 +10,21 @@ The analytical method can be computationally expensive for large graphs due to t
 - the complete adjacency matrix
 - the gradient of the metric with respect to the adjacency matrix. 
 
-However, it provides a highly reliable estimate for the variance of the metric.  For more details, see the [Analytical](./exact.md) section.
+For the built-in metrics (degrees, strengths, `ANND`, reciprocity, wedges, triangles, squares and motifs), [`metric_mean`](@ref), [`metric_sigma`](@ref) and [`metric_zscore`](@ref) avoid both. They work from the parameters of the model and handle networks of 100,000 nodes. See [Without matrices](@ref matrix_free).
+
+The variance is a first-order estimate. It is a lower bound for metrics such as motif counts, and it can be inaccurate for others. For wedges, triangles and motifs, `metric_sigma` can also compute the exact value. For more details, see the [Analytical](./exact.md) section.
 
 ### Simulation
 The simulation approach involves generating a large number of random graphs from the ensemble and computing the value of the metric(s) for each graph. This method can be more efficient for large graphs where the analytical method becomes computationally expensive. For more details, see the [Simulation](./simulated.md) section.
+
+!!! note "Names that also exist in Graphs.jl"
+
+    `triangles`, `indegree` and `outdegree` are exported by this package and by Graphs.jl, and they are different functions. If you load both
+    packages with `using`, Julia does not choose between them and reports that the name is not defined. Choose one yourself:
+    ```julia
+    using Graphs, MaxEntropyGraphs
+    using MaxEntropyGraphs: triangles      # or write MaxEntropyGraphs.triangles
+    ```
 
 ### Examples
 The same examples are provided for both approaches.

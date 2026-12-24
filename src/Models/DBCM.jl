@@ -5,7 +5,7 @@
 Maximum entropy model for the Directed Binary Configuration Model (UBCM).
 
 The object holds the maximum likelihood parameters of the model (θ) and optionally the expected adjacency matrix (G), 
-and the variance for the elements of the adjacency matrix (σ). All settings and other metadata are stored in the `status` field.
+and the standard deviation of the elements of the adjacency matrix (σ). All settings and other metadata are stored in the `status` field.
 """
 mutable struct DBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: AbstractMaxEntropyModel
     "Graph type, can be any subtype of AbstractGraph, but will be converted to SimpleDiGraph for the computation" # can also be empty
@@ -30,15 +30,15 @@ mutable struct DBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const dᵣ_in_nz::Vector{Int}
     "Frequency of each (outdegree, indegree) pair in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Real}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -104,12 +104,11 @@ DBCM{Graphs.SimpleGraphs.SimpleDiGraph{Int64}, Float64} (3 vertices, 3 unique de
 
 See also [`Graphs.outdegree`](https://juliagraphs.org/Graphs.jl/stable/core_functions/core/#Graphs.outdegree-Tuple{AbstractGraph,%20Integer}), [`Graphs.indegree`](https://juliagraphs.org/Graphs.jl/stable/core_functions/core/#Graphs.indegree-Tuple{AbstractGraph,%20Integer}).
 """
-function DBCM(G::T; d_out::Vector=Graphs.outdegree(G), 
-                    d_in::Vector=Graphs.indegree(G), 
+function DBCM(G::T; d_out::Union{Nothing, Vector}=nothing,
+                    d_in::Union{Nothing, Vector}=nothing,
                     precision::Type{N}=Float64, 
                     kwargs...) where {T,N<:AbstractFloat}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
-    length(d_out) == length(d_in) ? nothing : throw(DimensionMismatch("The outdegree and indegree sequences must have the same length"))
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:DBCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if !Graphs.is_directed(G)
@@ -122,13 +121,22 @@ function DBCM(G::T; d_out::Vector=Graphs.outdegree(G),
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
-        (Graphs.nv(G) != length(d_out) || Graphs.nv(G) != length(d_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequence ($(length(d))) do not match")) : nothing
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :DBCM, any(!isnothing, (d_out, d_in)))
+        d_out = isnothing(d_out) ? Graphs.outdegree(G) : d_out
+        d_in  = isnothing(d_in)  ? Graphs.indegree(G) : d_in
+        (Graphs.nv(G) != length(d_out) || Graphs.nv(G) != length(d_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences ($(length(d_out)) and $(length(d_in))) do not match")) : nothing
     end
+    any(isnothing, (d_out, d_in)) && throw(_missing_sequence_error(:DBCM, "`d_out` and `d_in`"))
+    length(d_out) == length(d_in) ? nothing : throw(DimensionMismatch("The outdegree and indegree sequences must have the same length"))
     # coherence checks specific to the degree sequences
     (iszero(length(d_out)) || iszero(length(d_in))) ? throw(ArgumentError("The degree sequences are empty")) : nothing
     (length(d_out) == 1 || length(d_in) ==1 ) ? throw(ArgumentError("The degree sequences only contain a single node")) : nothing
     maximum(d_out) >= length(d_out) ? throw(DomainError("The maximum outdegree in the graph is greater or equal to the number of vertices, this is not allowed")) : nothing
     maximum(d_in)  >= length(d_in)  ? throw(DomainError("The maximum indegree in the graph is greater or equal to the number of vertices, this is not allowed")) : nothing
+    if sum(d_out) != sum(d_in)
+        @warn "The outdegrees sum to $(sum(d_out)) and the indegrees to $(sum(d_in)), but both count the links of the network. No directed graph satisfies these sequences, so the model is infeasible."
+    end
 
     # field generation
     dᵣ, d_ind , dᵣ_ind, f = np_unique_clone(collect(zip(d_out, d_in)), sorted=true)
@@ -492,10 +500,10 @@ Compute an initial guess for the maximum likelihood parameters of the DBCM model
 
 The methods available are: 
 - `:degrees` (default): the initial guess is computed using the degrees of the graph, i.e. ``\\theta = [-\\log(d_{out}); -\\log(d_{in})]`` 
-- `:degrees_minor`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/(\\sqrt{E} + 1)); -\\log(d_{in}//(\\sqrt{E} + 1) )]``
+- `:degrees_minor`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/(\\sqrt{E} + 1)); -\\log(d_{in}/(\\sqrt{E} + 1))]``
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/(2E)); -\\log(d_{in}/(2E))]``
+- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{out}/\\sqrt{E}); -\\log(d_{in}/\\sqrt{E})]``, so that ``x_iy_j = d_{out,i}d_{in,j}/E`` is the directed Chung-Lu probability
 
 # Examples
 ```jldoctest
@@ -518,20 +526,21 @@ function initial_guess(m::DBCM; method::Symbol=:degrees)
     if isequal(method, :degrees)
         return Vector{precision(m)}(vcat(-log.(m.dᵣ_out), -log.(m.dᵣ_in)))
     elseif isequal(method, :degrees_minor)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(Graphs.ne(m.G)) + 1)), -log.(m.dᵣ_in ./ (sqrt(Graphs.ne(m.G)) + 1)) ))
+        E = sum(m.d_out) # number of links
+        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(E) + 1)), -log.(m.dᵣ_in ./ (sqrt(E) + 1)) ))
     elseif isequal(method, :random)
         return Vector{precision(m)}(-log.(rand(precision(m), 2*length(m.dᵣ_out))))
     elseif isequal(method, :uniform)
         return Vector{precision(m)}(-log.(0.5 .* ones(precision(m), 2*length(m.dᵣ_out))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (2 * Graphs.ne(m.G))), -log.(m.dᵣ_in ./ (2 * Graphs.ne(m.G)))))
+        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ sqrt(sum(m.d_out))), -log.(m.dᵣ_in ./ sqrt(sum(m.d_in))))) # both sums equal E
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end
 end
 
+
+_links_overflow(m::DBCM) = (n = length(m.θᵣ) ÷ 2; @views _overflows(m.θᵣ[1:n], m.θᵣ[n+1:end], m.f))
 
 """
     set_xᵣ!(m::DBCM)
@@ -744,13 +753,14 @@ Compute the likelihood maximising parameters of the DBCM model `m`.
 - `initial::Symbol`: initial guess for the parameters ``\\Theta``, can be :degrees (default), :degrees_minor, :random, :uniform, or :chung_lu.
 - `maxiters::Int`: maximum number of iterations for the solver (defaults to 1000). 
 - `verbose::Bool`: set to show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point *increment* ``\\|G(\\theta) - \\theta\\|_\\infty`` in **parameter** space; it is **not** the constraint residual, and it is ignored by every other method. Use [`constraint_residual`](@ref) to measure how well the expected degrees actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point increment ``\\|G(\\theta) - \\theta\\|_\\infty``, which on this model equals ``|\\log(⟨k_i⟩/k_i)|`` and is therefore a **relative** tolerance on the degrees. The absolute mismatch can be larger by up to a factor ``k_{max}``. It is ignored by every other method. Use [`constraint_residual`](@ref) to measure the mismatch.
 - `abstol::Union{Number, Nothing}`: absolute function tolerance for convergence with the other methods (defaults to `nothing`).
 - `reltol::Union{Number, Nothing}`: relative function tolerance for convergence with the other methods (defaults to `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`); set e.g. `1e-5` to stop before over-converging (defaults to `nothing`, i.e. Optim's tight default). The gradient of this model *is* its constraint residual (up to the degree multiplicities), but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 - `AD_method::Symbol`: autodiff method to use, can be any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")). Performance depends on the size of the problem (defaults to `:AutoZygote`),
 - `analytical_gradient::Bool`: set the use the analytical gradient instead of the one generated with autodiff (defaults to `false`)
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest DBCM_solve
 # default use
@@ -808,8 +818,8 @@ function solve_model!(m::DBCM;  # common settings
         # define fixed point function
         FP_model! = (θ::Vector) -> DBCM_reduced_iter!(θ, m.dᵣ_out, m.dᵣ_in, m.f, m.dᵣ_out_nz, m.dᵣ_in_nz, x_buffer, y_buffer, G_buffer, m.status[:d_unique])
         # obtain solution
-        # Anderson's least-squares breaks on denser inputs even though this model has no gauge
-        # freedom; the ladder keeps less history until it stops breaking. See
+        # Anderson's least-squares breaks on denser inputs (the α/β gauge freedom of this model makes it
+        # rank-deficient); the ladder keeps less history until it stops breaking. See
         # `_anderson_memory_ladder` for the measurements.
         sol = _anderson_memory_ladder(FP_model!, θ₀; ftol=ftol, maxiters=maxiters, verbose=verbose)
         if NLsolve.converged(sol)
@@ -822,6 +832,10 @@ function solve_model!(m::DBCM;  # common settings
             set_xᵣ!(m);
             set_yᵣ!(m);
         else
+            causes = [what * ": " * _node_list(nodes) for (what, nodes) in (
+                        "a link to all nodes with incoming links"   => _saturated(m.d_out, m.d_in),
+                        "a link from all nodes with outgoing links" => _saturated(m.d_in, m.d_out)) if !isempty(nodes)]
+            @warn _no_finite_solution_message("DBCM", sol, ftol, causes)
             throw(ConvergenceError(method, nothing))
         end
     else
@@ -847,22 +861,16 @@ function solve_model!(m::DBCM;  # common settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, optimization_methods[method]; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose 
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
-            end
-            m.θᵣ .= sol.u;
+        # check convergence, and compare the solution with the constraints
+        _store_checked!(m, m.θᵣ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
+            m.θᵣ .= sol.u
             # Restore the dead channels (zero-degree classes). The `:fixedpoint` branch already did
             # this, and so do the DECM/RBCM/UECM in *both* branches; here it used to happen by
             # accident, because θ₀'s Inf entries were handed to the optimiser and came back untouched.
-            m.θᵣ[ind_inf] .= N(Inf);
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            m.θᵣ[ind_inf] .= N(Inf)
         end
+        set_xᵣ!(m);
+        set_yᵣ!(m);
     end
 
     return m, sol
@@ -1148,12 +1156,25 @@ Vector{Float64} (alias for Array{Float64, 1})
 """
 degree(m::DBCM, v::Vector{Int}=collect(1:m.status[:d]); method::Symbol=:reduced) = outdegree(m, v, method=method) + indegree(m, v, method=method)
 
-"""
-    AIC(m::DBCM)
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::DBCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:d]::Int
+    # gauge: shifting every α up and every β down by the same amount changes nothing
+    k = _n_parameters(2 * N, (m.d_out, m.d_in), iszero(sum(m.d_out)) ? 0 : 1, identifiable)
+    return k, N * (N - 1), L_DBCM_reduced(m)
+end
 
-Compute the Akaike Information Criterion (AIC) for the DBCM model `m`. The parameters of the models most be computed beforehand. 
+"""
+    AIC(m::DBCM; identifiable::Bool=false)
+
+Compute the Akaike Information Criterion (AIC) for the DBCM model `m`. The parameters of the model must be computed beforehand.
 If the number of empirical observations becomes too small with respect to the number of parameters, you will get a warning. In 
 that case, the corrected AIC (AICc) should be used instead.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia-repl
@@ -1169,28 +1190,18 @@ julia> AIC(model);
 
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_DBCM_reduced`](@ref MaxEntropyGraphs.L_DBCM_reduced).
 """
-function AIC(m::DBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] * 2 # number of parameters ( = 2 * number of in/out degree pairs)
-    n = (m.status[:d] - 1) * m.status[:d]  # number of observations (N-1)*N
-    L = L_DBCM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::DBCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 
 """
-    AICc(m::DBCM)
+    AICc(m::DBCM; identifiable::Bool=false)
 
-Compute the corrected Akaike Information Criterion (AICc) for the DBCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the corrected Akaike Information Criterion (AICc) for the DBCM model `m`. The parameters of the model must be computed beforehand.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```jldoctest
@@ -1205,23 +1216,18 @@ julia> AICc(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DBCM_reduced`](@ref MaxEntropyGraphs.L_DBCM_reduced).
 """
-function AICc(m::DBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] * 2 # number of parameters ( = 2 * number of in/out degree pairs)
-    n = (m.status[:d] - 1) * m.status[:d]   # number of observations (N-1)*N
-    L = L_DBCM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::DBCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::DBCM)
+    BIC(m::DBCM; identifiable::Bool=false)
 
-Compute the Bayesian Information Criterion (BIC) for the DBCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the Bayesian Information Criterion (BIC) for the DBCM model `m`. The parameters of the model must be computed beforehand.
 BIC is believed to be more restrictive than AIC, as the former favors models with a lower number of parameters than those favored by the latter.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```jldoctest
@@ -1236,16 +1242,7 @@ julia> BIC(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DBCM_reduced`](@ref MaxEntropyGraphs.L_DBCM_reduced).
 """
-function BIC(m::DBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] * 2 # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d]  # number of observations
-    L = L_DBCM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::DBCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 
@@ -1257,24 +1254,6 @@ Compute the standard deviation of metric `X` for the DBCM model `m`.
     
 This requires that both the expected values (m.Ĝ) and standard deviations (m.σ) are computed for `m`.
 """
-function σₓ(m::DBCM, X::Function; gradient_method::Symbol=:ReverseDiff)
-    # checks
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, m.Ĝ)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # return value
-    return sqrt( sum((m.σ .* ∇X) .^ 2) )
-end
+σₓ(m::DBCM, X::Function; gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary), X, gradient_method)
 
 

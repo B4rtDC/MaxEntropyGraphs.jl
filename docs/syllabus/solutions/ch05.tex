@@ -1,0 +1,113 @@
+\section*{\Cref{ch:integer-weights}}
+
+\begin{solution}{ex:ch05-ring5}
+Every node has $k=2$ and $s=6$, and four possible partners. The degree gives $4p=2$, so $p=1/2$. The average weight of a link is $1/(1-y)=s/k=3$, so $y=2/3$. From $p/(1-p)=xy/(1-y)$ we find $x=\frac{p}{1-p}\cdot\frac{1-y}{y}=1\cdot\frac{1/3}{2/3}=\frac12$. Then
+\[
+  \avg{w}=\frac{1/2}{1/3}=\frac32,\quad
+  \Var[w]=\frac{\frac12\left(1+\frac23-\frac12\right)}{(1/3)^2}=\frac{21}{4},\quad
+  \Prob(w\ge4)=p\,y^3=\frac12\cdot\frac{8}{27}=\frac{4}{27}\approx0.15 .
+\]
+With only the strengths, the link probability is $\avg{w}/(1+\avg{w})=\frac{3/2}{5/2}=\frac35$. The expected degree is $4\cdot\frac35=2.4$ instead of 2.
+\end{solution}
+
+\begin{solution}{ex:ch05-limits}
+(a) With $x=1$ the denominator of $p_{ij}$ is $1-y+y=1$, so $p_{ij}=y$. The distribution becomes $q(0)=1-y$ and $q(w)=y(1-y)y^{w-1}=(1-y)y^w$ for $w\geq1$. This is \cref{eq:ch05-strengths-only}.
+
+(b) The point $\alpha=0$ is the maximum if the derivatives of $\Lik$ are zero there. For the $\beta_i$ this means that the strengths are reproduced by the model with only the strengths. For the $\alpha_i$ it means $\avg{k_i}=\obs{k}_i$ in that same model. So $x_i=1$ for all $i$ if the observed degrees are exactly those that the strengths alone predict. In that case the degrees contain no additional information. The more the $x_i$ differ from 1, the more information the degrees add.
+
+(c) Now $s_i=k_i$ for all $i$, and the second equation of \cref{eq:ch05-system} can only equal the first one if $y_iy_j\to0$ for all pairs. The model becomes the UBCM, with parameters $x_iy_i$. We have $\beta_i\to\infty$ and $\alpha_i\to-\infty$, while $\alpha_i+\beta_i$ converges to the parameter $\theta_i$ of the UBCM (if the UBCM has a finite solution).
+\end{solution}
+
+\begin{solution}{ex:ch05-memory}
+From \cref{eq:ch05-tail}, for $m\ge1$,
+\[
+  \Prob(w\ge m+n\mid w\ge m)=\frac{\Prob(w\ge m+n)}{\Prob(w\ge m)}=\frac{p\,y^{m+n-1}}{p\,y^{m-1}}=y^n .
+\]
+The answer does not depend on $m$. A pair with 30 episodes gets another one with the same probability as a pair with 1 episode. The geometric distribution has no memory.
+
+For grooming this is probably not realistic. Monkeys that often groomed each other are more likely to do so again. But a null model is not meant to be realistic. It is the distribution that follows from the degrees and strengths without any further assumption. If weights in the data are more extreme than the model allows, then this is a finding: something beyond degrees and strengths plays a role.
+\end{solution}
+
+\begin{solution}{ex:ch05-cumulants}
+Let $u=e^{-a}/(e^b-1)=xy/(1-y)$, so that $\ln Z_{ij}=\ln(1+u)$ and $p_{ij}=u/(1+u)$. First, $\partial u/\partial a=-u$ and
+\[
+  \frac{\partial u}{\partial b}=-\frac{e^{-a}e^b}{(e^b-1)^2}=-u\,\frac{e^b}{e^b-1}=-\frac{u}{1-y}.
+\]
+The means are minus the first derivatives:
+\[
+  \avg{a_{ij}}=-\frac{\partial\ln Z_{ij}}{\partial a}=\frac{u}{1+u}=p_{ij},\qquad
+  \avg{w_{ij}}=-\frac{\partial\ln Z_{ij}}{\partial b}=\frac{u}{1+u}\cdot\frac{1}{1-y}=\frac{p_{ij}}{1-y}.
+\]
+The covariances are the second derivatives, i.e.\ minus the derivatives of the means. From $p=u/(1+u)$ it follows that $\partial p/\partial a=-p(1-p)$ and $\partial p/\partial b=-p(1-p)/(1-y)$. Therefore
+\[
+  \Cov[a_{ij},w_{ij}]=-\frac{\partial}{\partial a}\,\frac{p}{1-y}=\frac{p(1-p)}{1-y}=\avg{w_{ij}}(1-p).
+\]
+For the variance we also need the derivative of $1/(1-y)$ with $y=e^{-b}$. It is $-y/(1-y)^2$. Then
+\[
+  \Var[w_{ij}]=-\frac{\partial}{\partial b}\,\frac{p}{1-y}=\frac{p(1-p)}{(1-y)^2}+\frac{p\,y}{(1-y)^2}=\frac{p(1+y-p)}{(1-y)^2}.
+\]
+\end{solution}
+
+\begin{solution}{ex:ch05-finite}
+We use \cref{th:ch05-finite}. (a) No. The links 3--4 and 4--5 have weight 1, so node 4 has $s_4=k_4=2$. The parameters $\beta_4\to\infty$ and $\alpha_4\to-\infty$ diverge, with a finite sum. (b) Yes. The UBCM has a finite solution for the ring, and every node has at least one link of weight 2 or 3. The two links with weight 1 are not a problem, because their nodes also have a heavier link. (c) No. The centre has $k=N-1=4$, so condition (i) fails. The probability of the links of the centre goes to 1 and the probability of a link between two leaves goes to 0. So $\alpha\to-\infty$ for the centre and $\alpha\to+\infty$ for the leaves. The products $y_iy_j$ for the centre and a leaf converge to $4/5$, which gives the weight $1/(1-4/5)=5$.
+\end{solution}
+
+\begin{solution}{ex:ch05-unit}
+All pairs are equal by symmetry. The expected weight of a pair is $cs/(N-1)$. With only the strengths, \cref{eq:ch05-strengths-only} gives
+\[
+  p(c)=\frac{cs/(N-1)}{1+cs/(N-1)}=\frac{cs}{N-1+cs}\ \longrightarrow\ 1 .
+\]
+In the UECM, $p=k/(N-1)$ for every $c$, because the degree does not change. The average weight of a link is $1/(1-y)=cs/k$. The relative variance is, by \cref{eq:ch05-relative},
+\[
+  y(c)=1-\frac{k}{cs}\ \longrightarrow\ 1 .
+\]
+So the UECM solves one of the two problems. The number of links does not depend on the unit, but the variability of the weights does. For large $c$ it no longer changes: the weight, divided by its mean, then has an exponential distribution with mean 1. This is the distribution that \cref{ch:continuous-weights} uses from the start.
+\end{solution}
+
+\begin{solution}{ex:ch05-sparse}
+The expected density of 99\,\% is a property of the null model and of the unit, and tells little about trade. With only the strengths as constraints, a pair is linked with probability $\avg{w}/(1+\avg{w})$. If trade is measured in thousands of euros, all expected weights are large numbers, and all probabilities are close to 1. In millions of euros the expected density would be lower. A conclusion that depends on the unit is not a conclusion about trade.
+
+What to do: keep the degrees as well as the strengths. Then the number of partners of each country is taken as given, and the question about the density disappears, because the null model reproduces it. Because money is a measured amount, the continuous models of \cref{ch:continuous-weights} are the natural choice. If the density itself is the question, one needs information about the reasons for a link, for example distance and size, and a model with these variables. A null model with local constraints cannot answer it.
+\end{solution}
+
+\begin{solution}{ex:ch05-cov}
+(a) $k_i=\sum_ja_{ij}$ and $s_i=\sum_lw_{il}$. The covariance is bilinear, so $\Cov[k_i,s_i]=\sum_j\sum_l\Cov[a_{ij},w_{il}]$. Different pairs are independent, so only the terms with $l=j$ remain, and these are given in \cref{eq:uecm-moments}.
+
+(b) and (c):
+\begin{jl}
+set_Ĝ!(m); set_Ŵ!(m); set_σ!(m); set_σʷ!(m)
+c = sum(m.Ŵ[1, :] .* (1 .- m.Ĝ[1, :]))
+c / sqrt(sum(abs2, m.σ[1, :]) * sum(abs2, m.σʷ[1, :]))
+
+using Statistics
+S = rand(m, 20_000)
+cor([degree(g, 1) for g in S], [strength(g)[1] for g in S])
+\end{jl}
+The formula gives $\val{ch05:cor-ks}$. The sample gives the same value up to a sampling error of about $0.01$. The standard deviation of the degree of monkey 1 is $\val{ch05:sd-k1}$ and that of its strength is $\val{ch05:sd-s1}$, with an observed strength of $\val{ch05:s1}$.
+
+(d) The model is canonical: only the averages over the ensemble equal the observed values (\cref{sec:micro-canonical}). In a single sample, monkey 1 can have more or fewer partners. The strength varies much more than the degree, because the weight of a single link has a standard deviation that is about as large as its mean.
+\end{solution}
+
+\begin{solution}{ex:ch05-tests}
+With \code{x} and \code{y} as in the box of \cref{sec:ch05-fit}:
+\begin{jl}
+function tail(x, y, i, j, w)
+    w == 0 && return 1.0
+    yy = y[i] * y[j]; xx = x[i] * x[j]
+    return xx * yy / (1 - yy + xx * yy) * yy^(w - 1)
+end
+# largest attainable tail probability that is at most a
+function attained(x, y, i, j, a)
+    w = 1
+    while tail(x, y, i, j, w) > a; w += 1; end
+    return tail(x, y, i, j, w)
+end
+W = Graphs.weights(G); N = nv(G)
+pairs = [(i, j) for i in 1:N for j in i+1:N]
+count(p -> tail(x, y, p..., W[p...]) <= 0.05, pairs)
+sum(p -> attained(x, y, p..., 0.05), pairs)
+\end{jl}
+There are $\val{ch05:n-below}$ pairs with a tail probability of at most $0.05$. For one pair, the probability of such a result under the model is not exactly $0.05$, because a weight is an integer. It is the largest attainable tail probability that does not exceed $0.05$. The sum over all pairs is the expected number, $\val{ch05:n-below-expected}$. So the number of ``unusually strong'' relations is what the model predicts. The degrees and strengths of the monkeys explain the distribution of the weights well, and there is no sign of special relations in the weights without directions.
+
+One remark: the parameters are estimated from the same network, so the model is somewhat closer to the data than a model with known parameters would be. The expected number is therefore an approximation.
+\end{solution}

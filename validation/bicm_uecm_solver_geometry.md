@@ -144,9 +144,10 @@ UBCM. A user who sees a UECM fit with all-huge β should read it as "your weight
 
 ### 2.4 `:Newton` and the feasibility barrier
 
-The UECM likelihood is defined only on the open box `βᵢ > 0` (see
-[`decm_solver_geometry.md` §3](decm_solver_geometry.md) for why the diagonal self-pair term makes the
-domain exactly a box here, unlike the DECM). Since v0.7.1 the **first-order** methods carry that box via
+The UECM likelihood is defined where `βᵢ + βⱼ > 0` for all pairs of nodes. For a class with at least two nodes this
+includes the pair of two equal nodes, so `βᵢ > 0`. A class with a single node can have a negative `βᵢ`. (Before v0.8.0, this
+note and the code used the box `βᵢ > 0` for all classes, which was too tight: see
+[`uecm_decm_fixedpoint.md` §6](uecm_decm_fixedpoint.md).) Since v0.7.1 the **first-order** methods carry that box via
 `Fminbox`, which keeps every iterate feasible.
 
 `Fminbox` does not accept `Newton`, so `:Newton` is the one UECM method solving the box-constrained

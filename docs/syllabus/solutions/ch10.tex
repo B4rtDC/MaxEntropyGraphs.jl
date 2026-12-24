@@ -1,0 +1,76 @@
+\section*{\Cref{ch:significance}}
+
+\begin{solution}{ex:ch10-rare}
+(a) The mean is $\pi$ and the variance is $\pi(1-\pi)$, so for one occurrence $z=(1-\pi)/\sqrt{\pi(1-\pi)}=\sqrt{(1-\pi)/\pi}$.
+(b) Solving for $\pi$ gives $\pi=1/(1+z^2)$. For $z=3$ this is $\frac1{10}$, for $z=5$ it is $\frac1{26}=0.038$. The normal distribution gives \val{ch10:normal-three} and about $3\cdot10^{-7}$. The second value is wrong by a factor of 100\,000.
+(c) In a sparse network $M_{13}$ is a pattern that almost never occurs more than once. A single one with $z=3$ then only has a probability of 10\,\% or less, which is weak evidence. For such patterns the probability $\pi$ itself is the p-value, and no z-score is needed.
+\end{solution}
+
+\begin{solution}{ex:ch10-byhand}
+After the first club $\pi=(\frac12,\frac12)$. After the second $\pi=(\frac14,\frac12,\frac14)$. After the third
+\[
+  \pi=\Bigl(\tfrac14\cdot\tfrac34,\;\tfrac12\cdot\tfrac34+\tfrac14\cdot\tfrac14,\;\tfrac14\cdot\tfrac34+\tfrac12\cdot\tfrac14,\;\tfrac14\cdot\tfrac14\Bigr)=\tfrac1{16}(3,\,7,\,5,\,1).
+\]
+The mean is $\frac12+\frac12+\frac14=\frac54$ and the variance $\frac14+\frac14+\frac3{16}=\frac{11}{16}$. For two shared clubs $p=\frac5{16}+\frac1{16}=\frac38=0.375$. The Poisson distribution with mean 1.25 gives \val{ch10:ex-poisson2}. The bound is $\frac14+\frac14+\frac1{16}=0.56$, so the approximation could have been much worse. Here the Poisson value is smaller than the exact one. This is possible because $2<\lambda+1=2.25$: the rule that the Poisson tail is larger only holds further out. For three clubs the exact p-value is $\frac1{16}=0.0625$ and the Poisson value \val{ch10:ex-poisson3}. Neither is below 0.05. Not even a complete overlap is significant, so this test cannot find anything.
+\end{solution}
+
+\begin{solution}{ex:ch10-eight}
+\emph{Bonferroni:} $0.05/8=0.00625$, so only the first is rejected.
+\emph{BH:} the thresholds $0.05\,r/8$ are 0.00625, 0.0125, 0.01875, 0.025, 0.03125, 0.0375, 0.04375 and 0.05. The largest rank with $p_{(r)}$ below its threshold is $r=4$ ($0.019\leq0.025$), and the fifth just fails ($0.032>0.03125$). Four hypotheses are rejected.
+\emph{BY:} $1+\frac12+\dots+\frac18=2.72$. The first two thresholds are 0.0023 and 0.0046, and the others are also below the p-values. Only the first hypothesis is rejected.
+
+Adjusted p-values: the values $8p_{(r)}/r$ are 0.004, 0.036, 0.0347, 0.038, 0.0512, 0.267, 0.571 and 0.9. Each is replaced by the smallest value at its own or a later rank: 0.004, 0.0347, 0.0347, 0.038, 0.0512, 0.267, 0.571, 0.9.
+
+Without the last three tests $m=5$ and the thresholds are 0.01, 0.02, 0.03, 0.04 and 0.05. All five hypotheses are rejected. The fifth test became ``significant'' because three others failed and were removed. The choice of the pool then depends on the results, and \cref{th:ch10-bh} no longer applies. It is the same mistake as in \cref{ex:ch10-noise}. A selection is only allowed if it is made before looking at the p-values.
+\end{solution}
+
+\begin{solution}{ex:ch10-samples}
+(a) $\hat p=(0+1)/(999+1)=0.001$. This is the smallest value that 999 samples can give. Report $\hat p=0.001$ together with the number of samples. The true p-value can be somewhat larger: with 0 of 999 samples in the tail we can only say that it is probably below 0.003.
+(b) The threshold is $0.05/105$. From $1/(n+1)\leq0.05/105$ we get $n\geq2099$.
+(c) $\sqrt{0.01\cdot0.99/1000}=0.0031$, which is about 31\,\% of $p$. There are only about 10 samples in the tail.
+(d) The observed network is itself possible under the null hypothesis, so the probability cannot be zero. The estimate should be $1/501=0.002$. With 500 samples it is not possible to say more than that $p$ is probably below 0.006.
+\end{solution}
+
+\begin{solution}{ex:ch10-functions}
+(a) The number of links is $X=\frac12\sum_ik_i$, a function of the constraints. The fit makes $\avg X=\obs X$, so $z=0$ for each network. The constraints explain all of the variance: $R^2=1$, and the z-scores have standard deviation $\sqrt{1-R^2}=0$.
+(b) $\Var[X]=2\Var[k_1]$, and the constraints explain the part $k_1$, so $R^2=\frac12$. The standard deviation of $z$ is $\sqrt{1/2}=0.71$. The limits for a test at 5\,\% are $\pm1.96\cdot0.71=\pm1.39$ and not $\pm1.96$. A z-score of 1.5 is already significant.
+(c) Metrics that depend little on the constraints. For them $R^2$ is small. If the shift of the z-scores is small as well, the standard test is almost correct. This must be checked: for $M_9$ in the food web $R^2$ is only \val{ch10:M9-R2}, but the correction changes the p-value from \val{ch10:M9-psample} to \val{ch10:M9-refit-p}. If $R^2$ is close to 1, the metric mostly repeats the constraints. It can still be tested, but only with the correction, and what is tested is the small part that the constraints leave free.
+\end{solution}
+
+\begin{solution}{ex:ch10-allnull}
+If all null hypotheses are true, every rejection is false: $F=R$. So $F/\max(R,1)$ is 1 if $R\geq1$ and 0 if $R=0$. Its average is $\Prob(R\geq1)=\Prob(F\geq1)$, the family-wise error rate.
+
+For uniform p-values, $\Prob(p_i\leq t)=t$, and the inequality in the proof of \cref{th:ch10-bh} becomes an equality. With $m_0=m$ the false discovery rate is $\alpha$. So BH rejects at least one hypothesis with probability exactly $\alpha$.
+
+For $m=2$, BH rejects something if both p-values are at most $\alpha$, or if at least one is at most $\alpha/2$. In the unit square the first region is a square with area $\alpha^2$. The second is an L-shaped strip along two sides with area $1-(1-\alpha/2)^2=\alpha-\alpha^2/4$. They overlap in the first square without the points for which both are above $\alpha/2$, an area of $\alpha^2-\alpha^2/4$. The union has area $\alpha^2+\alpha-\frac{\alpha^2}4-\frac{3\alpha^2}4=\alpha$.
+\end{solution}
+
+\begin{solution}{ex:ch10-review}
+\begin{enumerate}
+  \item \emph{The standard deviation is too small.} The first-order value is a lower bound (\cref{cor:ch08-bound}). With the exact one, $z$ changes from \val{ch10:M12-zdelta} to \val{ch10:M12-z} for $M_{12}$, and from \val{ch10:M9-zdelta} to \val{ch10:M9-z} for $M_9$.
+  \item \emph{The normal distribution does not apply.} $M_{12}$ is expected about once, and its distribution is skewed. In samples from the null model $p=\val{ch10:M12-psample}$, and not below $10^{-6}$. For $M_9$ it is \val{ch10:M9-psample}.
+  \item \emph{The parameters were fitted.} This is not mentioned. The correction works in favour of the authors for both motifs: $p=\val{ch10:M12-refit-p}$ for $M_{12}$ (\cref{tab:ch10-back}) and $p=\val{ch10:M9-refit-p}$ for $M_9$.
+  \item \emph{There were 13 tests.} The p-values must be corrected for this.
+  \item \emph{The null model is not described.} A configuration model with in- and out-degrees does not preserve the number of reciprocated pairs, and $M_{12}$ contains two of them. Under the RBCM, $z=\val{ch10:rbcm-M12-z}$.
+  \item \emph{The conclusion is about causes.} A deviation from a null model does not show that evolution selects for anything. No effect size is given either.
+\end{enumerate}
+A better paragraph: ``We compared the counts of the 13 motifs with a maximum-entropy model that preserves the in- and out-degrees (DBCM), with exact means and standard deviations. $M_{12}$ occurs \val{ch10:M12-obs} times, where $\val{ch10:M12-mean}\pm\val{ch10:M12-sigma}$ are expected ($p$ between 0.01 and 0.02 with a parametric bootstrap and a Bonferroni correction for 13 motifs). $M_9$ does not occur, where $\val{ch10:M9-mean}\pm\val{ch10:M9-sigma}$ are expected. With the same method $p$ is between 0.02 and 0.05. This is so close to the limit of 0.05 that we do not draw a conclusion from it. If the number of reciprocated links of each node is preserved as well (RBCM), $M_{12}$ is no longer unusual. Its high count can thus be traced back to the two pools of particulate organic carbon: each reciprocated pair contains one of them.''
+\end{solution}
+
+\begin{solution}{ex:ch10-julia}
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: rem_edge!
+G = chesapeakebay(); rem_edge!(G, 19, 19)
+m = RBCM(G); solve_model!(m)
+S = rand(m, 10_000)
+for M in (M9, M12)
+    x = M(G); y = [M(g) for g in S]
+    high = (count(>=(x), y) + 1) / (length(y) + 1)
+    low  = (count(<=(x), y) + 1) / (length(y) + 1)
+    println(M, " ", metric_mean(m, M), " ", metric_zscore(m, M, method=:exact),
+            " ", min(1, 2high, 2low))
+end
+\end{jl}
+The model expects \val{ch10:rbcm-M9-mean} occurrences of $M_9$ ($z=\val{ch10:rbcm-M9-z}$, $p=\val{ch10:rbcm-M9-p}$) and \val{ch10:rbcm-M12-mean} of $M_{12}$ ($z=\val{ch10:rbcm-M12-z}$, $p=\val{ch10:rbcm-M12-p}$). The digits of $p$ vary a little with the random numbers. Under the DBCM, $M_{12}$ was expected \val{ch10:M12-mean} times. The RBCM expects more than three times as many, because it knows which nodes have reciprocated links. The high count of $M_{12}$ is therefore a property of the dyads: all reciprocated links belong to two nodes, the pools of organic carbon in the water and in the sediment. There is no evidence for a preference at the level of triples. For $M_9$ the RBCM changes little. The motif contains three one-way links, and most links of this food web are one-way in both models.
+\end{solution}

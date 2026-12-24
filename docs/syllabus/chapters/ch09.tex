@@ -1,0 +1,363 @@
+\chapter{Exact variance of motifs, and large networks}\label{ch:motifs}
+
+\begin{goals}
+\begin{itemize}
+  \item write a motif count as a sum of indicators over triples of nodes;
+  \item state and prove the formula for the exact variance of such a count, and explain why it works for three nodes;
+  \item compute the exact variance of triangles and of a directed motif by hand for a small network;
+  \item explain how the exact standard deviation changes the z-score of a motif, and what a z-score alone cannot tell;
+  \item compute the same numbers for networks with many thousands of nodes, by adding over classes of nodes instead of nodes.
+\end{itemize}
+\end{goals}
+
+The food web of the Chesapeake Bay has \val{ch09:fw-N} nodes, such as species, groups of species and pools of organic carbon, and \val{ch09:fw-L} directed links. It does not contain a single cycle $i\to j\to k\to i$ in which all three links go one way only. Is that remarkable? Under the DBCM we expect \val{ch09:fw-M9-triples} such cycles. In the count of the package this is $\avg{M_9}=\val{ch09:fw-M9-mean}$, because each cycle is counted three times. The first-order standard deviation is $\sigd=\val{ch09:fw-M9-sd1}$, and the z-score is $\val{ch09:fw-M9-z1}$. This looks like a finding: something in the ecosystem prevents cycles.
+
+\Cref{ch:variance} gives a reason for doubt. The first-order standard deviation is a lower bound, and it is poor for patterns with small probabilities. In this chapter we calculate the exact standard deviation. It is \val{ch09:fw-M9-sd}, more than twice as large, and the z-score becomes $\val{ch09:fw-M9-z}$. The z-score is now inside the usual limits of $\pm2$. Judged by this number alone, the evidence is weak. (This is not yet the final answer. A z-score ignores that the parameters were fitted to the same network. \Cref{sec:ch10-fitted} explains the correction, and \cref{ex:ch10-food} shows that it matters for $M_9$: after the correction, the absence of cycles is unusual again.)
+
+There is a second question. The food web is small. A social network can have $100\,000$ nodes. Its matrix of link probabilities has $10^{10}$ entries, which take 80~GB of memory, and it has more than $10^{14}$ groups of three nodes. The second part of the chapter shows how the same exact numbers can be computed without this matrix, in a fraction of a second.
+
+\section{Counting patterns in triples}\label{sec:ch09-indicators}
+A \emph{dyad} is a pair of nodes with its links, as before. We write $s_d$ for the state of the dyad $d$. In an undirected network the states are ``link'' and ``no link''. In a directed network they are $\ro$, $\ri$, $\rr$ and $\rn$. In all models of this syllabus the dyads are independent.
+
+A \emph{triple} $t=\{i,j,k\}$ is a set of three different nodes. It contains three dyads: $\{i,j\}$, $\{j,k\}$ and $\{k,i\}$. For a given pattern, the indicator $I_t$ is $1$ if the triple shows the pattern and $0$ if not. It is a function of the states of the three dyads and of nothing else. The number of times that the pattern occurs is
+\begin{equation}\label{eq:ch09-count}
+  X=\sum_tI_t ,
+\end{equation}
+a sum over the $N(N-1)(N-2)/6$ triples.
+
+The expected value is easy: $\avg{X}=\sum_t\pi_t$, where $\pi_t=\avg{I_t}$ is the probability that the triple shows the pattern. This is a product of three state probabilities, or a sum of a few such products. The variance is more difficult, because the indicators are not independent. If two triples have a dyad in common, then a link in this dyad helps both of them. We have
+\begin{equation}\label{eq:ch09-naive}
+  \Var[X]=\sum_t\Var[I_t]+\sum_{t\neq t'}\Cov[I_t,I_{t'}],
+\end{equation}
+where the second sum runs over all ordered pairs of different triples. Written in this way the formula is not useful for computation: there are about $N^6/36$ pairs of triples, and about $N^4/2$ of them have a dyad in common.
+
+The following observation makes the problem simple. \emph{Two different triples have at most two nodes in common, so they share one dyad or none} (\cref{fig:ch09-overlap}). For patterns of four nodes this is not true. Two different sets of four nodes can share three nodes, and then they share three dyads.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={font=\small},
+  dot/.style={circle,draw=black,fill=white,inner sep=1.7pt,line width=0.6pt},
+  one/.style={main,line width=0.9pt},two/.style={alert,line width=0.9pt,densely dashed},both/.style={black,line width=2.6pt,line join=round}]
+  \begin{scope}
+    \coordinate (a) at (0,0.8); \coordinate (b) at (0,-0.8); \coordinate (c) at (1.1,0); \coordinate (d) at (2.2,0.8); \coordinate (e) at (2.2,-0.8);
+    \draw[one] (a)--(b)--(c)--cycle; \draw[two] (c)--(d)--(e)--cycle;
+    \foreach \v in {a,b,c,d,e}\node[dot] at (\v) {};
+    \node[align=center] at (1.1,-1.6) {one common node:\\ no common dyad};
+  \end{scope}
+  \begin{scope}[xshift=5cm]
+    \coordinate (a) at (0,0); \coordinate (b) at (1.1,0.9); \coordinate (c) at (1.1,-0.9); \coordinate (d) at (2.2,0);
+    \draw[one] (a)--(b) (a)--(c); \draw[two] (d)--(b) (d)--(c); \draw[both] (b)--(c);
+    \foreach \v in {a,b,c,d}\node[dot] at (\v) {};
+    \node[align=center] at (1.1,-1.6) {two common nodes:\\ one common dyad};
+  \end{scope}
+  \begin{scope}[xshift=10cm]
+    \coordinate (a) at (0,0); \coordinate (b) at (1.3,1); \coordinate (c) at (1.3,-1); \coordinate (e) at (1.9,0); \coordinate (d) at (3.2,0);
+    \draw[one] (a)--(b) (a)--(c) (a)--(e); \draw[two] (d)--(b) (d)--(c) (d)--(e); \draw[both] (b)--(c)--(e)--cycle;
+    \foreach \v in {a,b,c,d,e}\node[dot] at (\v) {};
+    \node[align=center] at (1.6,-1.6) {sets of four nodes:\\ up to three common dyads};
+  \end{scope}
+\end{tikzpicture}
+\caption{Dyads of two overlapping sets of nodes. Solid thin lines belong to the first set, dashed lines to the second set, and thick lines to both. Two sets of three nodes share at most one dyad.}
+\label{fig:ch09-overlap}
+\end{figure}
+
+\section{The exact variance}\label{sec:ch09-theorem}
+We need the effect of one dyad, first on one triple and then on the total count. For a dyad $d$ in the triple $t$, let
+\begin{equation*}
+  h_{t,d}(s)=\avg{I_t\mid s_d=s}
+\end{equation*}
+be the probability that $t$ shows the pattern if $d$ is in the state $s$. For the total count, let $h_d(s)=\avg{X\mid s_d=s}$, as in \cref{eq:ch08-gd}. A triple that does not contain $d$ does not depend on $s_d$, so
+\begin{equation}\label{eq:ch09-hd}
+  h_d(s)=\sum_{t\ni d}h_{t,d}(s)+\text{constant},
+\end{equation}
+where $t\ni d$ means that the sum runs over the triples that contain $d$.
+
+\begin{theorem}[Exact variance of a count over triples]\label{th:motif-variance}
+Let the dyads be independent, and let $X=\sum_tI_t$, where each $I_t$ is a function with finite variance of the states of the three dyads of $t$. Then
+\begin{equation}\label{eq:ch09-variance}
+  \Var[X]={\underbrace{\sum_d\Var[h_d(s_d)]}_{\text{first order}}}+\sum_t\underbrace{\Bigl(\Var[I_t]-\sum_{d\in t}\Var[h_{t,d}(s_d)]\Bigr)}_{r_t\,\ge\,0} .
+\end{equation}
+\end{theorem}
+\begin{proof}
+\emph{Step 1: two triples.} If $t$ and $t'$ have no dyad in common, $I_t$ and $I_{t'}$ are independent and their covariance is zero. Otherwise they have exactly one dyad $d$ in common. If the state of $d$ is given, $I_t$ and $I_{t'}$ depend on different dyads, so they are independent. Therefore
+\begin{equation*}
+  \avg{I_tI_{t'}}=\sum_sp_d(s)\,h_{t,d}(s)\,h_{t',d}(s),\qquad\text{so}\qquad \Cov[I_t,I_{t'}]=\Cov[h_{t,d}(s_d),h_{t',d}(s_d)].
+\end{equation*}
+
+\emph{Step 2: one dyad.} From \eqref{eq:ch09-hd}, the variance of $h_d$ is the sum over all pairs of triples that contain $d$:
+\begin{equation*}
+  \Var[h_d(s_d)]=\sum_{t\ni d}\Var[h_{t,d}(s_d)]+\sum_{\substack{t\neq t'\\ t,t'\ni d}}\Cov[h_{t,d}(s_d),h_{t',d}(s_d)] .
+\end{equation*}
+
+\emph{Step 3: add over the dyads.} Each pair of different triples with a common dyad occurs for exactly one $d$, because it shares only one. By step 1, the double sum over $d$ and over pairs is therefore equal to $\sum_{t\neq t'}\Cov[I_t,I_{t'}]$. This gives
+\begin{equation*}
+  \sum_{t\neq t'}\Cov[I_t,I_{t'}]=\sum_d\Var[h_d(s_d)]-\sum_t\sum_{d\in t}\Var[h_{t,d}(s_d)] .
+\end{equation*}
+Insert this in \eqref{eq:ch09-naive} to obtain \eqref{eq:ch09-variance}.
+
+\emph{Step 4: the sign.} \Cref{th:ch08-projection}, applied to the metric $I_t$, says that $\Var[I_t]\ge\sum_{d\in t}\Var[h_{t,d}(s_d)]$. So $r_t\ge0$.
+\end{proof}
+
+In words: the first sum is the first-order variance of \cref{eq:ch08-states}. What the first order misses is a sum of non-negative contributions, one for each triple. A contribution $r_t$ is the part of the variance of $I_t$ that cannot be explained by looking at one dyad at a time. There are no contributions of pairs of triples, because all that two triples have in common is a single dyad, and the first order handles single dyads completely.
+
+For an indicator, $I_t^2=I_t$, so $\Var[I_t]=\pi_t-\pi_t^2$. Since the average of $h_{t,d}(s_d)$ is $\pi_t$,
+\begin{equation}\label{eq:ch09-rest}
+  r_t=\pi_t(1-\pi_t)-\sum_{d\in t}\Bigl(\sum_sp_d(s)\,h_{t,d}(s)^2-\pi_t^2\Bigr).
+\end{equation}
+All terms of \eqref{eq:ch09-variance} can be computed with one loop over the triples. The cost is of order $N^3$, the same as for the expected value.
+
+\begin{remark}
+The theorem does not require that $I_t$ is $0$ or $1$. It also holds for the weight of a triangle, $w_{ij}w_{jk}w_{ki}$, if the ``state'' of a dyad includes its weight. It holds for wedges, where $I_t$ is the number of wedges in the triple ($0$, $1$ or $3$), see \cref{ex:ch09-wedges}. And it holds for the number of common neighbours in a bipartite network. Three nodes are essential, and so are independent dyads.
+\end{remark}
+
+\section{Triangles in an undirected network}\label{sec:ch09-triangles}
+Let $v_{ij}=p_{ij}(1-p_{ij})$ be the variance of $a_{ij}$. For the triangle $I_t=a_{ij}a_{jk}a_{ki}$, the function $h_{t,\{i,j\}}$ is $p_{jk}p_{ki}$ if $i$ and $j$ are linked and $0$ if not. The effect of the dyad $\{i,j\}$ on the total count is the expected number of common neighbours, $D_{ij}=\sum_{k\neq i,j}p_{ik}p_{kj}$, as in \cref{ex:ch08-triangles}. The terms $r_t$ follow from the expansion of \cref{ex:ch08-one-triangle}, now with three different probabilities. The products of two and three deviations remain:
+\begin{equation}\label{eq:ch09-triangles}
+  \Var[T]=\sum_{i<j}v_{ij}D_{ij}^2+\sum_{i<j<k}\bigl(v_{ij}v_{jk}p_{ik}^2+v_{jk}v_{ik}p_{ij}^2+v_{ij}v_{ik}p_{jk}^2+v_{ij}v_{jk}v_{ik}\bigr).
+\end{equation}
+
+\begin{example}[The ring of five nodes]\label{ex:ch09-ring}
+In the ring of \cref{ex:ch08-ring} all probabilities are $\tfrac12$ and all $v_{ij}=\tfrac14$. The first sum is $10\cdot\tfrac14\cdot\bigl(\tfrac34\bigr)^2=\tfrac{45}{32}$. In the second sum each triple gives $3\cdot\tfrac1{16}\cdot\tfrac14+\tfrac1{64}=\tfrac1{16}$, and there are 10 triples. So
+\begin{equation*}
+  \Var[T]=\tfrac{45}{32}+\tfrac{10}{16}=\tfrac{65}{32}=2.031,\qquad \sigma[T]=1.425 .
+\end{equation*}
+In this example we can check the result. A computer can list all 1024 networks, count the triangles in each of them, and compute the variance of these 1024 numbers. The result is also $\tfrac{65}{32}$. The z-score of the ring is $-1.25/1.425=-0.88$, against $-1.05$ in the first order.
+\end{example}
+
+For the karate club, $\sigma[T]=\val{ch09:karate-sd}$ against $\sigd[T]=\val{ch09:karate-sd1}$.
+
+\section{The thirteen directed motifs}\label{sec:ch09-motifs}
+In a directed network a pattern is a set of allowed states of the three dyads. We describe the state of $(i,j)$ as seen from $i$, that of $(j,k)$ as seen from $j$, and that of $(k,i)$ as seen from $k$. The cycle $M_9$ is the combination $(\ro,\ro,\ro)$. The same three nodes can also form the cycle in the opposite direction, which is the combination $(\ri,\ri,\ri)$. Both count, so
+\begin{equation*}
+  \pi_t=p^{\ro}_{ij}\,p^{\ro}_{jk}\,p^{\ro}_{ki}+p^{\ri}_{ij}\,p^{\ri}_{jk}\,p^{\ri}_{ki}.
+\end{equation*}
+In the same way, each of the 13 motifs of \cref{fig:motifs} is a set of $c_m$ combinations. The motif $M_5$, three one-way links that do not form a cycle, has six of them, one for each order of the three nodes. The fully reciprocated triangle $M_{13}$ has only one.
+
+\paragraph{How often a triple is counted.} The package defines a motif count as a sum over \emph{ordered} triples $(i,j,k)$, as in~\cite{squartini2011analytical}. Three nodes can be ordered in six ways. A triple that shows the motif is counted $6/c_m$ times: three times for $M_9$, once for $M_5$ and six times for $M_{13}$ (\cref{sec:metrics}). The expected value and the standard deviation contain the same factor $6/c_m$, so it cancels in a z-score. It does not cancel if you compare the counts of two different motifs.
+
+\paragraph{The functions $h$.} To apply \cref{th:motif-variance} we fix the state of one dyad and add the probabilities of the combinations that remain. For $M_9$ and the dyad $\{i,j\}$,
+\begin{equation*}
+  h_{t,d}(\ro)=p^{\ro}_{jk}\,p^{\ro}_{ki},\qquad h_{t,d}(\ri)=p^{\ri}_{jk}\,p^{\ri}_{ki},\qquad h_{t,d}(\rr)=h_{t,d}(\rn)=0 .
+\end{equation*}
+A sum over $k$ gives $h_d$, up to a constant. \Cref{eq:ch09-rest} gives $r_t$. The state probabilities follow from the model. With independent directions, $p^{\ro}_{ij}=p_{ij}(1-p_{ji})$ and $p^{\rr}_{ij}=p_{ij}p_{ji}$. In the RBCM they are given by \cref{eq:rbcm-states}. The rest of the calculation is the same.
+
+\begin{example}[The directed ring of three nodes]\label{ex:ch09-ring3}
+The observed network is $1\to2\to3\to1$. Every node has out-degree and in-degree~1. By symmetry, the DBCM gives the probability $\tfrac12$ to each of the six possible links. Then each dyad has the four states with probability $\tfrac14$, and all $4^3=64$ networks are equally likely.
+
+There is one triple, and $\pi=\tfrac2{64}=\tfrac1{32}$. The exact variance of the indicator is $\pi(1-\pi)=\tfrac{31}{1024}$.
+
+If one dyad is in the state $\ro$, the other two must also be in the state $\ro$, which has the probability $\tfrac1{16}$. The same holds for $\ri$. So $h$ takes the values $\tfrac1{16},\tfrac1{16},0,0$, with average $\tfrac1{32}$ and variance $\tfrac12\cdot\tfrac1{256}-\tfrac1{1024}=\tfrac1{1024}$. The three dyads together give $\tfrac3{1024}$. The first order contains less than 10\,\% of the variance.
+
+If we linearise in the entries $a_{ij}$ (\cref{eq:delta-method}), the result is worse: $\sigd=0$. The link $1\to2$ helps the cycle in one direction and prevents the cycle in the other direction. At $p=\tfrac12$ the two effects cancel, and all derivatives are zero. A z-score based on $\sigd$ is not even defined here.
+\end{example}
+
+\begin{example}[Motifs in the food web]\label{ex:ch09-foodweb}
+\Cref{tab:ch09-foodweb,fig:ch09-z} show the results for the food web of the Chesapeake Bay under the DBCM. The expected values are exact. The first-order values are those of \code{σₓ}, with the entries $a_{ij}$ as variables.
+
+The gap between $\sigd$ and $\sigma$ differs from motif to motif. For $M_4$, two links that point to the same node, the two values are almost equal. A link is part of \val{ch09:fw-M4-perlink} such patterns on average, so the effect of single links dominates. A link is part of only \val{ch09:fw-M9-perlink} cycles $M_9$ on average. The count of the cycles depends on whether three links are present together, and the first order cannot describe that. The first order in the states of the dyads gives \val{ch09:fw-M9-sd-states}, which is better than \val{ch09:fw-M9-sd1} but still far from \val{ch09:fw-M9-sd}.
+
+Two motifs have a large first-order z-score. For the cycle $M_9$ it changes from $\val{ch09:fw-M9-z1}$ to $\val{ch09:fw-M9-z}$, which is inside the usual limits of $\pm2$. (\Cref{sec:ch10-fitted} explains why these limits are not reliable for a model that was fitted to the same network.) For $M_{12}$ it changes from \val{ch09:fw-M12-z1} to \val{ch09:fw-M12-z}. This motif remains the most unusual one. Its expected count is only \val{ch09:fw-M12-mean}, however, so its distribution is not close to normal, and a z-score alone does not settle the question. \Cref{ch:significance} explains what to do. \Cref{ch:binary} shows that $M_{12}$ is no longer unusual if the null model also fixes the reciprocated links of each node.
+\end{example}
+
+\begin{table}[ht]
+\centering
+\caption{The 13 motifs in the food web of the Chesapeake Bay under the DBCM. $z_{\Delta}$ and $z$ are the z-scores with the first-order and with the exact standard deviation. Counts are those of the package.}
+\label{tab:ch09-foodweb}
+\small
+\newcommand{\fwrow}[1]{$M_{#1}$ & \val{ch09:fw-M#1-obs} & \val{ch09:fw-M#1-mean} & \val{ch09:fw-M#1-sd1} & \val{ch09:fw-M#1-sd} & \val{ch09:fw-M#1-z1} & \val{ch09:fw-M#1-z} \\}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+motif & observed & expected & $\sigd$ & $\sigma$ & $z_{\Delta}$ & $z$ \\ \midrule
+\fwrow{1}\fwrow{2}\fwrow{3}\fwrow{4}\fwrow{5}\fwrow{6}\fwrow{7}\fwrow{8}\fwrow{9}\fwrow{10}\fwrow{11}\fwrow{12}\fwrow{13}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.86\textwidth,height=0.40\textwidth,xmin=0.3,xmax=13.7,ymin=-4,ymax=6,xtick={1,...,13},xticklabel={$M_{\pgfmathprintnumber{\tick}}$},
+  xticklabel style={font=\scriptsize},xlabel={motif},ylabel={z-score},legend style={at={(0.02,0.98)},anchor=north west},
+  extra y ticks={-2,0,2},extra y tick labels={},extra y tick style={grid=major,major grid style={gray!60,dashed}}]
+  \addplot[only marks,mark=o,mark size=2.6pt,alert,line width=0.9pt] table[x=motif,y=first]{generated/ch09-zscores.dat};
+  \addlegendentry{first order}
+  \addplot[only marks,mark=*,mark size=2.2pt,main] table[x=motif,y=exact]{generated/ch09-zscores.dat};
+  \addlegendentry{exact}
+\end{axis}
+\end{tikzpicture}
+\caption{The z-scores of \cref{tab:ch09-foodweb}. The dashed lines are at $-2$, $0$ and $2$. The exact values are always closer to zero. For $M_9$ and $M_{12}$ the difference is large.}
+\label{fig:ch09-z}
+\end{figure}
+
+\begin{remark}[A published result]\label{rem:ch09-published}
+A study of eight food webs with the RBCM as null model reports that a low number of cycles $M_9$ is the most common pattern across all webs~\cite{squartini2011analytical}. Its standard deviations are first-order values. We repeat the calculation for three of these webs. With exact values the result remains clear for Florida Bay (\val{ch09:florida-N} nodes, $z=\val{ch09:florida-M9-rbcm}$) and for Little Rock Lake (\val{ch09:littlerock-N} nodes, $z=\val{ch09:littlerock-M9-rbcm}$). For the Chesapeake Bay, $z$ changes from $\val{ch09:fw-M9-rbcm1}$ to $\val{ch09:fw-M9-rbcm}$. The exact standard deviation does not change the sign of a z-score. It shows which z-scores are far outside the usual limits and which are not. As in \cref{ex:ch09-foodweb}, these z-scores ignore that the parameters were fitted, so a value inside the limits does not prove that the pattern is absent by chance.
+\end{remark}
+
+\begin{pitfall}[one self-loop, thirteen standard deviations]
+The original data of this food web contain one self-loop: a node that feeds on itself. The models of this syllabus have no self-loops, and the usual matrix formulas for motifs assume a zero diagonal. With $R=(a_{ij}a_{ji})$, the number of reciprocated triangles is $M_{13}=\sum_{i,j,k}R_{ij}R_{jk}R_{ki}$ only if $R_{ii}=0$. Otherwise the sum also contains terms in which two or three of the nodes are the same. The food web has no reciprocated triangle at all. With the self-loop the formula gives \val{ch09:loop-obs}, and an earlier version of the package reported $z=\val{ch09:loop-z}$ for this motif. The correct value is $\val{ch09:fw-M13-z}$.
+
+Remove self-loops before you analyse a network, and check an extreme z-score with a simple question: can I point to the triples that cause it?
+\end{pitfall}
+
+\begin{injulia}[motifs with exact standard deviations]
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: rem_edge!
+F = chesapeakebay(); rem_edge!(F, 19, 19)          # remove the self-loop
+d = DBCM(F); solve_model!(d)                       # no matrices are needed
+metric_mean(d, M9), metric_sigma(d, M9), metric_sigma(d, M9, method=:exact)
+metric_zscore(d, motifs, method=:exact)            # all 13 motifs
+\end{jl}
+\end{injulia}
+
+\section{Large networks: classes of nodes}\label{sec:classes}
+The formulas so far need the matrix of link probabilities and a loop over all triples. Both grow quickly: the matrix as $N^2$ and the triples as $N^3$. But the matrix contains few different numbers. Nodes with the same constraints have the same parameters (\cref{sec:reduction}). We call them a \emph{class}. The probability $p_{ij}$ depends only on the class of $i$ and the class of $j$. If we sort the nodes by class, the matrix consists of blocks, and all entries of a block are equal (\cref{fig:ch09-blocks}).
+
+Let $U$ be the number of classes, let $n_c$ be the number of nodes in class $c$, and let $p_{ab}$ be the probability of a link between a node of class $a$ and a \emph{different} node of class $b$. A sum over nodes becomes a sum over classes in which each class counts $n_c$ times. There is one point that needs care. In the expected number of common neighbours of $i$ and $j$, the third node $k$ must differ from $i$ and from $j$. If $i$ is in class $a$ and $j$ in class $b$, these two nodes are not available any more. The number of nodes that are left in class $c$ is
+\begin{equation*}
+  n_c-\delta_{ca}-\delta_{cb},
+\end{equation*}
+where $\delta_{ca}$ is $1$ if $c=a$ and $0$ otherwise. So
+\begin{equation}\label{eq:ch09-classes}
+  D_{ij}=\sum_{k\neq i,j}p_{ik}p_{kj}=\sum_{c=1}^{U}(n_c-\delta_{ca}-\delta_{cb})\,p_{ac}\,p_{cb}=D_{ab}.
+\end{equation}
+The number of pairs of nodes in the classes $a$ and $b$ is $m_{ab}=n_an_b$ if $a\neq b$, and $m_{aa}=n_a(n_a-1)/2$ within a class. The sums over pairs and over triples become
+\begin{equation}\label{eq:ch09-class-sums}
+  \sum_{i<j}v_{ij}D_{ij}^2=\sum_{a\le b}m_{ab}\,v_{ab}\,D_{ab}^2,\qquad
+  \sum_tr_t=\frac13\sum_{a\le b}m_{ab}\sum_c(n_c-\delta_{ca}-\delta_{cb})\,r_{abc}.
+\end{equation}
+The factor $\tfrac13$ is needed because the second sum visits each triple three times, once for each of its dyads. Directed motifs are treated in the same way, with the state probabilities $p^s_{ab}$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[every node/.style={font=\small},scale=0.62]
+  \begin{scope}
+    \foreach \v/\x/\y in {4/0/0,1/1.5/0,2/3/0,3/4.5/0,5/6/0}\coordinate (n\v) at (\x,\y-2.2);
+    \draw[line width=0.9pt] (n4)--(n1)--(n2)--(n3)--(n5);
+    \foreach \v in {1,2,3}\node[circle,draw=main,fill=main!25,inner sep=2.6pt] at (n\v) {\v};
+    \foreach \v in {4,5}\node[circle,draw=black,fill=white,inner sep=2.6pt] at (n\v) {\v};
+    \node at (3,-3.7) {class $a$ (filled): degree 2, $n_a=3$};
+    \node at (3,-4.6) {class $b$ (white): degree 1, $n_b=2$};
+  \end{scope}
+  \begin{scope}[xshift=11.5cm]
+    \foreach \r in {1,...,5}{\foreach \c in {1,...,5}{
+      \ifnum\r=\c \def\shade{white}\def\txt{0}\else
+        \ifnum\r<4 \ifnum\c<4 \def\shade{main!60}\def\txt{\val{ch09:path-paa}}\else\def\shade{main!28}\def\txt{\val{ch09:path-pab}}\fi
+        \else \ifnum\c<4 \def\shade{main!28}\def\txt{\val{ch09:path-pab}}\else\def\shade{main!8}\def\txt{\val{ch09:path-pbb}}\fi\fi
+      \fi
+      \fill[\shade] (1.55*\c-1.55,-\r+1) rectangle ++(1.55,-1);
+      \draw[gray!60] (1.55*\c-1.55,-\r+1) rectangle ++(1.55,-1);
+      \node[font=\footnotesize] at (1.55*\c-0.775,-\r+0.5) {\txt};
+    }}
+    \draw[line width=1.2pt] (0,0) rectangle (7.75,-5); \draw[line width=1.2pt] (4.65,0)--(4.65,-5) (0,-3)--(7.75,-3);
+    \foreach \k in {1,...,5}{\node[font=\footnotesize] at (1.55*\k-0.775,0.4) {\k}; \node[font=\footnotesize] at (-0.4,-\k+0.5) {\k};}
+  \end{scope}
+\end{tikzpicture}
+\caption{A path of five nodes and its link probabilities in the UBCM. There are two classes of nodes, so the matrix has only three different values outside the diagonal. The diagonal is zero, also within a block. This is why the numbers of nodes must be corrected in \cref{eq:ch09-classes}.}
+\label{fig:ch09-blocks}
+\end{figure}
+
+\begin{example}[Two classes, by hand]\label{ex:ch09-path}
+Take the path of five nodes in \cref{fig:ch09-blocks}. The link probabilities are $p_{aa}=\val{ch09:path-paa}$, $p_{ab}=\val{ch09:path-pab}$ and $p_{bb}=\val{ch09:path-pbb}$. (Check: a node with degree~2 has $2p_{aa}+2p_{ab}=2$ expected links.)
+
+Two nodes of class $a$ leave one node in $a$ and two in $b$. A node of $a$ and a node of $b$ leave two in $a$ and one in $b$. Two nodes of $b$ leave three in $a$ and none in $b$. \Cref{eq:ch09-classes} gives
+\begin{align*}
+  D_{aa}&=1\cdot p_{aa}^2+2\cdot p_{ab}^2=\val{ch09:path-Daa},\\
+  D_{ab}&=2\cdot p_{aa}p_{ab}+1\cdot p_{ab}p_{bb}=\val{ch09:path-Dab},\\
+  D_{bb}&=3\cdot p_{ab}^2+0\cdot p_{bb}^2=\val{ch09:path-Dbb}.
+\end{align*}
+The numbers of pairs are $m_{aa}=3$, $m_{ab}=6$ and $m_{bb}=1$. The expected number of triangles is
+\begin{equation*}
+  \avg{T}=\tfrac13\sum_{a\le b}m_{ab}\,p_{ab}\,D_{ab}=\tfrac13\bigl(3p_{aa}D_{aa}+6p_{ab}D_{ab}+p_{bb}D_{bb}\bigr)=\val{ch09:path-mean},
+\end{equation*}
+and the first-order variance is $3v_{aa}D_{aa}^2+6v_{ab}D_{ab}^2+v_{bb}D_{bb}^2$, so $\sigd[T]=\val{ch09:path-sd1}$. With the second sum of \eqref{eq:ch09-class-sums}, $\sigma[T]=\val{ch09:path-sd}$. We used three numbers and two class sizes, and no matrix.
+\end{example}
+
+\begin{pitfall}[forgetting that a node is not its own neighbour]
+It is tempting to use the weight $n_c$ without the corrections, and $n_a^2/2$ instead of $n_a(n_a-1)/2$ for the pairs within a class, because a class seems to have many nodes. This counts triples in which a node occurs twice or three times. In the example above, $\avg{T}$ would be \val{ch09:path-wrong} instead of \val{ch09:path-mean}. For the karate club it would be \val{ch09:karate-wrong} instead of \val{ch09:karate-mean}, which is \val{ch09:karate-wrong-percent}\,\% too high. The members with many friends are each alone in their class, and they are in most of the triangles. A class with one node has no link probability $p_{aa}$ at all: the pair does not exist. In large networks the error is smaller. It is \val{ch09:ba-wrong-percent}\,\% in the network of \cref{ex:ch09-large}, but this is still \val{ch09:ba-wrong-sigma} standard deviations.
+\end{pitfall}
+
+\paragraph{The gain.} The loops now run over classes: a pair of classes and a third class. The cost is of order $U^3$ instead of $N^3$. The memory is of order $N$ instead of $N^2$: we need the parameters and the class of each node. How large is $U$? In the UBCM it is the number of different degrees, and \cref{sec:reduction} showed that for a network without isolated nodes
+\begin{equation}\label{eq:ch09-bound}
+  \frac{U(U+1)}2\le2L,\qquad\text{hence}\qquad U<2\sqrt L .
+\end{equation}
+In a sparse network, where $L$ grows in proportion to $N$, the cost $U^3$ grows at most as $N^{3/2}$.
+
+\begin{example}[A network with 10\,000 nodes]\label{ex:ch09-large}
+We grow a network in which each new node makes six links and prefers nodes that already have many links. This gives a few nodes with a very high degree and many nodes with a low one. The network has \val{ch09:ba-N} nodes and \val{ch09:ba-L} links. The bound \eqref{eq:ch09-bound} says $U\le\val{ch09:ba-bound}$, and in fact there are $U=\val{ch09:ba-U}$ different degrees. There are $\val{ch09:ba-triples}$ triples of nodes, but only $U^3=\val{ch09:ba-cube}$ combinations of three classes. The exact calculation takes about a millisecond on one processor core. The two matrices that \code{σₓ} needs would take 1.6~GB.
+
+The network has \val{ch09:ba-obs} triangles. The UBCM expects \val{ch09:ba-mean}, with $\sigd=\val{ch09:ba-sd1}$ and $\sigma=\val{ch09:ba-sd}$. The z-score is $\val{ch09:ba-z}$. Do not read this as a small probability. Networks that are drawn from this UBCM and fitted again have an average z-score of about $\val{ch09:ba-refit-mean}$ and not of 0, because a fitted model with a few nodes of very high degree expects too many triangles (\cref{sec:ch10-fitted}). Most of the difference comes from this effect. Only the rest says something about the way in which the network has grown.
+\end{example}
+
+\begin{injulia}[a large network]
+\begin{jl}
+using Graphs: barabasi_albert
+# a random network that grows, the same one as in the example
+B = barabasi_albert(10_000, 6, rng=MaxEntropyGraphs.Xoshiro(161))
+b = UBCM(B); solve_model!(b)                       # do not call set_Ĝ!
+length(b.f)                                        # number of classes U
+metric_zscore(b, triangles, method=:exact)
+\end{jl}
+\end{injulia}
+
+\section{Limits}\label{sec:ch09-limits}
+\paragraph{Many classes.} A class is a combination of constraint values. The DBCM needs equal out-degrees \emph{and} equal in-degrees, and the RBCM three equal values, so there are more classes. The food web has \val{ch09:fw-U} classes for \val{ch09:fw-N} nodes. In the UECM and the DECM the strengths are constraints too, so there are often almost as many classes as nodes. In the weighted layer of the CReM, the DCReM and the CRWCM every node has its own parameter, so $U=N$. The method then still avoids the matrices, but not the $N^3$ operations for motifs.
+
+\paragraph{Patterns of four nodes.} Two sets of four nodes can have three dyads in common. Step~1 of the proof then fails: the covariance of the two indicators is not determined by single dyads. An exact formula can still be derived from \cref{th:ch08-decomposition}, but it needs extra terms for groups of dyads that several sets of nodes share. The package gives the expected number of squares exactly and only the first-order standard deviation. Use \code{taylor\_error} (\cref{sec:taylor-error}) for a better value.
+
+\paragraph{Ratios.} The clustering coefficient and the ANND are not sums over triples. There is no exact formula of this kind for them.
+
+\paragraph{The distribution.} An exact standard deviation does not make the distribution normal. The expected number of reciprocated triangles in the food web is $\avg{M_{13}}/6=\val{ch09:fw-M13-triples}$. Almost all networks of the ensemble have none, and a z-score of such a count means little. \Cref{ch:significance} continues from here.
+
+\begin{keypoints}
+\begin{itemize}
+  \item A motif count is a sum of indicators over triples of nodes. Two different triples share at most one dyad.
+  \item Therefore the exact variance is the first-order variance plus one non-negative term for each triple (\cref{th:motif-variance}). It costs no more than the expected value.
+  \item The first-order value can be far too small. In the food web, the absence of cycles has $z=\val{ch09:fw-M9-z1}$ in the first order and $\val{ch09:fw-M9-z}$ with the exact standard deviation.
+  \item Directed motifs are described by the states of three dyads. The factor for repeated counting cancels in z-scores.
+  \item Nodes with equal constraints form a class. Sums over nodes become sums over classes with the weights $n_c-\delta_{ca}-\delta_{cb}$. The corrections are important for classes with one or a few nodes.
+  \item The cost is $U^3$ for $U$ classes, and in the UBCM $U<2\sqrt L$. The method therefore also works for large sparse networks.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch09-combinations}
+The three dyads of a triple have $4^3=64$ combinations of states. (a)~How many of them are $M_9$, $M_{13}$, $M_5$ and $M_4$? Use \cref{fig:motifs}. (b)~The factors with which the package counts the motifs $M_1$ to $M_{13}$ are $2,1,1,2,1,2,1,2,3,1,2,1,6$. How many of the 64 combinations are one of the 13 motifs? (c)~Which combinations are left?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-ring4}
+Compute the exact variance of the number of triangles in the UBCM ensemble of the ring of four nodes, where all link probabilities are $\tfrac23$. Which share of it does the first order contain? Check the answer with \cref{eq:ch08-share}.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-m13}
+Take the directed ring of three nodes of \cref{ex:ch09-ring3} and the motif $M_{13}$. Compute the expected value and the variance of its indicator: (a)~exactly, (b)~to first order in the states of the dyads, (c)~to first order in the entries $a_{ij}$. (d)~What are the expected value and the variance of the count of the package?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-wedges}
+Let $I_t$ be the number of wedges in the triple $t$ of an undirected network, $I_t=a_{ij}a_{ik}+a_{ij}a_{jk}+a_{ik}a_{jk}$. (a)~Use \cref{th:motif-variance} to show that
+\begin{equation*}
+  \Var[V]=\sum_{i<j}v_{ij}D_{ij}^2+\sum_i\sum_{j<l}v_{ij}v_{il},\qquad D_{ij}=\avg{k_i}+\avg{k_j}-2p_{ij}.
+\end{equation*}
+(b)~Evaluate the formula for the ring of five nodes.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-classes}
+A network has two classes: one hub that expects a link to each other node with probability $q$, and $n$ other nodes that are linked with each other with probability $p$. (a)~Write $D$ for a pair that contains the hub, and for a pair that does not. Use \cref{eq:ch09-classes}. (b)~Give the expected number of triangles. (c)~What does the formula give if the corrections $\delta_{ca}$ and $\delta_{cb}$ are left out? Which value of the link probability between the hub and itself would you have to invent?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-interpretation}
+A student analyses the food web and writes: ``The motif $M_9$ is significantly under-represented ($z=\val{ch09:fw-M9-z1}$), which shows that the ecosystem avoids cycles of energy.'' The motif functions of a software package were used, with the DBCM as null model. (a)~Which mistake was made, and what is the correct conclusion? (b)~Suppose that the exact z-score had been $-3.1$. Would the second half of the sentence then be justified? (c)~The student wants to repeat the analysis with a network of 50\,000 nodes and concludes that this is impossible, because the matrix would take 20~GB. What do you answer?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-covariance}
+Let $X=\sum_tI_t$ and $Y=\sum_tJ_t$ be two counts over triples. (a)~Extend \cref{th:motif-variance} to a formula for $\Cov[X,Y]$. Do the extra terms still have a fixed sign? (b)~Compute the covariance and the correlation of the number of triangles and the number of wedges for the ring of five nodes. (c)~What does the result mean for a study that tests triangles and wedges separately?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-bound}
+In the DBCM a class is a pair $(\kout,\kin)$. Show that the number of classes $U$ of a network with $L$ links grows at most as $L^{2/3}$. (Hint: how many different pairs have $\kout+\kin=s$?) What does this mean for the cost of the motifs in a large sparse network?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch09-julia}
+The function \code{stmarks()} returns a food web from the St.\ Marks River with \val{ch09:st-N} nodes. (a)~Remove its self-loops. Compute the first-order and the exact z-scores of the 13 motifs under the DBCM. For which motifs does the conclusion change if you use the limit $|z|>2$? (b)~Check the exact standard deviation of one of these motifs with a sample of 5000 networks. How precise do you expect the sample value to be?
+\end{exercise}

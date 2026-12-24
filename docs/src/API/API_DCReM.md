@@ -34,5 +34,5 @@ MaxEntropyGraphs.A(::DCReM,::Int64,::Int64)
 MaxEntropyGraphs.σₓ(::DCReM, ::Function)
 ```
 
-The strength accessors and the model-expected `reciprocity`/`weighted_reciprocity` are documented with the [shared graph metrics](API.md).
+The strength accessors and the model-expected `reciprocity`/`weighted_reciprocity` are documented with the [shared graph metrics](API_metrics.md).
 

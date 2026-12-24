@@ -1,0 +1,94 @@
+% Layout, environments and notation of the syllabus. Compiled with tectonic (XeTeX), see README.md.
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{fontspec}
+\setmonofont{DejaVuSansMono.ttf}[BoldFont=DejaVuSansMono-Bold.ttf,Scale=0.80]
+\usepackage{microtype}
+\usepackage{booktabs,array,tabularx,longtable}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\captionsetup[table]{position=top,skip=6pt}   % captions of tables are above the table
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17,every axis/.append style={font=\small,width=0.62\textwidth,height=0.38\textwidth,
+  axis lines=left,tick align=outside,enlargelimits=false,legend cell align=left,legend style={draw=none,fill=none,font=\small}},
+  % histogram written by `histogram` in numbers/common.jl: \addplot[bars] table[x=x,y=y]{...}; in an axis with [histogram]
+  histogram/.style={ybar interval,axis on top,x tick label as interval=false,grid=none,ymin=0,yticklabel style={/pgf/number format/fixed}},
+  bars/.style={fill=main!55,draw=white}}
+\usepackage{fancyvrb}
+\usepackage[most]{tcolorbox}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalise,noabbrev,nameinlink]{cleveref}
+\emergencystretch=3em
+\setlist{itemsep=2pt,topsep=4pt}
+
+\definecolor{main}{RGB}{31,78,121}
+\definecolor{alert}{RGB}{160,60,20}
+\definecolor{soft}{gray}{0.965}
+
+% ---- statements -----------------------------------------------------------------------------------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{exercise}{Exercise}[chapter]
+\crefname{exercise}{Exercise}{Exercises}
+
+% ---- boxes ------------------------------------------------------------------------------------------
+\tcbset{base/.style={enhanced,breakable,lines before break=5,boxrule=0pt,leftrule=2.5pt,arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt,
+  before skip=10pt,after skip=10pt,fonttitle=\bfseries,coltitle=black,attach title to upper={\par\smallskip},
+  before upper app={\setlength{\parskip}{3pt plus 1pt}}}}
+\newtcolorbox{goals}{base,colback=main!5,colframe=main,title={After this chapter you can}}
+\newtcolorbox{pitfall}[1][]{base,breakable=false,colback=alert!5,colframe=alert,title={Pitfall\ifx&#1&\else: #1\fi}}
+\newtcolorbox{keypoints}{base,colback=main!5,colframe=main,title={Summary}}
+\newtcolorbox{injulia}[1][]{base,breakable=false,colback=soft,colframe=gray!60,before upper app={\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}},title={In Julia\ifx&#1&\else: #1\fi}}
+% Julia code: verbatim, all Unicode characters of the package are allowed
+\DefineVerbatimEnvironment{jl}{Verbatim}{fontsize=\small,xleftmargin=2pt}
+\newcommand{\code}[1]{\texttt{#1}}
+% start a new page if less than this height is left, so that a table or a box is not split
+\makeatletter
+\newcommand{\needroom}[1]{\par\if@nobreak\else\penalty-100\relax\ifdim\pagegoal<\maxdimen\ifdim\dimexpr\pagegoal-\pagetotal\relax<\dimexpr#1\relax\vfil\break\fi\fi\fi} % not directly after a heading; the penalty first lets TeX ship a page that is already full
+\makeatother
+% solution of an exercise: \begin{solution}{ex:label}
+\newenvironment{solution}[1]{\needroom{5\baselineskip}\par\medskip\noindent\textbf{Solution of \cref{#1}.}\ }{\par\medskip}
+
+% chapter titles in the head of the page, not in capitals: the names of the models are case-sensitive
+\makeatletter
+\renewcommand{\chaptermark}[1]{\markright{\if@mainmatter\@chapapp\ \thechapter.\ \fi#1}}
+\makeatother
+
+% ---- numbers from the package: \val{ch03:karate-wedges} --------------------------------------------
+% generated/chNN.tex is written by numbers/chNN.jl. A missing number is an error, not a question mark.
+% \rawval gives the bare digits, for the coordinates of a figure.
+\makeatletter
+\newcommand{\defval}[2]{\expandafter\gdef\csname val@#1\endcsname{#2}}
+\newcommand{\rawval}[1]{\csname val@#1\endcsname}
+\newcommand{\val}[1]{\ifcsname val@#1\endcsname\ensuremath{\csname val@#1\endcsname}\else\@latex@error{No number for `#1': run numbers/chNN.jl}\@ehc\fi}
+\makeatother
+
+% ---- notation -----------------------------------------------------------------------------------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\avg}[1]{\left\langle #1 \right\rangle}      % average over the ensemble
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\Prob}{P}
+\newcommand{\obs}[1]{#1^{*}}                            % observed value
+\newcommand{\G}{\mathcal{G}}                            % set of networks
+\newcommand{\Lik}{\mathcal{L}}                          % log-likelihood
+\newcommand{\kout}{k^{\mathrm{out}}}\newcommand{\kin}{k^{\mathrm{in}}}
+\newcommand{\sout}{s^{\mathrm{out}}}\newcommand{\sIn}{s^{\mathrm{in}}}
+\newcommand{\ro}{{\rightarrow}}\newcommand{\ri}{{\leftarrow}}\newcommand{\rr}{{\leftrightarrow}}\newcommand{\rn}{{\varnothing}} % states of a dyad
+\newcommand{\sigd}{\sigma_{\Delta}}                     % first-order (delta method) standard deviation
+\newcommand{\meg}{\texttt{MaxEntropyGraphs.jl}}

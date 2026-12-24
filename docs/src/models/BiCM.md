@@ -18,8 +18,8 @@ we use the reduced version of the model where we consider the unique values the 
 | --------------------------    | :-------------------------------------------------------------------------------- |
 | Constraints                   | `` \begin{cases} \forall i \in \bot:  k_{i}(A^{*}) = \sum_{\alpha \in \top} b^{*}_{i\alpha} \\  \forall \alpha \in \top:  d_{\alpha}(A^{*}) = \sum_{i \in \bot} b^{*}_{i\alpha} \end{cases} ``|
 | Hamiltonian                   | `` H(A, \Theta) = H(A, \gamma, \beta) = \sum_{i \in \bot} \gamma_i k_{i}(A) +  \sum_{\alpha \in \top} \beta_\alpha d_{\alpha}(A)`` |
-| Factorized graph probability  | `` P(A \| \Theta) = \prod_{i=1}^{N}\prod_{j=1}^{M} p_{i\alpha}^{b_{i\alpha}} (1 - p_{\alpha})^{1-b_{i\alpha}}``  |
-| $\langle p_{i\alpha} \rangle$ | `` p_{i\alpha} = \frac{e^{-\gamma_i - \beta_{\alpha}}}{1+e^{-\gamma_i - \beta_{\alpha}}}`` |
+| Factorized graph probability  | `` P(A \| \Theta) = \prod_{i \in \bot}\prod_{\alpha \in \top} p_{i\alpha}^{b_{i\alpha}} (1 - p_{i\alpha})^{1-b_{i\alpha}}``  |
+| $\langle b_{i\alpha} \rangle$ | `` p_{i\alpha} = \frac{e^{-\gamma_i - \beta_{\alpha}}}{1+e^{-\gamma_i - \beta_{\alpha}}}`` |
 | Log-likelihood                | `` \mathcal{L}(\Theta) = -\sum_{i \in \bot} \gamma_i k_{i}(A) -  \sum_{\alpha \in \top} \beta_{\alpha} d_{\alpha}(A) - \sum_{i \in \bot}  \sum_{\alpha \in \top} \ln \left( 1 + e^{-\gamma_i - \beta_{\alpha}} \right) ``|
 
 
@@ -36,6 +36,13 @@ G = corporateclub()
 # instantiate a BiCM model
 model = BiCM(G)
 ```
+
+!!! warning "Networks that consist of several parts"
+
+    The layers are derived from the links. If the network is not connected, each connected component has two possible assignments, and the links do not
+    tell which one you mean: the node with the lowest number in a component is placed in the layer ``\bot``. Check `model.⊥nodes` and
+    `model.⊤nodes` for such a network. If they are not what you intended, renumber the nodes so that the nodes of ``\bot`` come first, or build
+    the model from the degree sequences.
 
 ## Obtaining the parameters
 ```julia
@@ -94,7 +101,7 @@ true
 ```
 
 !!! warning "Memory footprint"
-    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``n_{\bot} \times n_{\top}`` matrices, and `σₓ` requires both, so this analysis uses ``O(n_{\bot} n_{\top})`` memory. For large networks, prefer the sampling route to estimate variances (see [Performance and scalability](../performance.md)).
+    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``n_{\bot} \times n_{\top}`` matrices, and `σₓ` requires both, so this analysis uses ``O(n_{\bot} n_{\top})`` memory. [`metric_sigma`](@ref) needs no matrices for the degrees and the number of links, and neither does [`Vn_sigma`](@ref) for the co-occurrence motifs. For other metrics on large networks, supply the gradient to `metric_sigma` or use [sampling](../simulated.md).
 
 ## Counting network motifs
 
@@ -117,7 +124,7 @@ where the sum runs over the nodes ``\alpha`` of the *opposite* layer and ``u_\al
 [`Vn_motifs`](@ref), [`Vn_sigma`](@ref) and [`Vn_zscore`](@ref) provide the observed count, the expected value, the standard deviation and the z-score under the BiCM, with two methods:
 
 - `method=:exact` (default): under the BiCM the random degree ``U_\alpha`` follows a Poisson-binomial distribution, and the ``U_\alpha`` of distinct nodes are independent, so the exact mean and variance of ``N_{Vn}`` follow by direct convolution. Works for any ``n \ge 2``.
-- `method=:delta`: the closed forms of [[4]](#4), i.e., a Taylor expansion of the expectation around the observed degrees (``n \in \{2, 3, 4\}``, exact for ``n = 2``) and a first-order delta-method σ (any ``n``). Accurate when the opposite-layer degrees are large compared to ``n``; for sparse layers the delta σ underestimates the exact one (measured ratios down to ``\approx 0.15`` when the opposite-layer degrees are close to ``n``), which inflates ``|z|`` — prefer `:exact` there.
+- `method=:delta`: the closed forms of [[4]](#4), i.e., a Taylor expansion of the expectation around the observed degrees that uses the central moments of a normal distribution for the degrees (``n \in \{2, 3, 4\}``, exact for ``n = 2``) and a first-order delta-method σ (any ``n``). Accurate when the opposite-layer degrees are large compared to ``n``; for sparse layers the delta σ underestimates the exact one (measured ratios down to ``\approx 0.15`` when the opposite-layer degrees are close to ``n``), which inflates ``|z|`` — prefer `:exact` there.
 
 ```jldoctest BiCM_Vn
 using MaxEntropyGraphs
@@ -138,7 +145,7 @@ Vn_zscore(model, 3, layer=:top, method=:delta)
 
 # output
 
--1.6219521450601682
+-1.6218179681928988
 ```
 
 !!! note "Sign-definite z-scores"

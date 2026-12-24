@@ -19,6 +19,7 @@ Longer write-ups that do not fit in a script header:
 
 | Note | Subject |
 |---|---|
+| [`math_audit.md`](math_audit.md) | Review of all formulas for `v0.9.0`: every finding with its evidence and status, including the issues that are still open. The regression tests are in `test/math_audit.jl`. |
 | [`bicm_uecm_solver_geometry.md`](bicm_uecm_solver_geometry.md) | Companion for the other two models whose `:Newton` path needed work. The BiCM has **one** exact gauge mode and *nothing else* degenerate (saturation is rejected at construction, there are no weights), κ = 9–23 off the gauge — which is why it never needed the DECM's gauge-fixing. The UECM has **no** gauge at all (same-block shifts give `2c`) but both runaways, including the limit where all weights are 1 and the whole β block becomes unidentifiable (the UECM collapses to a UBCM). Also records why `IPNewton` was rejected for the UECM barrier (it turns honest failures into silent wrong answers) and the cross-model dead-channel bug. Backed by `symbolic/bicm_uecm_geometry.jl`. |
 | [`uecm_decm_fixedpoint.md`](uecm_decm_fixedpoint.md) | Why the `UECM`/`DECM` `:fixedpoint` recipe could not be started from a cold guess, and what replaced it in `v0.8.0`. The Picard degree step provably **undershoots** (its factor is decreasing in its own `x`) while the strength step provably **overshoots without bound** (its factor is *increasing* in its own `y` whenever `xᵢxⱼ < 2`), so the iterate leaves the domain `yᵢyⱼ < 1` on the **first** step — measured overshoot 208×–1383× on every class of the rhesus UECM, against an optimum that sits at 97 % of the domain wall. The replacement solves each block exactly (both constraint functions are monotone, and the strength root is feasible *by construction*), plus a safeguarded 2×2 Newton polish for runaway ridges. Also records two traps: a per-node polish accepted on `‖residual‖` **cycles**, and a fixed-point-*increment* stopping test reports success on such a cycle. Plus the `L_UECM_reduced` `0·NaN` defect and the over-tight `β` box it caused. Backed by `symbolic/uecm_decm_fixedpoint.jl`. |
 | [`decm_solver_geometry.md`](decm_solver_geometry.md) | Geometry of the DECM log-likelihood: the exact two-fold gauge freedom and why only `Newton` is hurt by it; the feasible polyhedron and why the `UECM`'s box constraint must **not** be transplanted; the runaway-constraint degeneracy taxonomy (`k = 0`, `k = N-1`, `s = k`) and the `10¹⁵`–`10¹⁷` condition numbers it produces; what that costs each solver; and the `AutoZygote` second-order crash. Backed by `symbolic/decm_gauge.jl`. |
@@ -73,6 +74,16 @@ exponentials, joint MGF for the reciprocal coupling).
 **No discrepancies between the derivations and the shipped formulas.**
 
 ## numeric/ — Monte-Carlo gates for the changes introduced in v0.6.0
+
+### `streaming_variance.jl` — exact variance of `metric_sigma` (v0.9.0) — ALL PASS (54)
+The exact standard deviations of triangles, wedges and the 13 motifs against 20,000 sampled networks: UBCM (karate), DBCM (Chesapeake,
+maspalomas), RBCM and CRWCM (rhesus). Mean and variance agree within 4.5 standard errors, and the first-order value is never above the exact one. The
+formulas themselves are checked in `test/variance.jl` against a complete enumeration of all graphs with 5 nodes and all digraphs with 4 nodes.
+
+### `taylor_error.jl` — estimated error of the first-order approximation (v0.9.0) — ALL PASS (15)
+`taylor_error` with 2,000 networks against ordinary samples of 20,000 networks, for all ten models: `ANND`, squares, reciprocity, motifs, `V₃`, directed
+two-step paths and sums of squared weights. The corrected mean and standard deviation agree within 4.5 standard errors. The first-order values are up to 90 times
+too large (the mean of `M9` under the RBCM) and 4.6 times too small (the standard deviation of the squared weights under the CRWCM).
 
 ### `undirected_dyad_factor.jl` — the within-dyad covariance bug (FIXED in v0.6.0) — ALL PASS (14/14)
 Confirmed (UBCM karate 20k samples; UECM/CReM binary layers on symmetrised rhesus, 10k):

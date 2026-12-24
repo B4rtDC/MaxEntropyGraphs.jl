@@ -5,7 +5,7 @@
 Maximum entropy model for the Directed Enhanced Configuration Model (DECM).
 
 The object holds the maximum likelihood parameters of the model (θ = [α_out; α_in; β_out; β_in]), the expected
-adjacency matrix (Ĝ), the expected weight matrix (Ŵ), and the variance of their elements (σ, σʷ).
+adjacency matrix (Ĝ), the expected weight matrix (Ŵ), and the standard deviation of their elements (σ, σʷ).
 
 The DECM constrains, per node, both the out- and in-degree sequence and the (integer) out- and in-strength
 sequence of a directed weighted network.
@@ -43,9 +43,9 @@ mutable struct DECM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const sᵣ_in::Vector{Int}
     "Frequency of each (outdegree, indegree, outstrength, instrength) quadruple in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the constraint sequences from the reduced sequences"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced sequences from the constraint sequences"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Indices of the reduced classes with a live out-channel (non-zero out-degree)"
     const dᵣ_out_nz::Vector{Int}
@@ -53,13 +53,13 @@ mutable struct DECM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const dᵣ_in_nz::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the expected weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -113,8 +113,8 @@ Float32
 The degrees are taken from `Graphs.outdegree`/`Graphs.indegree` and the strengths from
 `MaxEntropyGraphs.outstrength`/`MaxEntropyGraphs.instrength` (the `SimpleWeightedGraphs` weighted degrees).
 """
-function DECM(G::T; d_out::Vector=Graphs.outdegree(G), d_in::Vector=Graphs.indegree(G),
-                    s_out::Vector=outstrength(G),      s_in::Vector=instrength(G),
+function DECM(G::T; d_out::Union{Nothing, Vector}=nothing, d_in::Union{Nothing, Vector}=nothing,
+                    s_out::Union{Nothing, Vector}=nothing, s_in::Union{Nothing, Vector}=nothing,
                     precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:DECM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
@@ -126,12 +126,20 @@ function DECM(G::T; d_out::Vector=Graphs.outdegree(G), d_in::Vector=Graphs.indeg
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :DECM, any(!isnothing, (d_out, d_in, s_out, s_in)))
+        d_out = isnothing(d_out) ? Graphs.outdegree(G) : d_out
+        d_in  = isnothing(d_in)  ? Graphs.indegree(G) : d_in
+        s_out = isnothing(s_out) ? outstrength(G) : s_out
+        s_in  = isnothing(s_in)  ? instrength(G) : s_in
+
         Graphs.nv(G) != length(d_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the outdegree sequence ($(length(d_out))) do not match")) : nothing
         Graphs.nv(G) != length(d_in)  ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the indegree sequence ($(length(d_in))) do not match")) : nothing
         Graphs.nv(G) != length(s_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the outstrength sequence ($(length(s_out))) do not match")) : nothing
         Graphs.nv(G) != length(s_in)  ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the instrength sequence ($(length(s_in))) do not match")) : nothing
     end
 
+    any(isnothing, (d_out, d_in, s_out, s_in)) && throw(_missing_sequence_error(:DECM, "`d_out`, `d_in`, `s_out` and `s_in`"))
     # coherence checks specific to the degree/strength sequences
     (iszero(length(d_out)) || iszero(length(d_in)) || iszero(length(s_out)) || iszero(length(s_in))) ? throw(ArgumentError("The degree/strength sequences are empty")) : nothing
     (length(d_out) == 1 || length(d_in) == 1 || length(s_out) == 1 || length(s_in) == 1) ? throw(ArgumentError("The degree/strength sequences only contain a single node")) : nothing
@@ -167,6 +175,15 @@ function DECM(G::T; d_out::Vector=Graphs.outdegree(G), d_in::Vector=Graphs.indeg
     end
     if any(s_in .< d_in)
         @warn "Some in-strengths are smaller than the matching in-degrees; every edge carries an integer weight ≥ 1, so the model is infeasible."
+    end
+
+    # out- and in-sequences count the same links and the same weight. When the totals differ, the likelihood
+    # increases without bound along the gauge direction, so no solver can converge.
+    if sum(d_out) != sum(d_in)
+        @warn "The outdegrees sum to $(sum(d_out)) and the indegrees to $(sum(d_in)), but both count the links of the network. No directed graph satisfies these sequences, so the model is infeasible."
+    end
+    if sum(s_out) != sum(s_in)
+        @warn "The outstrengths sum to $(sum(s_out)) and the instrengths to $(sum(s_in)), but both measure the total weight of the network. No directed graph satisfies these sequences, so the model is infeasible."
     end
 
     # field generation
@@ -241,7 +258,7 @@ function L_DECM_reduced(θ::AbstractVector, d_out::Vector, d_in::Vector, s_out::
     res = zero(eltype(θ))
     # compute
     for i in eachindex(d_out)
-        @inbounds res -= F[i] * (d_out[i] * α_out[i] + d_in[i] * α_in[i] + s_out[i] * β_out[i] + s_in[i] * β_in[i])
+        @inbounds res -= F[i] * (_linear_term(d_out[i], α_out[i]) + _linear_term(d_in[i], α_in[i]) + _linear_term(s_out[i], β_out[i]) + _linear_term(s_in[i], β_in[i]))
         # ordered pairs (i→j): weight Fᵢ·(Fⱼ - (i==j)) (a class pairs with itself Fᵢ(Fᵢ-1) times)
         acc = zero(eltype(θ))
         @inbounds for j in eachindex(d_in)
@@ -313,8 +330,9 @@ function ∇L_DECM_reduced!(∇L::AbstractVector, θ::AbstractVector,
         accα_in  = zero(eltype(∇L))
         accβ_out = zero(eltype(∇L))
         accβ_in  = zero(eltype(∇L))
-        @inbounds @simd for j in eachindex(α_out)
+        @inbounds for j in eachindex(α_out)
             w = F[j] - (i == j)                     # (F[j]-1) on the diagonal, F[j] elsewhere
+            iszero(w) && continue                   # no such pair, and `p` can be `NaN` or `Inf` there
             # orientation i→j (out-blocks of i)
             c1    = xᵢ_out * x_in[j]
             c2    = yᵢ_out * y_in[j]
@@ -677,7 +695,7 @@ end
 Largest absolute violation of the four constrained sequences of the reduced DECM at the current
 parameters. As for the `UECM`, this — not the sweep-to-sweep increment — is what the `:fixedpoint` driver
 converges on: a runaway constraint has its optimum at an infinite parameter, so the iterate keeps
-travelling along a ridge while the residual falls monotonically to zero (see
+travelling along a ridge while the residual tends to zero (see
 [`MaxEntropyGraphs._uecm_constraint_residual`](@ref)).
 """
 function _decm_constraint_residual(x_out::AbstractVector{N}, x_in::AbstractVector{N},
@@ -796,18 +814,18 @@ end
 
 Compute an initial guess `θ₀ = [α_out; α_in; β_out; β_in]` for the maximum likelihood parameters of the DECM model `m`.
 
-The methods available are:
-- `:strengths` (default): degrees normalised by the number of edges, strengths normalised by the total (reduced) strength.
-- `:strengths_minor`: `1/(dᵣ+1)` and `1/(sᵣ+1)` per block.
-- `:random`: random values drawn from ``U(0,1)``.
-- `:uniform`: uniformly set to `-log(0.001)`.
+The methods are described by the fitness values `x₀` and `y₀`, from which `α₀ = -log(x₀)` and `β₀ = -log(y₀)`:
+- `:strengths` (default): per block, `x₀ = dᵣ/(E+1)` with `E` the number of edges, `y₀ = sᵣ/(Σsᵣ+1)` with `Σsᵣ` the sum over the unique classes.
+- `:strengths_minor`: `x₀ = 1/(dᵣ+1)` and `y₀ = 1/(sᵣ+1)` per block.
+- `:random`: `x₀` and `y₀` drawn from ``U(0,1)``.
+- `:uniform`: `x₀ = y₀ = 0.001`.
 """
 function initial_guess(m::DECM; method::Symbol=:strengths)
     N = precision(m)
     if isequal(method, :strengths)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        res = Vector{N}(-log.(vcat( m.dᵣ_out ./ (Graphs.ne(m.G) + 1),
-                                    m.dᵣ_in  ./ (Graphs.ne(m.G) + 1),
+        E = sum(m.d_out) # number of links
+        res = Vector{N}(-log.(vcat( m.dᵣ_out ./ (E + 1),
+                                    m.dᵣ_in  ./ (E + 1),
                                     m.sᵣ_out ./ (sum(m.sᵣ_out) + 1),
                                     m.sᵣ_in  ./ (sum(m.sᵣ_in) + 1)))) # will return Inf initial guesses for zero values
     elseif isequal(method, :strengths_minor)
@@ -1107,34 +1125,7 @@ variables, so the delta method carries no within-dyad covariance cross-term (unl
 Metrics mixing the two layers (functions of both the adjacency and the weight matrix) are not supported
 by this per-layer propagation; use ensemble sampling instead.
 """
-function σₓ(m::DECM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
-    # checks
-    if layer == :binary
-        m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-        m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-        M, S = m.Ĝ, m.σ
-    elseif layer == :weighted
-        m.status[:W_computed] ? nothing : throw(ArgumentError("The expected weights (m.Ŵ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ŵ!`"))
-        m.status[:σʷ_computed] ? nothing : throw(ArgumentError("The weight standard deviations (m.σʷ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σʷ!`"))
-        M, S = m.Ŵ, m.σʷ
-    else
-        throw(ArgumentError("Invalid layer, only :binary and :weighted are accepted"))
-    end
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, M)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, M)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, M)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # delta method over the ordered pairs; the (i,j) and (j,i) entries are independent (directed)
-    return sqrt( sum((S .* ∇X) .^ 2) )
-end
+σₓ(m::DECM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, layer), X, gradient_method)
 
 
 """
@@ -1402,67 +1393,57 @@ Returns a vector corresponding to the sum of the expected out- and instrength of
 strength(m::DECM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:reduced) = outstrength(m, v, method=method) + instrength(m, v, method=method)
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::DECM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # gauge: one shift between the α blocks and one between the β blocks
+    k = _n_parameters(4 * N, (m.d_out, m.d_in, m.s_out, m.s_in), iszero(sum(m.d_out)) ? 0 : 2, identifiable)
+    return k, N * (N - 1), L_DECM_reduced(m)
+end
+
 """
-    AIC(m::DECM)
+    AIC(m::DECM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the DECM model `m`. The parameters of the model must be
 computed beforehand. The DECM has `4N` parameters (an ``\\alpha^{out}``, ``\\alpha^{in}``, ``\\beta^{out}``
 and ``\\beta^{in}`` per node).
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_DECM_reduced`](@ref MaxEntropyGraphs.L_DECM_reduced).
 """
-function AIC(m::DECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 4 * m.status[:N] # number of parameters (α_out, α_in, β_out and β_in per node)
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DECM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::DECM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::DECM)
+    AICc(m::DECM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the DECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DECM_reduced`](@ref MaxEntropyGraphs.L_DECM_reduced).
 """
-function AICc(m::DECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 4 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DECM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::DECM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::DECM)
+    BIC(m::DECM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the DECM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DECM_reduced`](@ref MaxEntropyGraphs.L_DECM_reduced).
 """
-function BIC(m::DECM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = 4 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DECM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::DECM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """
@@ -1564,14 +1545,14 @@ By default the parameters are computed using the BFGS method with the strength s
 - `initial::Symbol`: initial guess, `:strengths` (default), `:strengths_minor`, `:random`, or `:uniform`.
 - `maxiters::Int`: maximum number of iterations (defaults to 10_000 — larger than the other models, see the notes on conditioning below).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch over the four constrained sequences — rather than the parameter-space increment used by the binary models. (The `CReM`/`DCReM`/`CRWCM` layers already use `ftol` this way.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to measure how well the expected degrees and strengths actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). On this model it bounds the **constraint residual** — the largest absolute mismatch over the four constrained sequences — rather than the parameter-space increment used by the binary models. (The weighted layers of the `CReM`, `DCReM` and `CRWCM` use `ftol` as a bound on the *relative* residual instead.) The increment is not a usable test here: a runaway constraint has no finite fixed point, so the iterate keeps moving while the residual it is chasing falls, and an orbit that cycles can dip under an increment threshold and report success at an arbitrary residual. ❗ It applies to the `:fixedpoint` method only, and so is **ignored on this model's default `:BFGS` path** (passing it there warns). Use [`constraint_residual`](@ref) to measure how well the expected degrees and strengths actually match the observed ones.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of this model *is* its constraint residual (up to the multiplicities), and it is the tolerance to reach for on the default path, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 - `AD_method::Symbol`: autodiff method, any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")) (defaults to `:AutoZygote`).
 - `analytical_gradient::Bool`: use the analytical gradient instead of autodiff (defaults to `false`).
 
 **Notes**
-- `:fixedpoint` is **block coordinate ascent** ([`DECM_reduced_coordinate_iter!`](@ref)), not the Picard
+$(_ECM_CHECK_NOTE)- `:fixedpoint` is **block coordinate ascent** ([`DECM_reduced_coordinate_iter!`](@ref)), not the Picard
   recipe that this model used up to `v0.7.0`. That recipe's strength step provably overshoots its own root
   without bound and left the model's domain on the first iteration from any cold start: measured over 150
   random weighted digraphs it converged on **0**. The replacement solves each block exactly and is feasible
@@ -1603,7 +1584,8 @@ data* rather than defects — every solve below still reproduces the constraints
    incident link carrying weight exactly 1) drives `β → +∞`. Each such constraint adds a near-null
    Hessian direction; condition numbers reach `1e15`-`1e17` on affected networks versus `~1e3` on clean
    ones. The corresponding fitness is simply not identifiable — the constraint sits at the boundary of
-   what any ensemble can realise. (The `rhesus_macaques` network shipped with the package has one such
+   what any ensemble can realise. A group of nodes can also sit on that boundary together, when it holds all
+   the links its members can have; no single-node condition detects that case. (The `rhesus_macaques` network shipped with the package has one such
    `s = k` node.)
 
 Measured iterations to convergence across a spread of networks, from the default `:strengths` guess and
@@ -1744,23 +1726,9 @@ function solve_model!(m::DECM;  # common settings
             y_out_buffer = zeros(N, n); # buffer for y_out = exp(-β_out)
             y_in_buffer  = zeros(N, n); # buffer for y_in  = exp(-β_in)
             # define gradient function for optimisation.jl
-            # the gauge term is part of the minimised objective for `Newton`, so its gradient belongs here too
-            grad! = gauge_fix ?
-                (G, θ, p) -> begin
-                    ∇L_DECM_reduced_minus!(G, θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, x_out_buffer, x_in_buffer, y_out_buffer, y_in_buffer, n)
-                    _decm_gauge_grad!(G, θ, n)
-                end :
-                (G, θ, p) -> ∇L_DECM_reduced_minus!(G, θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, x_out_buffer, x_in_buffer, y_out_buffer, y_in_buffer, n);
+            grad! = (G, θ, p) -> ∇L_DECM_reduced_minus!(G, θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, x_out_buffer, x_in_buffer, y_out_buffer, y_in_buffer, n);
         end
-        # define objective function and its AD method
-        f = AD_for_method ∈ keys(AD_methods) ? Optimization.OptimizationFunction( gauge_fix ?
-                                                                                            (θ, p) -> - L_DECM_reduced(θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, n) + _decm_gauge(θ, n) :
-                                                                                            (θ, p) -> - L_DECM_reduced(θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, n),
-                                                                                        AD_methods[AD_for_method],
-                                                                                        grad = analytical_gradient ? grad! : nothing)                      : throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
-
-        prob = Optimization.OptimizationProblem(f, θ₀);
-        # obtain solution
+        AD_for_method ∈ keys(AD_methods) || throw(ArgumentError("The AD method $(AD_method) is not supported (yet)"))
         method ∈ keys(optimization_methods) || throw(ArgumentError("The method $(method) is not supported (yet)"))
         # use the BackTracking-line-search variants (see `backtracking_optimization_methods` in
         # models.jl), falling back to the package-wide optimizer for any method without a BackTracking variant.
@@ -1769,20 +1737,23 @@ function solve_model!(m::DECM;  # common settings
         # stop before over-converging.
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
-        sol = Optimization.solve(prob, opt; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        # one run of the optimiser, with the strength parameters in units of `unit` (see `_solve_enhanced!`)
+        attempt = function (u₀, unit)
+            objective, gradient! = _in_units((θ, p) -> - L_DECM_reduced(θ, m.dᵣ_out, m.dᵣ_in, m.sᵣ_out, m.sᵣ_in, m.f, n), analytical_gradient ? grad! : nothing, unit, 2n)
+            if gauge_fix
+                # the gauge term is part of the minimised objective for `Newton`, so its gradient belongs here too. It
+                # acts on the scaled parameters, because in `θ` it would be negligible for large weights.
+                likelihood, likelihood_gradient! = objective, gradient!
+                objective = (u, p) -> likelihood(u, p) + _decm_gauge(u, n)
+                gradient! = isnothing(likelihood_gradient!) ? nothing : (G, u, p) -> (likelihood_gradient!(G, u, p); _decm_gauge_grad!(G, u, n))
             end
-            m.θᵣ .= sol.u;
-            m.θᵣ[ind_inf] .= N(Inf);
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            f = Optimization.OptimizationFunction(objective, AD_methods[AD_for_method], grad = gradient!)
+            return Optimization.solve(Optimization.OptimizationProblem(f, u₀), opt; solve_kwargs...)
         end
+        unit = N(sum(m.f .* m.dᵣ_out) / sum(m.f .* m.sᵣ_out))       # one over the mean weight
+        rate(d, s) = N[iszero(s[i]) ? 1 : d[i] / s[i] / 2 / unit for i in 1:n]
+        start = vcat(θ₀[1:2n], rate(m.dᵣ_out, m.sᵣ_out), rate(m.dᵣ_in, m.sᵣ_in))
+        sol = _solve_enhanced!(m, attempt, θ₀, start, unit, ind_inf, method, all(isnothing, (abstol, reltol, g_tol)), verbose)
     end
 
     return m, sol

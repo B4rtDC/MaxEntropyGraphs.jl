@@ -1,0 +1,80 @@
+\section*{\Cref{ch:solving}}
+
+\begin{solution}{ex:ch07-regular}
+(a) All nodes are in one class, so there is one equation: $k=(N-1)p$ with $p=1/(1+e^{2\theta})$. This gives
+\[
+  p=\frac{k}{N-1},\qquad e^{2\theta}=\frac{1-p}{p}=\frac{N-1-k}{k},\qquad \theta=\tfrac12\ln\frac{N-1-k}{k}.
+\]
+(b) For $k=2$: $p=0.2$ and $\theta=\frac12\ln4=0.693$. For $k=8$: $p=0.8$ and $\theta=\frac12\ln\frac14=-0.693$. The two parameters are opposite. If we exchange links and missing links, $k$ becomes $N-1-k$ and $\theta$ becomes $-\theta$.
+(c) For $k\to0$ we get $\theta\to+\infty$, and for $k\to N-1$ we get $\theta\to-\infty$. In both cases there is no finite solution (\cref{sec:no-finite-optimum}).
+\end{solution}
+
+\begin{solution}{ex:ch07-interpret}
+(a) Yes. Ben's $\alpha$ are all larger by $0.5$ and his $\beta$ are all smaller by $0.5$. This is the shift of \cref{eq:ch07-shift} with $c=0.5$. All sums $\alpha_i+\beta_j$ are equal, so both have the same model.
+(b) The comparison has no meaning. For Ben, the same node has $\alpha_1=0.7>\beta_1=-0.2$. A statement that depends on the choice of $c$ is not a statement about the network. Compare the out-degree with the in-degree instead.
+(c) Yes. The difference $\alpha_1-\alpha_2=-0.8$ is the same for both. A smaller $\alpha$ gives a larger probability of a link to every third node. The links between nodes 1 and 2 need a separate look: $\alpha_1+\beta_2=0.6$ and $\alpha_2+\beta_1=1.3$, so a link from 1 to 2 is more probable than one from 2 to 1. All terms point in the same direction, so node 1 has the larger expected out-degree. All numbers in this argument are free of shifts.
+\end{solution}
+
+\begin{solution}{ex:ch07-shifts}
+(a) Let $v$ have the components $u_i$ for the degrees and $t_i$ for the strengths. Then $\sum_av_aC_a=\sum_{i<j}\left[(u_i+u_j)a_{ij}+(t_i+t_j)w_{ij}\right]$. The empty network gives the value 0. A network with a single link $i$--$j$ of weight 1 gives $(u_i+u_j)+(t_i+t_j)$, and with weight 2 it gives $(u_i+u_j)+2(t_i+t_j)$. If the sum is constant, both are zero, so $u_i+u_j=0$ and $t_i+t_j=0$ for all pairs. For three nodes, $u_1+u_2=u_1+u_3=u_2+u_3=0$ gives $u_1=u_2=u_3=0$. The same holds for $t$ and for more nodes. So $v=0$: there is no shift.
+
+(b) There are $2N$ parameters. Two are $+\infty$ because of the zero constraints. One shift remains, because the out-degrees and in-degrees still have equal sums. The number is $2N-3$.
+
+(c) The sums $\theta_1+\theta_2$, $\theta_2+\theta_3$, $\theta_3+\theta_4$ and $\theta_4+\theta_1$ are the only ones that occur. Replace $\theta_1$ and $\theta_3$ by $\theta_1+c$ and $\theta_3+c$, and $\theta_2$ and $\theta_4$ by $\theta_2-c$ and $\theta_4-c$. All four sums stay the same. In terms of \cref{prop:ch07-gauge}: every link connects an odd with an even node, so $s_1+s_3=s_2+s_4$ for all weights. This happens if the nodes can be divided into two groups such that every link connects the two groups, that is, if the topology is bipartite. If it is connected and not bipartite, it contains a cycle of odd length. Along this cycle a shift must change sign at every step and return to its start after an odd number of steps, so it is zero.
+\end{solution}
+
+\begin{solution}{ex:ch07-corner}
+(a) A link within $\{1,2,3\}$ adds 2 to the sum. A link within $\{4,5,6\}$ adds $-2$. A link between the two groups adds $1-1=0$. So the maximum is $3\cdot2=6$, reached if the three links of the triangle are present and no link within $\{4,5,6\}$ is. The observed value is $3+3+3-1-1-1=6$, the maximum.
+
+(b) The model must have the average $\avg{k_1+k_2+k_3-k_4-k_5-k_6}=6$. This quantity is never larger than 6, so it must be 6 in every network with positive probability. The links of the triangle are certain, and the links between the nodes 4, 5 and 6 are impossible. Each of these nodes needs one link to the three corners, which are all alike, so $p=\frac13$ for the nine pairs between the groups. Check for a corner: $2+3\cdot\frac13=3$. The limit of the log-likelihood is $9\left(\frac13\ln\frac13+\frac23\ln\frac23\right)=\val{ch07:corner-L}$.
+
+(c) Let $\theta_c$ be the parameter of the corners and $\theta_e$ that of the other nodes. We need $1/(1+e^{2\theta_c})\to1$, so $\theta_c\to-\infty$, and $\theta_e\to+\infty$. Their sum stays finite: $1/(1+e^{\theta_c+\theta_e})=\frac13$ gives $\theta_c+\theta_e=\ln2=0.693$. The package confirms this. With BFGS and a gradient tolerance of $10^{-4}$ the parameters are \val{ch07:corner-3-4} and \val{ch07:corner-1-4}. With $10^{-8}$ they are \val{ch07:corner-3-8} and \val{ch07:corner-1-8}. The sum is \val{ch07:corner-sum-4} and \val{ch07:corner-sum-8}.
+\end{solution}
+
+\begin{solution}{ex:ch07-damping}
+(a) By \cref{eq:ch07-V-ubcm}, each row of $\Sigma$ has the diagonal element $(N-1)p(1-p)$ and $N-1$ other elements $p(1-p)$. The row sum is $2(N-1)p(1-p)$. Dividing by the degree $k=(N-1)p$ gives $2(1-p)$. So $D^{-1}\Sigma$ maps $(1,\dots,1)$ to $2(1-p)$ times itself, and $I-D^{-1}\Sigma$ has the eigenvalue $1-2(1-p)=2p-1$.
+
+(b) A half step gives $e^{\mathrm{new}}\approx(I-\frac12D^{-1}\Sigma)e$. The eigenvalue is $1-(1-p)=p$.
+
+(c) The smaller absolute value wins. $|2p-1|<p$ holds for $p>\frac13$: for $\frac13<p<\frac12$ we need $1-2p<p$, and for $p\ge\frac12$ we need $2p-1<p$, which is always true. So the ordinary recipe is better for $p>\frac13$ and half steps for $p<\frac13$. For $p=\frac12$ the recipe has eigenvalue 0 and needs only a few iterations.
+\end{solution}
+
+\begin{solution}{ex:ch07-geometric}
+(a) The recipe multiplies $y$ by $\obs{s}/\avg{s}=w(1-y^2)/y^2$. So $y^{\mathrm{new}}=g(y)=w(1-y^2)/y$. At the fixed point $y^2=w(1-y^2)$, so $y^2=w/(1+w)$. This is the correct solution, because then $y^2/(1-y^2)=w$.
+
+(b) $g'(y)=-w(1/y^2+1)$. At the fixed point $1/y^2=(1+w)/w$, so $g'=-(1+w)-w=-(1+2w)$. The absolute value is larger than 1 for every $w>0$. An error grows in each iteration and changes sign. The recipe never converges, however close to the solution it starts. The factor is the same for errors in $\beta=-\ln y$. It is the value $1-2\Var[w_{ij}]/\avg{w_{ij}}$, the analogue of $1-2(1-p)$ in \cref{ex:ch07-damping}.
+
+(c) It does not assume that $\avg{s_i}/y_i$ is constant. It solves the equation of one node exactly. The expected strength is a monotone function of $\beta_i$ on the domain, so the solution exists, is unique and lies inside the domain.
+\end{solution}
+
+\begin{solution}{ex:ch07-negative}
+(a) The sums are $\theta_1+\theta_2=\theta_1+\theta_3=\frac14$ and $\theta_2+\theta_3=1$, so the strengths are $4+4=8$, $4+1=5$ and $5$. There is no other solution, because with three nodes the strengths determine the three expected weights: $\avg{w_{12}}=\frac12(s_1+s_2-s_3)=4$, $\avg{w_{13}}=4$ and $\avg{w_{23}}=1$. These give the three sums, and the sums give the parameters: adding the first two and subtracting the third gives $2\theta_1=-\frac12$. The parameter of node 1 is negative. This is allowed, because all sums are positive.
+
+(b) The factors $\avg{s_i}/\obs{s}_i$ are positive as long as all sums are positive. A positive number times a positive factor is positive. So the recipe can never reach $-\frac14$.
+
+(c) The equation of node 1 is $\frac{2}{\theta_1+1/2}=8$, so $\theta_1=-\frac14$. The update finds the negative rate in one step.
+\end{solution}
+
+\begin{solution}{ex:ch07-flat}
+(a) By \cref{eq:ch07-flat}, $\frac12\cdot0.15\,r^2=10^{-6}$, so $r=0.0037$. The likelihood is accurate to six decimals, but the degree only to two.
+(b) No. An error of 0.004 is between one and two thousandths of the standard deviation of the degree. A z-score of a metric changes by a similar, negligible amount. For a network with large weights the situation can be different.
+(c) Ask for the largest constraint residual, absolute and relative. The likelihood of the solution cannot be compared with anything, because the true maximum is not known. The message ``converged'' says that a stopping rule was met. The constraints are known, so the residual can be checked.
+\end{solution}
+
+\begin{solution}{ex:ch07-julia}
+\begin{jl}
+using MaxEntropyGraphs, LinearAlgebra
+G = chesapeakebay()
+a = DBCM(G); solve_model!(a)
+b = DBCM(G); solve_model!(b, method=:BFGS)
+a.θᵣ .- b.θᵣ                          # NaN for constraints that are zero (Inf - Inf)
+maximum(abs, Ĝ(a) .- Ĝ(b)), L_DBCM_reduced(a) - L_DBCM_reduced(b)
+
+S = Ĝ(a) .* (1 .- Ĝ(a))               # variances of the links
+Σ = [Diagonal(vec(sum(S, dims=2))) S; S' Diagonal(vec(sum(S, dims=1)))]
+eigvals(Symmetric(Σ))
+\end{jl}
+(a) The differences are the same number for all $\alpha$ and the opposite number for all $\beta$: $\mp\val{ch07:food-shift}$. This is a shift.
+(b) The probabilities differ by at most about $\val{ch07:food-dP}$, and the likelihoods agree.
+(c) The out-degree of $i$ and the in-degree of $j$ share the link $a_{ij}$, so their covariance is $p_{ij}(1-p_{ij})$. Two out-degrees share no link. Four eigenvalues are zero up to rounding. Three belong to the constraints that are zero: those degrees are zero in all networks of the ensemble, so their variance is zero. The fourth belongs to the shift. The model determines $78-4=\val{ch07:food-count}$ parameters.
+\end{solution}

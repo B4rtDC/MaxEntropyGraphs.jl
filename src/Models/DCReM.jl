@@ -41,19 +41,19 @@ mutable struct DCReM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstra
     const s_out::Vector{N}
     "Instrength sequence of the graph (continuous, positive)"
     const s_in::Vector{N}
-    "Indices to reconstruct the degree sequences from the reduced degree sequences"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequences from the degree sequences"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Expected (binary) adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected (binary) adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the (binary) adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
 end
 
@@ -89,10 +89,10 @@ DCReM{Nothing, Float64} (4 vertices, 3 unique degree pairs, 0.75 compression rat
 
 ```
 """
-function DCReM(G::T;    d_out::Vector=Graphs.outdegree(G),
-                        d_in::Vector=Graphs.indegree(G),
-                        s_out::Vector=strength(G, dir=:out),
-                        s_in::Vector=strength(G, dir=:in),
+function DCReM(G::T;    d_out::Union{Nothing, Vector}=nothing,
+                        d_in::Union{Nothing, Vector}=nothing,
+                        s_out::Union{Nothing, Vector}=nothing,
+                        s_in::Union{Nothing, Vector}=nothing,
                         precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:DCReM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
@@ -104,20 +104,22 @@ function DCReM(G::T;    d_out::Vector=Graphs.outdegree(G),
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
 
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :DCReM, any(!isnothing, (d_out, d_in, s_out, s_in)))
+        d_out = isnothing(d_out) ? Graphs.outdegree(G) : d_out
+        d_in  = isnothing(d_in)  ? Graphs.indegree(G) : d_in
+        s_out = isnothing(s_out) ? strength(G, dir=:out) : s_out
+        s_in  = isnothing(s_in)  ? strength(G, dir=:in) : s_in
+
         (Graphs.nv(G) != length(d_out) || Graphs.nv(G) != length(d_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences do not match")) : nothing
         (Graphs.nv(G) != length(s_out) || Graphs.nv(G) != length(s_in)) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the strength sequences do not match")) : nothing
     end
 
+    any(isnothing, (d_out, d_in, s_out, s_in)) && throw(_missing_sequence_error(:DCReM, "`d_out`, `d_in`, `s_out` and `s_in`"))
     # coherence checks specific to the degree/strength sequences
     (length(d_out) == length(d_in) && length(s_out) == length(s_in) && length(d_out) == length(s_out)) ? nothing : throw(DimensionMismatch("The degree and strength sequences must all have the same length"))
     length(d_out) == 0 ? throw(ArgumentError("The degree sequences are empty")) : nothing
     length(d_out) == 1 ? throw(ArgumentError("The degree sequences only contain a single node")) : nothing
-    if any(iszero, d_out) || any(iszero, d_in)
-        @warn "The graph has vertices with zero out- or in-degree, this may lead to convergence issues."
-    end
-    if any(iszero, s_out) || any(iszero, s_in)
-        @warn "The graph has vertices with zero out- or in-strength, this may lead to convergence issues."
-    end
     (any(!isinteger, d_out) || any(!isinteger, d_in)) ? throw(DomainError("Some of the degree values are not integers, this is not allowed")) : nothing
     maximum(d_out) >= length(d_out) ? throw(DomainError("The maximum outdegree in the graph is greater or equal to the number of vertices, this is not allowed")) : nothing
     maximum(d_in)  >= length(d_in)  ? throw(DomainError("The maximum indegree in the graph is greater or equal to the number of vertices, this is not allowed")) : nothing
@@ -169,13 +171,13 @@ function L_DCReM(θ::AbstractVector, s_out::AbstractVector, s_in::AbstractVector
     θⁱ = @view θ[n+1:end]
     res = zero(eltype(θ))
     @inbounds for i in eachindex(s_out)
-        res -= θᵒ[i] * s_out[i] + θⁱ[i] * s_in[i]
+        res -= _linear_term(s_out[i], θᵒ[i]) + _linear_term(s_in[i], θⁱ[i])
         xᵢ = x[i]; θᵒᵢ = θᵒ[i]
         acc = zero(eltype(θ))
         for j in eachindex(s_in)
             if i ≠ j
                 fij = xᵢ * y[j] / (1 + xᵢ * y[j])
-                acc += fij * log_nan(θᵒᵢ + θⁱ[j])
+                iszero(fij) || (acc += fij * log_nan(θᵒᵢ + θⁱ[j]))
             end
         end
         res += acc
@@ -197,12 +199,12 @@ function L_DCReM(θ::AbstractVector, s_out::AbstractVector, s_in::AbstractVector
     θⁱ = @view θ[n+1:end]
     res = zero(eltype(θ))
     @inbounds for i in eachindex(s_out)
-        res -= θᵒ[i] * s_out[i] + θⁱ[i] * s_in[i]
+        res -= _linear_term(s_out[i], θᵒ[i]) + _linear_term(s_in[i], θⁱ[i])
         θᵒᵢ = θᵒ[i]
         acc = zero(eltype(θ))
         for j in eachindex(s_in)
             if i ≠ j
-                acc += f[i,j] * log_nan(θᵒᵢ + θⁱ[j])
+                iszero(f[i,j]) || (acc += f[i,j] * log_nan(θᵒᵢ + θⁱ[j]))
             end
         end
         res += acc
@@ -216,6 +218,7 @@ end
     L_DCReM(m::DCReM)
 
 Return the log-likelihood of the DCReM model `m` based on the computed maximum likelihood parameters.
+Nodes without outgoing (incoming) links contribute nothing through their infinite rate in that direction.
 Depending on the status of the model, the precomputed marginal probability matrix (`m.Ĝ`) is used, or
 the marginal probability is computed on the fly.
 
@@ -238,8 +241,8 @@ end
 Compute the gradient of the log-likelihood of the DCReM model in a non-allocating manner, computing the
 marginal edge probability on the fly (`x`, `y` = per-node binary fitnesses).
 
-The inner loop is branch-free (the spurious `j == i` self-term is folded out afterwards) so that it
-vectorises (`@simd`). `∂L/∂θᵒᵢ = -s^{out}_i + Σⱼ≠ᵢ fᵢⱼ/(θᵒᵢ + θⁱⱼ)` and
+The inner loop is branch-free, so that it vectorises (`@simd`). The term with `j == i` must not be added and subtracted
+afterwards: only the sums `θᵒᵢ + θⁱⱼ` of two different nodes are positive, so `θᵒᵢ + θⁱᵢ` can be zero. `∂L/∂θᵒᵢ = -s^{out}_i + Σⱼ≠ᵢ fᵢⱼ/(θᵒᵢ + θⁱⱼ)` and
 `∂L/∂θⁱᵢ = -s^{in}_i + Σⱼ≠ᵢ fⱼᵢ/(θⁱᵢ + θᵒⱼ)`.
 
 See also [`∇L_DCReM_minus!`](@ref).
@@ -255,13 +258,9 @@ function ∇L_DCReM!(∇L::AbstractVector, θ::AbstractVector, s_out::AbstractVe
         @simd for j in eachindex(s_in)
             fij = xᵢ * y[j] / (1 + xᵢ * y[j])
             fji = x[j] * yᵢ / (1 + x[j] * yᵢ)
-            acc_out += fij / (θᵒᵢ + θⁱ[j])
-            acc_in  += fji / (θⁱᵢ + θᵒ[j])
+            acc_out += ifelse(j == i, zero(fij), fij / (θᵒᵢ + θⁱ[j]))
+            acc_in  += ifelse(j == i, zero(fji), fji / (θⁱᵢ + θᵒ[j]))
         end
-        # subtract the spurious j == i self-terms that the branch-free sums included
-        fii = xᵢ * yᵢ / (1 + xᵢ * yᵢ)
-        acc_out -= fii / (θᵒᵢ + θⁱᵢ)
-        acc_in  -= fii / (θⁱᵢ + θᵒᵢ)
         ∇L[i]   = -s_out[i] + acc_out
         ∇L[n+i] = -s_in[i]  + acc_in
     end
@@ -274,7 +273,7 @@ end
     ∇L_DCReM!(∇L::AbstractVector, θ::AbstractVector, s_out::AbstractVector, s_in::AbstractVector, f::AbstractMatrix)
 
 Compute the gradient of the log-likelihood of the DCReM model, using the precomputed marginal probability
-matrix `f` (i.e. `model.Ĝ`). The `f[i,i] = 0` diagonal makes the self-terms vanish automatically.
+matrix `f` (i.e. `model.Ĝ`).
 """
 function ∇L_DCReM!(∇L::AbstractVector, θ::AbstractVector, s_out::AbstractVector, s_in::AbstractVector, f::AbstractMatrix)
     n = length(s_out)
@@ -285,8 +284,8 @@ function ∇L_DCReM!(∇L::AbstractVector, θ::AbstractVector, s_out::AbstractVe
         acc_out = zero(eltype(∇L))
         acc_in  = zero(eltype(∇L))
         @simd for j in eachindex(s_in)
-            acc_out += f[i,j] / (θᵒᵢ + θⁱ[j])
-            acc_in  += f[j,i] / (θⁱᵢ + θᵒ[j])
+            acc_out += ifelse(j == i, zero(f[i,j]), f[i,j] / (θᵒᵢ + θⁱ[j]))
+            acc_in  += ifelse(j == i, zero(f[j,i]), f[j,i] / (θⁱᵢ + θᵒ[j]))
         end
         ∇L[i]   = -s_out[i] + acc_out
         ∇L[n+i] = -s_in[i]  + acc_in
@@ -315,12 +314,9 @@ function ∇L_DCReM_minus!(∇L::AbstractVector, θ::AbstractVector, s_out::Abst
         @simd for j in eachindex(s_in)
             fij = xᵢ * y[j] / (1 + xᵢ * y[j])
             fji = x[j] * yᵢ / (1 + x[j] * yᵢ)
-            acc_out += fij / (θᵒᵢ + θⁱ[j])
-            acc_in  += fji / (θⁱᵢ + θᵒ[j])
+            acc_out += ifelse(j == i, zero(fij), fij / (θᵒᵢ + θⁱ[j]))
+            acc_in  += ifelse(j == i, zero(fji), fji / (θⁱᵢ + θᵒ[j]))
         end
-        fii = xᵢ * yᵢ / (1 + xᵢ * yᵢ)
-        acc_out -= fii / (θᵒᵢ + θⁱᵢ)
-        acc_in  -= fii / (θⁱᵢ + θᵒᵢ)
         ∇L[i]   = s_out[i] - acc_out
         ∇L[n+i] = s_in[i]  - acc_in
     end
@@ -344,8 +340,8 @@ function ∇L_DCReM_minus!(∇L::AbstractVector, θ::AbstractVector, s_out::Abst
         acc_out = zero(eltype(∇L))
         acc_in  = zero(eltype(∇L))
         @simd for j in eachindex(s_in)
-            acc_out += f[i,j] / (θᵒᵢ + θⁱ[j])
-            acc_in  += f[j,i] / (θⁱᵢ + θᵒ[j])
+            acc_out += ifelse(j == i, zero(f[i,j]), f[i,j] / (θᵒᵢ + θⁱ[j]))
+            acc_in  += ifelse(j == i, zero(f[j,i]), f[j,i] / (θⁱᵢ + θᵒ[j]))
         end
         ∇L[i]   = s_out[i] - acc_out
         ∇L[n+i] = s_in[i]  - acc_in
@@ -423,8 +419,8 @@ Compute an initial guess `θ₀ = [θᵒ₀; θⁱ₀]` for the maximum likeliho
 layer of the model `m`.
 
 The DCReM parameters `θ` are the **direct** rate parameters (they appear as `log(θᵒᵢ + θⁱⱼ)` in the
-log-likelihood), so every method returns strictly positive, feasible values — a negative `θᵒᵢ + θⁱⱼ` would
-put the objective outside its domain. The forms mirror NEMtropy's `crema` initial guesses:
+log-likelihood), so every method returns non-negative values. The solution itself may contain negative
+values, as long as `θᵒᵢ + θⁱⱼ > 0`. The forms mirror NEMtropy's `crema` initial guesses:
 - `:strengths` (default): `θᵒᵢ = 𝟙[s^{out}_i > 0] / (Σⱼ s^{out}_j + Σⱼ s^{in}_j)` and the analog for `θⁱᵢ`.
 - `:strengths_minor`: `θᵒᵢ = 𝟙[s^{out}_i > 0] / (s^{out}_i + 1)` and the analog for `θⁱᵢ`.
 - `:random`: random values drawn from ``U(0,1)``.
@@ -675,36 +671,15 @@ method of Squartini & Garlaschelli (2011)).
       adjacency matrix, the gradient is evaluated at `m.Ĝ` and weighted by `m.σ` (requires `set_Ĝ!` and `set_σ!`).
     - `:weighted`: propagate over the **weighted adjacency matrix** — `X` is a function of the weight
       matrix, the gradient is evaluated at `m.Ŵ` and weighted by `m.σʷ` (requires `set_Ŵ!` and `set_σʷ!`).
-      This is the layer to use for weighted metrics such as the triadic fluxes.
+      Do not use it for the triadic fluxes or for
+      [`weighted_reciprocity`](@ref): these depend on which weights are zero, and the entries of `m.Ŵ` are
+      positive also where links are absent, so their gradient there is meaningless. Use sampling instead ([`flux_zscores`](@ref),
+      [`ensemble_zscores`](@ref)).
 - `gradient_method::Symbol`: `:ForwardDiff`, `:ReverseDiff` (default) or `:Zygote`.
 
 Under the conditional DBCM binary layer all matrix entries are independent (no covariance terms).
 """
-function σₓ(m::DCReM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
-    if layer == :binary
-        m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-        m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-        M, S = m.Ĝ, m.σ
-    elseif layer == :weighted
-        m.status[:W_computed] ? nothing : throw(ArgumentError("The expected weights (m.Ŵ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ŵ!`"))
-        m.status[:σʷ_computed] ? nothing : throw(ArgumentError("The weight standard deviations (m.σʷ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σʷ!`"))
-        M, S = m.Ŵ, m.σʷ
-    else
-        throw(ArgumentError("Invalid layer, only :binary and :weighted are accepted"))
-    end
-
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, M)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, M)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, M)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    return sqrt( sum((S .* ∇X) .^ 2) )
-end
+σₓ(m::DCReM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, layer), X, gradient_method)
 
 
 """
@@ -997,61 +972,63 @@ function instrength(m::DCReM, v::Vector{Int}=collect(1:m.status[:N]); method::Sy
 end
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::DCReM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # gauge: one shift between the out- and in-rates
+    k = _n_parameters(2 * N, (m.s_out, m.s_in), iszero(sum(m.s_out)) ? 0 : 1, identifiable)
+    return k, N * (N - 1), L_DCReM(m)
+end
+
 """
-    AIC(m::DCReM)
+    AIC(m::DCReM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the DCReM model `m`. The parameters of the model must
 be computed beforehand. The (conditional) DCReM has `2N` parameters (one out- and one in-rate ``θ`` per
 node; the binary layer's `fᵢⱼ` are fixed inputs of the conditional likelihood).
 
+The likelihood used here is the generalised likelihood of the weighted layer, in which every possible link counts with
+its probability ``f_{ij}`` rather than with its presence ``a_{ij}`` in the observed network. The binary layer is **not**
+included, so two conditional models with different binary layers cannot be compared through this value alone: add the
+criterion of the binary model. The number of observations is the number of node pairs. In a sparse network far fewer
+weights are observed, so the small-sample correction of `AICc` is then too weak.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_DCReM`](@ref MaxEntropyGraphs.L_DCReM).
 """
-function AIC(m::DCReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * m.status[:N] # number of parameters (two θ per node)
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_DCReM(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::DCReM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::DCReM)
+    AICc(m::DCReM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the DCReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DCReM`](@ref MaxEntropyGraphs.L_DCReM).
 """
-function AICc(m::DCReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations
-    L = L_DCReM(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::DCReM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::DCReM)
+    BIC(m::DCReM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the DCReM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_DCReM`](@ref MaxEntropyGraphs.L_DCReM).
 """
-function BIC(m::DCReM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations
-    L = L_DCReM(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::DCReM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """
@@ -1152,7 +1129,13 @@ first the binary (conditional) DBCM layer is solved on the out/in-degree sequenc
 DCReM layer is solved on the out/in-strength sequences.
 
 By default the weighted layer is computed with the fixed-point method using the strength sequences as
-initial guess (the CReM-family fixed-point recipe is stable).
+initial guess. This method first iterates on `log(θ)`, which can only find positive rates. If that fails, it
+continues with a block coordinate ascent, which also finds negative rates. The returned `sol` is then a
+`NamedTuple` with the fields `zero` (the rates `θ`), `iterations`, `residual` and `converged`, instead of the result of
+`NLsolve` (in which `zero` contains `log(θ)` of the nodes with links).
+
+A node without outgoing (incoming) links has a zero strength in that direction. Its rate does not enter the
+likelihood, and is set to `+Inf` (an exactly zero weight) after the solve.
 
 # Arguments (weighted DCReM layer)
 - `method::Symbol`: solution method, `:fixedpoint` (default) or any of :$(join(keys(MaxEntropyGraphs.optimization_methods), ", :", " and :")).
@@ -1170,18 +1153,19 @@ initial guess (the CReM-family fixed-point recipe is stable).
 # Common settings
 - `maxiters::Int`: maximum number of iterations (defaults to 1000).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it bounds the fixed-point increment in parameter space.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it is, to first order, a relative tolerance on the degrees.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of the weighted layer *is* its constraint residual in strength units, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 
 !!! note "`ftol` is a relative strength tolerance on the weighted layer"
-    The weighted layer is solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`).
+    The weighted layer is first solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`).
     The fixed-point map obeys ``G_i = θ_i⟨s_i⟩/s_i`` exactly, so the log-space increment is exactly
     ``\\log(⟨s_i⟩/s_i)``, and `ftol` therefore bounds the **relative** strength residual
     ``|⟨s_i⟩/s_i - 1|`` on both the out- and the in-strengths. That makes it invariant under a rescaling
     of the weights: `ftol=1e-8` means eight significant digits on every strength whatever the units.
     (Solving in `θ` directly would instead bound ``|G_i - θ_i| = (θ_i/s_i)|⟨s_i⟩ - s_i|``, whose
-    conversion factor ``s_i/θ_i`` grows as the *square* of the weight scale.) Use
+    conversion factor ``s_i/θ_i`` grows as the *square* of the weight scale.) The block coordinate ascent, if
+    it is needed, bounds the same quantity. Use
     [`constraint_residual`](@ref) to measure the achieved residual in either absolute or relative form.
 
 # Examples
@@ -1218,10 +1202,12 @@ function solve_model!(m::DCReM; # weighted (DCReM) layer settings
     method ≠ :fixedpoint && method_conditional ≠ :fixedpoint && !isnothing(ftol) && @warn _ftol_unused_msg(method) maxlog=1
     ftol = isnothing(ftol) ? _DEFAULT_FTOL : ftol
 
+    _check_strengths(:DCReM, m.d_out => m.s_out, m.d_in => m.s_in)
+    n = m.status[:N]::Int
     ## Part 1 - conditional binary layer (DBCM on the out/in-degree sequences)
     cond_model = DBCM(d_out = m.d_out, d_in = m.d_in, precision = N)
     # only hand `ftol` down when the binary layer can act on it, so that it never warns on our behalf
-    solve_model!(cond_model, method=method_conditional, initial=initial_conditional,
+    _solve_binary_layer!(cond_model; method=method_conditional, initial=initial_conditional,
                              AD_method=AD_method_conditional, analytical_gradient=analytical_gradient_conditional,
                              maxiters=maxiters, ftol=(method_conditional == :fixedpoint ? ftol : nothing),
                              abstol=abstol, reltol=reltol, verbose=verbose)
@@ -1235,6 +1221,11 @@ function solve_model!(m::DCReM; # weighted (DCReM) layer settings
 
     ## Part 2 - weighted DCReM layer
     θ₀ = initial_guess(m, method=initial)
+    # Dead channels: a node without outgoing (incoming) links has probability zero for all of them, so its rate does not
+    # enter the likelihood. It is held at an arbitrary positive value while solving, which keeps `0 * log(θᵒᵢ + θⁱⱼ)`
+    # finite, and is set to its optimum `Inf` (an exactly zero weight) afterwards.
+    ind_dead = findall(iszero, vcat(m.s_out, m.s_in))
+    θ₀[ind_dead] .= one(N)
     # full per-node binary fitnesses (used for the on-the-fly fᵢⱼ unless the adjacency is cached)
     x = m.xᵣ[m.dᵣ_ind]
     y = m.yᵣ[m.dᵣ_ind]
@@ -1242,13 +1233,15 @@ function solve_model!(m::DCReM; # weighted (DCReM) layer settings
         G_buffer = zeros(N, length(θ₀))
         FP_model! = m.status[:G_computed] ? (θ::Vector) -> DCReM_iter!(θ, m.s_out, m.s_in, m.Ĝ, G_buffer) :
                                             (θ::Vector) -> DCReM_iter!(θ, m.s_out, m.s_in, x, y, G_buffer)
-        # solve in log-parameter space, where the increment is the *relative* strength residual and
-        # `ftol` is scale-invariant (see `_logspace_fixedpoint`). Every node is live: a zero-strength
-        # node has no finite θᵢ, so it is left to fail loudly rather than being masked away.
-        θ_sol, sol = _logspace_fixedpoint(FP_model!, θ₀, eachindex(θ₀), ftol, maxiters)
-        if NLsolve.converged(sol)
-            verbose && @info "Fixed point iteration converged after $(sol.iterations) iterations"
+        # link probabilities for the exact block updates (see `_rate_ascent!`)
+        ascent = p -> (θ -> _rate_ascent!(view(θ, 1:n), view(θ, n+1:2*n), m.s_out, m.s_in, p, ftol, maxiters))
+        ascent! = m.status[:G_computed] ? ascent((i, j) -> (@inbounds m.Ĝ[i,j])::N) :
+                                          ascent((i, j) -> i == j ? zero(N) : (@inbounds xiyj = x[i] * y[j]; xiyj / (1 + xiyj)))
+        # `ftol` bounds the *relative* strength residual in both steps (see `_solve_rates`)
+        θ_sol, sol, converged = _solve_rates(FP_model!, ascent!, θ₀, setdiff(eachindex(θ₀), ind_dead), ftol, maxiters, verbose)
+        if converged
             m.θ .= θ_sol
+            m.θ[ind_dead] .= N(Inf)
             m.status[:params_computed] = true
         else
             throw(ConvergenceError(method, nothing))
@@ -1270,12 +1263,9 @@ function solve_model!(m::DCReM; # weighted (DCReM) layer settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, opt; solve_kwargs...)
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            verbose && @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        _store_checked!(m, m.θ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
             m.θ .= sol.u
-            m.status[:params_computed] = true
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            m.θ[ind_dead] .= N(Inf)
         end
     end
 

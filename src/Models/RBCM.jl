@@ -10,13 +10,14 @@ the *non-reciprocated in-degree* ``k^{←}_i = \\sum_{j≠i} a_{ji}(1-a_{ij})`` 
 configuration model RCM; also used in Di Vece et al. (2023) and the NuMeTriS package).
 
 The object holds the maximum likelihood parameters of the model (θᵣ = [α; β; γ]), and optionally the expected
-adjacency matrix (Ĝ) and the variance of its elements (σ). All settings and other metadata are stored in the
+adjacency matrix (Ĝ) and the standard deviation of its elements (σ). All settings and other metadata are stored in the
 `status` field.
 
 *Note*: within a dyad the entries ``a_{ij}`` and ``a_{ji}`` are **not** independent under the RBCM (unlike the
 DBCM): their covariance is ``p^{↔}_{ij} - ⟨a_{ij}⟩⟨a_{ji}⟩ ≠ 0``. Metrics that combine both directions of a
-dyad (e.g. motifs) must therefore be computed from the dyadic probabilities, not from Ĝ alone; the package's
-`σₓ` and motif methods for the RBCM take care of this.
+dyad (e.g. motifs) must therefore be computed from the dyadic probabilities, not from Ĝ alone. The motif methods
+for the RBCM do this, so their expected values are exact. `σₓ` includes the covariance, but it is not reliable for
+these metrics (see [`σₓ`](@ref)).
 """
 mutable struct RBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: AbstractMaxEntropyModel
     "Graph type, can be any subtype of AbstractGraph, but will be converted to SimpleDiGraph for the computation" # can also be empty
@@ -49,15 +50,15 @@ mutable struct RBCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const dᵣ_rec_nz::Vector{Int}
     "Frequency of each (k→, k←, k↔) triple in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequences from the reduced degree sequences"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequences from the degree sequences"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Expected adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Real}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -95,13 +96,12 @@ julia> model = RBCM(d_out=nonreciprocated_outdegree(G), d_in=nonreciprocated_ind
 RBCM{Nothing, Float64} (16 vertices, 15 unique degree triples, 0.94 compression ratio)
 ```
 """
-function RBCM(G::T; d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdegree(G) : zeros(Int, Graphs.nv(G)),
-                    d_in::Vector=Graphs.is_directed(G)  ? nonreciprocated_indegree(G)  : zeros(Int, Graphs.nv(G)),
-                    d_rec::Vector=Graphs.is_directed(G) ? reciprocated_degree(G)       : Graphs.degree(G),
+function RBCM(G::T; d_out::Union{Nothing, Vector}=nothing,
+                    d_in::Union{Nothing, Vector}=nothing,
+                    d_rec::Union{Nothing, Vector}=nothing,
                     precision::Type{N}=Float64,
                     kwargs...) where {T,N<:AbstractFloat}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
-    (length(d_out) == length(d_in) && length(d_out) == length(d_rec)) ? nothing : throw(DimensionMismatch("The degree sequences must have the same length"))
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:RBCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
     if T <: Graphs.AbstractGraph # Graph specific checks
         if !Graphs.is_directed(G)
@@ -114,8 +114,15 @@ function RBCM(G::T; d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdeg
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :RBCM, any(!isnothing, (d_out, d_in, d_rec)))
+        d_out = isnothing(d_out) ? (Graphs.is_directed(G) ? nonreciprocated_outdegree(G) : zeros(Int, Graphs.nv(G))) : d_out
+        d_in  = isnothing(d_in)  ? (Graphs.is_directed(G) ? nonreciprocated_indegree(G)  : zeros(Int, Graphs.nv(G))) : d_in
+        d_rec = isnothing(d_rec) ? (Graphs.is_directed(G) ? reciprocated_degree(G)       : Graphs.degree(G)) : d_rec
         Graphs.nv(G) != length(d_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences ($(length(d_out))) do not match")) : nothing
     end
+    any(isnothing, (d_out, d_in, d_rec)) && throw(_missing_sequence_error(:RBCM, "`d_out`, `d_in` and `d_rec`"))
+    (length(d_out) == length(d_in) && length(d_out) == length(d_rec)) ? nothing : throw(DimensionMismatch("The degree sequences must have the same length"))
     # coherence checks specific to the degree sequences
     iszero(length(d_out)) ? throw(ArgumentError("The degree sequences are empty")) : nothing
     length(d_out) == 1 ? throw(ArgumentError("The degree sequences only contain a single node")) : nothing
@@ -125,7 +132,7 @@ function RBCM(G::T; d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdeg
     maximum(d_out .+ d_in .+ d_rec) >= length(d_out) ? throw(DomainError("A node's total number of connected dyads (k→ + k← + k↔) is greater or equal to the number of vertices, this is not allowed")) : nothing
     # informative warnings for degenerate regimes
     if iszero(sum(d_rec))
-        @warn "The reciprocated degree sequence is all zeros: the RBCM degenerates to a DBCM with an additional (unidentified) parameter set. Consider using the DBCM instead."
+        @warn "The reciprocated degree sequence is all zeros: every graph of the RBCM ensemble is free of reciprocated links and the reciprocated parameters are not identified. This is not the same model as the DBCM, which does allow reciprocated links."
     elseif iszero(sum(d_out)) && iszero(sum(d_in))
         @warn "The non-reciprocated degree sequences are all zeros (fully reciprocal network): only the reciprocated parameters are identified."
     end
@@ -502,7 +509,7 @@ The methods available are:
 - `:degrees_minor`: the initial guess is computed using the degree sequences and the number of edges, i.e. ``\\theta_{ch} = -\\log(k_{ch}/(\\sqrt{E} + 1))``
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degree sequences and the number of edges, i.e. ``\\theta_{ch} = -\\log(k_{ch}/(2E))``
+- `:chung_lu`: the Chung-Lu probabilities of each channel, i.e. ``\\theta_{ch} = -\\log(k_{ch}/\\sqrt{\\sum_i k_{ch,i}})``, so that for example ``x_iy_j = k^{→}_ik^{←}_j/L^{→}``
 
 Entries whose constraint is zero get an infinite parameter (their fitness is exactly zero); the solution methods
 handle these separately.
@@ -527,20 +534,23 @@ function initial_guess(m::RBCM; method::Symbol=:degrees)
     if isequal(method, :degrees)
         return Vector{precision(m)}(vcat(-log.(m.dᵣ_out), -log.(m.dᵣ_in), -log.(m.dᵣ_rec)))
     elseif isequal(method, :degrees_minor)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(Graphs.ne(m.G)) + 1)), -log.(m.dᵣ_in ./ (sqrt(Graphs.ne(m.G)) + 1)), -log.(m.dᵣ_rec ./ (sqrt(Graphs.ne(m.G)) + 1))))
+        E = sum(m.d_out) + sum(m.d_rec) # number of links: one-way and reciprocated
+        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (sqrt(E) + 1)), -log.(m.dᵣ_in ./ (sqrt(E) + 1)), -log.(m.dᵣ_rec ./ (sqrt(E) + 1))))
     elseif isequal(method, :random)
         return Vector{precision(m)}(-log.(rand(precision(m), 3*length(m.dᵣ_out))))
     elseif isequal(method, :uniform)
         return Vector{precision(m)}(-log.(0.5 .* ones(precision(m), 3*length(m.dᵣ_out))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.dᵣ_out ./ (2 * Graphs.ne(m.G))), -log.(m.dᵣ_in ./ (2 * Graphs.ne(m.G))), -log.(m.dᵣ_rec ./ (2 * Graphs.ne(m.G)))))
+        # `max(…, 1)`: an empty channel keeps its infinite parameters instead of producing 0/0
+        chung_lu(kᵣ, k) = -log.(kᵣ ./ sqrt(max(sum(k), 1)))
+        return Vector{precision(m)}(vcat(chung_lu(m.dᵣ_out, m.d_out), chung_lu(m.dᵣ_in, m.d_in), chung_lu(m.dᵣ_rec, m.d_rec)))
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end
 end
 
+
+_links_overflow(m::RBCM) = (n = length(m.θᵣ) ÷ 3; @views _overflows(m.θᵣ[1:n], m.θᵣ[n+1:2n], m.f) || _overflows(m.θᵣ[2n+1:end], m.θᵣ[2n+1:end], m.f))
 
 """
     set_xᵣ!(m::RBCM)
@@ -595,7 +605,7 @@ Compute the likelihood maximising parameters of the RBCM model `m`.
 - `initial::Symbol`: initial guess for the parameters ``\\Theta``, can be :degrees (default), :degrees_minor, :random, :uniform, or :chung_lu.
 - `maxiters::Int`: maximum number of iterations for the solver (defaults to 1000).
 - `verbose::Bool`: set to show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point *increment* ``\\|G(\\theta) - \\theta\\|_\\infty`` in **parameter** space; it is **not** the constraint residual, and it is ignored by every other method. Use [`constraint_residual`](@ref) to measure how well the expected degrees actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point increment ``\\|G(\\theta) - \\theta\\|_\\infty``, which on this model equals ``|\\log(⟨k_i⟩/k_i)|`` and is therefore a **relative** tolerance on the degrees. The absolute mismatch can be larger by up to a factor ``k_{max}``. It is ignored by every other method. Use [`constraint_residual`](@ref) to measure the mismatch.
 - `abstol::Union{Number, Nothing}`: absolute function tolerance for convergence with the other methods (defaults to `nothing`).
 - `reltol::Union{Number, Nothing}`: relative function tolerance for convergence with the other methods (defaults to `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`); set e.g. `1e-5` to stop before over-converging (defaults to `nothing`, i.e. Optim's tight default). The gradient of this model *is* its constraint residual (up to the degree multiplicities), but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
@@ -610,6 +620,7 @@ Compute the likelihood maximising parameters of the RBCM model `m`.
     same ladder covers the accelerator's ordinary ill-conditioning on denser networks, which used to
     throw out of `solve_model!` on roughly one dense graph in five.
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest RBCM_solve
 # default use
@@ -656,8 +667,8 @@ function solve_model!(m::RBCM;  # common settings
         # define fixed point function
         FP_model! = (θ::Vector) -> RBCM_reduced_iter!(θ, m.dᵣ_out, m.dᵣ_in, m.dᵣ_rec, m.f, m.dᵣ_out_nz, m.dᵣ_in_nz, m.dᵣ_rec_nz, x_buffer, y_buffer, z_buffer, G_buffer, m.status[:d_unique])
         # obtain solution
-        # Anderson's least-squares breaks on denser inputs even though this model has no gauge
-        # freedom; the ladder keeps less history until it stops breaking. See
+        # Anderson's least-squares breaks on denser inputs (the α/β gauge freedom of this model makes it
+        # rank-deficient); the ladder keeps less history until it stops breaking. See
         # `_anderson_memory_ladder` for the measurements.
         sol = _anderson_memory_ladder(FP_model!, θ₀; ftol=ftol, maxiters=maxiters, verbose=verbose)
         if NLsolve.converged(sol)
@@ -671,6 +682,12 @@ function solve_model!(m::RBCM;  # common settings
             set_yᵣ!(m);
             set_zᵣ!(m);
         else
+            causes = [what * ": " * _node_list(nodes) for (what, nodes) in (
+                        "a link with all other nodes that have links" => _saturated(m.d_out .+ m.d_in .+ m.d_rec, m.d_out .+ m.d_in .+ m.d_rec),
+                        "a one-way link to all nodes that have a one-way incoming link"   => _saturated(m.d_out, m.d_in),
+                        "a one-way link from all nodes that have a one-way outgoing link" => _saturated(m.d_in, m.d_out),
+                        "a reciprocated link with all nodes that have one" => _saturated(m.d_rec, m.d_rec)) if !isempty(nodes)]
+            @warn _no_finite_solution_message("RBCM", sol, ftol, causes)
             throw(ConvergenceError(method, nothing))
         end
     else
@@ -692,20 +709,14 @@ function solve_model!(m::RBCM;  # common settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, optimization_methods[method]; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
-            end
-            m.θᵣ .= sol.u;
-            m.θᵣ[ind_inf] .= Inf;
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-            set_zᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+        # check convergence, and compare the solution with the constraints
+        _store_checked!(m, m.θᵣ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
+            m.θᵣ .= sol.u
+            m.θᵣ[ind_inf] .= Inf
         end
+        set_xᵣ!(m);
+        set_yᵣ!(m);
+        set_zᵣ!(m);
     end
 
     return m, sol
@@ -1566,15 +1577,28 @@ function reciprocity(m::DBCM)
 end
 
 
-"""
-    AIC(m::RBCM)
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::RBCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:d]::Int
+    # gauge: shifting every α up and every β down by the same amount changes nothing; γ has no such freedom
+    k = _n_parameters(3 * N, (m.d_out, m.d_in, m.d_rec), (iszero(sum(m.d_out)) ? 0 : 1), identifiable)
+    return k, N * (N - 1), L_RBCM_reduced(m)
+end
 
-Compute the Akaike Information Criterion (AIC) for the RBCM model `m`. The parameters of the models most be computed beforehand.
+"""
+    AIC(m::RBCM; identifiable::Bool=false)
+
+Compute the Akaike Information Criterion (AIC) for the RBCM model `m`. The parameters of the model must be computed beforehand.
 If the number of empirical observations becomes too small with respect to the number of parameters, you will get a warning. In
 that case, the corrected AIC (AICc) should be used instead.
 
 The number of parameters is `3N` and the number of observations `N(N-1)` (the ordered node pairs), identical to
 the DBCM convention, so AIC values of a DBCM and an RBCM fitted to the same network are directly comparable.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia-repl
@@ -1590,26 +1614,17 @@ julia> AIC(model);
 
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_RBCM_reduced`](@ref MaxEntropyGraphs.L_RBCM_reduced).
 """
-function AIC(m::RBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] * 3 # number of parameters (3 per node)
-    n = (m.status[:d] - 1) * m.status[:d]  # number of observations (N-1)*N
-    L = L_RBCM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::RBCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::RBCM)
+    AICc(m::RBCM; identifiable::Bool=false)
 
-Compute the corrected Akaike Information Criterion (AICc) for the RBCM model `m`. The parameters of the models most be computed beforehand.
+Compute the corrected Akaike Information Criterion (AICc) for the RBCM model `m`. The parameters of the model must be computed beforehand.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```jldoctest
@@ -1623,23 +1638,18 @@ julia> AICc(model);
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_RBCM_reduced`](@ref MaxEntropyGraphs.L_RBCM_reduced).
 """
-function AICc(m::RBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:d] * 3 # number of parameters (3 per node)
-    n = (m.status[:d] - 1) * m.status[:d]   # number of observations (N-1)*N
-    L = L_RBCM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::RBCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::RBCM)
+    BIC(m::RBCM; identifiable::Bool=false)
 
-Compute the Bayesian Information Criterion (BIC) for the RBCM model `m`. The parameters of the models most be computed beforehand.
+Compute the Bayesian Information Criterion (BIC) for the RBCM model `m`. The parameters of the model must be computed beforehand.
 BIC is believed to be more restrictive than AIC, as the former favors models with a lower number of parameters than those favored by the latter.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```jldoctest
@@ -1653,16 +1663,7 @@ julia> BIC(model);
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_RBCM_reduced`](@ref MaxEntropyGraphs.L_RBCM_reduced).
 """
-function BIC(m::RBCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute BIC components
-    k = m.status[:d] * 3 # number of parameters
-    n = (m.status[:d] - 1) * m.status[:d]  # number of observations
-    L = L_RBCM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::RBCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """
@@ -1675,26 +1676,12 @@ Squartini & Garlaschelli (2011) (Eqs. B.16/C.17), including the within-dyad cova
 
 Under the RBCM the covariance ``Cov(a_{ij},a_{ji}) = p^{↔}_{ij} - ⟨a_{ij}⟩⟨a_{ji}⟩`` is non-zero, unlike for
 the DBCM. This requires that both the expected values (m.Ĝ) and standard deviations (m.σ) are computed for `m`.
+
+!!! warning "Metrics that contain ``a_{ij}a_{ji}``"
+    `σₓ` expands `X` around the entries of ``⟨A⟩``, where the product ``a_{ij}a_{ji}`` takes the value
+    ``⟨a_{ij}⟩⟨a_{ji}⟩`` instead of its expectation ``p^{↔}_{ij}``. For the number of reciprocated links, the
+    reciprocated degrees and the motifs, the result can therefore be several times too small **or** too large,
+    also when the covariance term is included. For these metrics, use [`metric_sigma`](@ref) with `method=:exact`, or sampling (see
+    [`ensemble_zscores`](@ref) and [`motif_zscores`](@ref)).
 """
-function σₓ(m::RBCM, X::Function; gradient_method::Symbol=:ReverseDiff)
-    # checks
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, m.Ĝ)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # within-dyad covariance matrix (recomputed on demand)
-    C = _cov_dyads(m)
-
-    # return value: variance term + covariance cross-term (both sums run over ordered pairs)
-    return sqrt( sum((m.σ .* ∇X) .^ 2) + sum(C .* ∇X .* transpose(∇X)) )
-end
+σₓ(m::RBCM, X::Function; gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary), X, gradient_method)

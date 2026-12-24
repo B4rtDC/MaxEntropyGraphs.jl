@@ -111,7 +111,7 @@ mutable struct DBiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstra
     "Entry-wise standard deviations of channel ⁻" # not always computed/required
     σ⁻::Union{Nothing, Matrix{N}}
 
-    "Status indicators: parameters computed, expected matrices computed, variances computed, etc."
+    "Status indicators: parameters computed, expected matrices computed, standard deviations computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to compute the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -497,7 +497,11 @@ function _solve_dbicm_channel(m::DBiCM, ch::Symbol, θ_ch::Vector{N}, method::Sy
         # on. Solving both channels jointly would make the accelerator's least-squares rank-deficient
         # by two — an untested regime, and the reason this model does not do that.
         sol = _anderson_memory_ladder(FP_model!, θ_ch; ftol=ftol, maxiters=maxiters, verbose=verbose)
-        NLsolve.converged(sol) || throw(ConvergenceError(method, nothing, c.name))
+        if !NLsolve.converged(sol)
+            a = _tight_degrees(reduce(vcat, fill.(d_own, f_own)), reduce(vcat, fill.(d_opp, f_opp)))
+            @warn _no_finite_solution_message("DBiCM (channel $(c.name))", sol, ftol, _tight_layer_cause(a); complete=true)
+            throw(ConvergenceError(method, nothing, c.name))
+        end
         verbose && @info "Fixed point iteration converged after $(sol.iterations) iterations (channel $(c.name))"
         return sol.zero, sol
     else
@@ -544,6 +548,7 @@ evaluate `-log(0/0)`.
 Returns `(m, sol)`, where `sol` is a `NamedTuple` `(out = ..., in = ...)` holding each channel's
 solution object, or `nothing` for a channel that carried no links.
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest DBiCM_solve
 julia> using Graphs
@@ -579,6 +584,7 @@ function solve_model!(m::DBiCM;  method::Symbol=:fixedpoint,
 
     θ₀ = initial_guess(m, method=initial)
     sols = Dict{Symbol, Any}(:out => nothing, :in => nothing)
+    before = (copy(m.θᵣ), copy(m.status))
 
     for (ch, key) in ((:to_top, :out), (:to_bottom, :in))
         c = _channel(m, ch)
@@ -604,8 +610,23 @@ function solve_model!(m::DBiCM;  method::Symbol=:fixedpoint,
     end
 
     m.status[:params_computed] = m.status[:out_params_computed] && m.status[:in_params_computed]
+    if method ≠ :fixedpoint
+        # the return code of an optimiser is not enough to accept the solution, see `_store_checked!`
+        residual = constraint_residual(m, relative=true); strict = all(isnothing, (abstol, reltol, g_tol))
+        overflow = _links_overflow(m)
+        if overflow || _rejected(residual, strict)
+            m.θᵣ .= before[1]; foreach(k -> m.status[k] = before[2][k], keys(before[2]))
+        end
+        overflow && (_warn_overflow(method); throw(ConvergenceError(method, nothing)))
+        _report_residual(residual, method, nothing, strict)
+    end
     set_xᵣ!(m)
     return m, (out = sols[:out], in = sols[:in])
+end
+
+function _links_overflow(m::DBiCM)
+    n⁺ = m.status[:n⁺]::Int; n1 = length(m.d⊥ᵣ_out); n3 = length(m.d⊥ᵣ_in)
+    @views return _overflows(m.θᵣ[1:n1], m.θᵣ[n1+1:n⁺], nothing) || _overflows(m.θᵣ[n⁺+1:n⁺+n3], m.θᵣ[n⁺+n3+1:end], nothing)
 end
 
 """
@@ -626,7 +647,7 @@ end
 
 
 ##############################################################################################
-# Expected biadjacency matrices, variances and derived quantities
+# Expected biadjacency matrices, standard deviations and derived quantities
 ##############################################################################################
 
 """
@@ -726,26 +747,13 @@ channels, and within a `(i,α)` dyad — so there are no covariance terms anywhe
 ``σ²[X] = Σ (σ_{iα} ∂X/∂B_{iα})²``
 
 With `channel = :both`, `X` is a function of the stacked `2N⊥ × N⊤` matrix `[B⁺ ; B⁻]` and the sum
-runs over both blocks; this is exact for the same reason, and is how metrics that mix the two
-channels (total links, reciprocity, path motifs) are propagated.
+runs over both blocks. This is how metrics that mix the two channels (total links, reciprocity, path
+motifs) are propagated.
+
+The absence of covariance terms is exact. The delta method itself is exact only when `X` is linear in the
+entries; for any other metric it is a first-order approximation.
 """
-function σₓ(m::DBiCM, X::Function; channel::Symbol=:to_top, gradient_method::Symbol=:ReverseDiff)
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ⁺/m.Ĝ⁻) must be computed for `m` first, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ⁺/m.σ⁻) must be computed for `m` first, see `set_σ!`"))
-    Ĝ_ = channel === :both ? vcat(m.Ĝ⁺, m.Ĝ⁻) : (_channel_id(channel) === :plus ? m.Ĝ⁺ : m.Ĝ⁻)
-    σ_ = channel === :both ? vcat(m.σ⁺, m.σ⁻) : (_channel_id(channel) === :plus ? m.σ⁺ : m.σ⁻)
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, Ĝ_)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, Ĝ_)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, Ĝ_)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-    # independent entries throughout: no covariance terms
-    return sqrt(sum((σ_ .* ∇X) .^ 2))
-end
+σₓ(m::DBiCM, X::Function; channel::Symbol=:to_top, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary, channel), X, gradient_method)
 
 """
     reciprocity(m::DBiCM)
@@ -754,8 +762,8 @@ Expected topological reciprocity of the DBiCM model `m`, as the ratio of expecta
 
 ``r = 2 Σ_{iα} p⁺_{iα} p⁻_{iα} / Σ_{iα} (p⁺_{iα} + p⁻_{iα})``
 
-`B⁺_{iα}` and `B⁻_{iα}` are independent, so `⟨B⁺B⁻⟩ = p⁺p⁻` exactly and no approximation enters. The
-factor of two makes this agree with `reciprocity(A::AbstractMatrix)` applied to the full expected
+`B⁺_{iα}` and `B⁻_{iα}` are independent, so `⟨B⁺B⁻⟩ = p⁺p⁻` and both the numerator and the denominator are
+exact. Their ratio approximates the expectation of the ratio. The factor of two makes this agree with `reciprocity(A::AbstractMatrix)` applied to the full expected
 adjacency matrix `[0 ⟨B⁺⟩ ; ⟨B⁻⟩ᵀ 0]`, since each reciprocated ⊥–⊤ dyad contributes two ordered pairs.
 """
 function reciprocity(m::DBiCM)
@@ -874,6 +882,16 @@ degree(m::DBiCM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:reduced
 # Sampling
 ##############################################################################################
 
+# draw the links of both channels; `prob⁺` and `prob⁻` map a (⊥, ⊤) pair to its link probability
+function _sample_dibipartite(m::DBiCM, prob⁺::F⁺, prob⁻::F⁻, rng::AbstractRNG) where {F⁺, F⁻}
+    edges = Graphs.SimpleDiGraphEdge{Int}[]
+    @inbounds for (i, or⊥) in enumerate(m.⊥nodes), (j, or⊤) in enumerate(m.⊤nodes)
+        rand(rng) < prob⁺(i, j) && push!(edges, Graphs.SimpleDiGraphEdge(or⊥, or⊤))
+        rand(rng) < prob⁻(i, j) && push!(edges, Graphs.SimpleDiGraphEdge(or⊤, or⊥))
+    end
+    return edges
+end
+
 """
     rand(m::DBiCM; precomputed::Bool=false, rng::AbstractRNG=default_rng())
 
@@ -887,14 +905,10 @@ function rand(m::DBiCM; precomputed::Bool=false, rng::AbstractRNG=default_rng())
     if precomputed
         m.status[:G_computed] ? nothing : throw(ArgumentError("The expected biadjacency matrices have not been computed yet"))
         P⁺, P⁻ = m.Ĝ⁺, m.Ĝ⁻
+        edges = _sample_dibipartite(m, (i, j) -> P⁺[i,j], (i, j) -> P⁻[i,j], rng)
     else
         m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-        P⁺, P⁻ = Ĝ(m, channel=:to_top), Ĝ(m, channel=:to_bottom)
-    end
-    edges = Graphs.SimpleDiGraphEdge{Int}[]
-    @inbounds for (i, or⊥) in enumerate(m.⊥nodes), (j, or⊤) in enumerate(m.⊤nodes)
-        rand(rng) < P⁺[i,j] && push!(edges, Graphs.SimpleDiGraphEdge(or⊥, or⊤))
-        rand(rng) < P⁻[i,j] && push!(edges, Graphs.SimpleDiGraphEdge(or⊤, or⊥))
+        edges = _sample_dibipartite(m, (i, j) -> p⁺(m, i, j), (i, j) -> p⁻(m, i, j), rng)
     end
     G = Graphs.SimpleDiGraphFromIterator(edges)
     # a vertex may end up with no sampled links at all, in which case it is missing from the iterator
@@ -922,42 +936,46 @@ end
 # Model selection
 ##############################################################################################
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::DBiCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N⊥, N⊤ = m.status[:N⊥]::Int, m.status[:N⊤]::Int
+    # one gauge direction in every channel that carries links
+    gauges = (iszero(m.status[:E⁺]) ? 0 : 1) + (iszero(m.status[:E⁻]) ? 0 : 1)
+    k = _n_parameters(2 * (N⊥ + N⊤), (m.d⊥_out, m.d⊥_in, m.d⊤_out, m.d⊤_in), gauges, identifiable)
+    return k, 2 * N⊥ * N⊤, L_DBiCM_reduced(m)
+end
+
 """
-    AIC(m::DBiCM)
+    AIC(m::DBiCM; identifiable::Bool=false)
 
 Akaike information criterion of the DBiCM model `m`. The model has `2(N⊥ + N⊤)` parameters and
-`2·N⊥·N⊤` observations — two independent matrices of Bernoulli entries. As for the [`BiCM`](@ref), the
-gauge freedom is not discounted from the parameter count.
+`2·N⊥·N⊤` observations — two independent matrices of Bernoulli entries.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 """
-function AIC(m::DBiCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * (m.status[:N⊥]::Int + m.status[:N⊤]::Int)
-    n = 2 * m.status[:N⊥]::Int * m.status[:N⊤]::Int
-    n/k < 40 && @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    return 2*k - 2*L_DBiCM_reduced(m)
-end
+AIC(m::DBiCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 """
-    AICc(m::DBiCM)
+    AICc(m::DBiCM; identifiable::Bool=false)
 
 Corrected Akaike information criterion of the DBiCM model `m`, for a small number of observations.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 """
-function AICc(m::DBiCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * (m.status[:N⊥]::Int + m.status[:N⊤]::Int)
-    n = 2 * m.status[:N⊥]::Int * m.status[:N⊤]::Int
-    return 2*k - 2*L_DBiCM_reduced(m) + (2*k*(k+1))/(n-k-1)
-end
+AICc(m::DBiCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 """
-    BIC(m::DBiCM)
+    BIC(m::DBiCM; identifiable::Bool=false)
 
 Bayesian information criterion of the DBiCM model `m`.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 """
-function BIC(m::DBiCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 2 * (m.status[:N⊥]::Int + m.status[:N⊤]::Int)
-    n = 2 * m.status[:N⊥]::Int * m.status[:N⊤]::Int
-    n/k < 40 && @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    return k*log(n) - 2*L_DBiCM_reduced(m)
-end
+BIC(m::DBiCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)

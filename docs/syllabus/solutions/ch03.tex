@@ -1,0 +1,97 @@
+\section*{\Cref{ch:binary}}
+
+\begin{solution}{ex:ch03-by-hand}
+(a) The odds of a link are $x_ix_j$. They are $5$ between node 1 and nodes 2, 3, 4, they are $1$ between nodes 2, 3, 4 and also between nodes 1 and 5, and they are $\tfrac15$ between node 5 and nodes 2, 3, 4. With $p=\text{odds}/(1+\text{odds})$ the probabilities are $\tfrac56$, $\tfrac12$ and $\tfrac16$. The expected degrees are $3\cdot\tfrac56+\tfrac12=3$ for node 1, $\tfrac56+2\cdot\tfrac12+\tfrac16=2$ for nodes 2, 3 and 4, and $\tfrac12+3\cdot\tfrac16=1$ for node 5. These are the observed degrees, so \cref{eq:ch03-ubcm-system} is satisfied.
+
+(b) The links that are present have the probabilities $\tfrac56,\tfrac56,\tfrac12,\tfrac56,\tfrac16$. The absent links 2--4, 3--4 and 1--5 contribute $\tfrac12$ each, and 2--5 and 3--5 contribute $\tfrac56$ each. The product is $\left(\tfrac56\right)^5\left(\tfrac12\right)^4\tfrac16=0.0042$. All networks with the same degrees have the same probability, so the six together have probability $0.025$. Only one sample in forty has exactly the observed degrees, as stated in \cref{ex:ch01-six}.
+
+(c) The odds are $x_1x_2=2$, $x_1x_3=1$ and $x_2x_3=\tfrac12$, so $p_{12}=\tfrac23$, $p_{13}=\tfrac12$ and $p_{23}=\tfrac13$. The expected degrees are $\tfrac23+\tfrac12=\tfrac76$, $\tfrac23+\tfrac13=1$ and $\tfrac12+\tfrac13=\tfrac56$. At the solution, expected and observed degrees are equal. One network has integer degrees, so it cannot give these parameters. They could describe the average degrees of several observed networks.
+\end{solution}
+
+\begin{solution}{ex:ch03-regular}
+All nodes have the same constraint, so they have the same parameter $x$, and all pairs have the same probability $p=x^2/(1+x^2)$. \Cref{eq:ch03-ubcm-system} becomes $k=(N-1)p$, so $p=k/(N-1)$. Independent links with one common probability are the Erdős-Rényi model. From $x^2=p/(1-p)$ we get $x=\sqrt{k/(N-1-k)}$, which is finite and positive because $0<k<N-1$. If all degrees are almost equal, the two models are almost the same. The UBCM is worth its $N$ parameters only if the degrees differ.
+\end{solution}
+
+\begin{solution}{ex:ch03-order}
+The probability $p_{ij}$ appears in both equations and cancels in the difference:
+\[
+  \obs{k}_i-\obs{k}_j=\sum_{l\neq i,j}\left(\frac{x_ix_l}{1+x_ix_l}-\frac{x_jx_l}{1+x_jx_l}\right).
+\]
+The function $u/(1+u)$ increases with $u$. All $x_l$ are positive, because the parameters are finite. If $x_i>x_j$, every term is positive, so $\obs{k}_i>\obs{k}_j$. If $x_i=x_j$, every term is zero and the degrees are equal. If $x_i<x_j$, every term is negative. Exactly one of the three cases applies, so each implication also holds in the other direction. The result also shows that nodes with equal degrees have equal parameters.
+\end{solution}
+
+\begin{solution}{ex:ch03-chung-lu}
+(a) $\sum_{j\neq i}k_ik_j/2L=\frac{k_i}{2L}\left(\sum_jk_j-k_i\right)=\frac{k_i}{2L}(2L-k_i)=k_i-k_i^2/2L$. Nodes with a large degree lose most.
+
+(b) The path has $L=4$, so $2L=8$. The approximation gives $4/8=0.5$ for two nodes with degree 2, $2/8=0.25$ for degrees 2 and 1, and $1/8=0.125$ for two nodes with degree 1. The UBCM gives 0.693, 0.307 and 0.080. There are 3, 6 and 1 pairs of these kinds, so the approximation expects $3(0.5)+6(0.25)+0.125=3.125$ links instead of 4. The network is far too small and too dense for \cref{eq:ch03-chung-lu}.
+
+(c) The value is above 1 if $300\,k>6000$, so as soon as the second node has more than 20 links. Many real networks with an average degree of 6 have several nodes with more than 20 links. For $x_i=x_j=\sqrt2$ the odds are 2. The correct probability is $2/3$, and the approximation $x_ix_j$ gives 2.
+\end{solution}
+
+\begin{solution}{ex:ch03-ring}
+In the DBCM, $1=(N-1)p$ gives $p=1/(N-1)$. There are $N(N-1)/2$ dyads, and each is reciprocated with probability $p^2$. The expected number is
+\[
+  \frac{N(N-1)}{2}\cdot\frac{1}{(N-1)^2}=\frac{N}{2(N-1)}.
+\]
+This is $2/3$ for $N=4$ and approaches $1/2$ for large $N$. In the RBCM, $p^{\ro}=p^{\ri}=1/(N-1)$ and $p^{\rr}=0$. It expects no reciprocated dyad for any $N$.
+
+Under the DBCM the probability of no reciprocated dyad is $\left(1-\frac{1}{(N-1)^2}\right)^{N(N-1)/2}$. For $N=4$ this is $(8/9)^6=0.49$. For $N=1000$ it is $e^{-0.50}=0.61$. The absence is a little more surprising for $N=4$, but it is not surprising in either case. In a sparse network, a small number of returned links says very little.
+\end{solution}
+
+\begin{solution}{ex:ch03-covariance}
+We leave out the indices $ij$. The probabilities of a link are $\avg{a_{ij}}=p^{\ro}+p^{\rr}$ and $\avg{a_{ji}}=p^{\ri}+p^{\rr}$. Then
+\begin{align*}
+  p^{\rr}-(p^{\ro}+p^{\rr})(p^{\ri}+p^{\rr})
+  &=p^{\rr}-p^{\ro}p^{\ri}-p^{\rr}\left(p^{\ro}+p^{\ri}+p^{\rr}\right)\\
+  &=p^{\rr}\left(1-p^{\ro}-p^{\ri}-p^{\rr}\right)-p^{\ro}p^{\ri}=p^{\rr}p^{\rn}-p^{\ro}p^{\ri}.
+\end{align*}
+The covariance is positive if $p^{\rr}p^{\rn}>p^{\ro}p^{\ri}$. By \cref{eq:ch03-rho} the ratio of the two sides is $e^{-\rho_i-\rho_j}$, so the covariance is positive if and only if $\rho_i+\rho_j<0$. For $\rho_i+\rho_j=0$ it is zero, which is the case of the DBCM.
+\end{solution}
+
+\begin{solution}{ex:ch03-chain}
+(a) Node 1 has in-degree 0 and node 3 has out-degree 0, so the links $2\to1$, $3\to1$ and $3\to2$ have probability 0. The other three probabilities satisfy
+\[
+  p_{12}+p_{13}=1,\qquad p_{23}=1,\qquad p_{12}=1,\qquad p_{13}+p_{23}=1,
+\]
+for the out-degrees of nodes 1 and 2 and the in-degrees of nodes 2 and 3. So $p_{12}=p_{23}=1$ and $p_{13}=0$. A probability of 1 needs infinite odds $x_iy_j$, and finite parameters have finite odds. The reason is that only one network has these degrees: node 2 can only point to node 3, and then node 1 must point to node 2. The model has to reproduce a certainty. In the terms of \cref{sec:finite-optimum}, the degrees lie on the boundary of the set of possible values. A solver returns large parameters that depend on its tolerance, while the probabilities are almost correct (\cref{sec:no-finite-optimum}).
+
+(b) No link enters node 1 and no link leaves node 4. The in-degrees of nodes 2 and 3 give $p_{12}=p_{13}=1-q$. Their out-degrees give $p_{24}=p_{34}=1-q$. The out-degree of node 1 gives $p_{14}=1-2(1-q)=2q-1$. The odds are $x_iy_j$, so the odds of $2\to3$ and $1\to4$ have the same product as those of $1\to3$ and $2\to4$:
+\[
+  \frac{q}{1-q}\cdot\frac{2q-1}{2-2q}=\left(\frac{1-q}{q}\right)^2
+  \quad\Longleftrightarrow\quad q^3(2q-1)=2(1-q)^4 .
+\]
+For $q=0.607$ both sides are $0.048$. The probabilities are $0.607$, $0.393$ and $p_{14}=0.214$.
+
+(c) Only the dyad $\{2,3\}$ can be reciprocated. The expected number is $q^2=0.37$, although the chain has none. The network with the links $1\to4$, $2\to3$ and $3\to2$ has the same out- and in-degrees as the chain, so it has the same probability.
+\end{solution}
+
+\begin{solution}{ex:ch03-interpretation}
+(a) The observation is correct, but the conclusion does not follow. The UBCM knows the degrees only, and its networks show a decrease as well (\cref{fig:ch03-annd}). It arises because a hub can have only one link to each other hub. A correct statement is: ``The decrease is somewhat stronger than the degrees explain, for the members with the largest degrees.''
+
+(b) The RBCM uses the number of returned links of each monkey as a constraint. Agreement is guaranteed and says nothing about behaviour. The question must be put to a model that does not know about returned links. The DBCM expects \val{ch03:rhesus-dbcm-rec} instead of \val{ch03:rhesus-rec}, a difference of \val{ch03:rhesus-dbcm-z} standard deviations. This suggests that favours are returned more often than the numbers of links explain.
+
+(c) The two values cannot be compared directly, because the networks have different densities (\val{ch03:rhesus-density} and \val{ch03:food-density}) and different degrees. In the food web the DBCM expects a reciprocity of \val{ch03:food-dbcm-r}. The observed value is slightly higher, not lower, and well within the fluctuations ($z=\val{ch03:food-dbcm-z}$). There is no evidence for or against mutual links beyond the degrees.
+\end{solution}
+
+\needroom{6cm}
+\begin{solution}{ex:ch03-julia}
+\begin{jl}
+using MaxEntropyGraphs, Graphs
+for web in (chesapeakebay(), everglades())
+    foreach(v -> has_edge(web, v, v) && rem_edge!(web, v, v), vertices(web))
+    m = DBCM(web); solve_model!(m)
+    observed = reciprocated_links(web)
+    expected = metric_mean(m, reciprocated_links)
+    sigma = metric_sigma(m, reciprocated_links, method=:exact)
+    println((observed / ne(web), expected / ne(web), (observed - expected) / sigma))
+    # the sums of the text, from the matrix of link probabilities
+    P = Ĝ(m); N = nv(web)
+    q = [P[i, j] * P[j, i] for i in 1:N for j in i+1:N]
+    println((expected, 2sum(q)), " ", (sigma, 2sqrt(sum(q .* (1 .- q)))))
+end
+\end{jl}
+(a) The reciprocity is \val{ch03:food-r3} for the Chesapeake Bay and \val{ch03:everglades-r} for the Everglades.
+(b) The Chesapeake Bay has \val{ch03:food-rec} returned links, and the DBCM expects $\val{ch03:food-dbcm-rec}\pm\val{ch03:food-dbcm-rec-sd}$, so $z=\val{ch03:food-dbcm-z}$. The Everglades have \val{ch03:everglades-rec}, and the DBCM expects $\val{ch03:everglades-dbcm-rec}\pm\val{ch03:everglades-dbcm-sd}$, so $z=\val{ch03:everglades-z}$.
+(c) The two sums agree with the results of the package.
+(d) The same reciprocity has a different meaning in the two networks. The expected values are \val{ch03:food-dbcm-r3} and \val{ch03:everglades-dbcm-r3}. In the Chesapeake Bay the number of returned links is as expected. In the Everglades it is much lower than expected, so this food web does have a tendency against mutual links. The number 0.068 alone cannot show the difference.
+\end{solution}

@@ -1,0 +1,554 @@
+\chapter{Expected value and variance of a metric}\label{ch:variance}
+% start a new page if less than #1 is left on this one
+
+\begin{goals}
+\begin{itemize}
+  \item decide whether a metric evaluated on the matrix of link probabilities gives the exact expected value, and repair the formula if it does not;
+  \item derive the first-order standard deviation $\sigd$ of a metric, and compute it by hand for a small network;
+  \item explain why $\sigd$ is a lower bound for many metrics, and predict when it is much too small;
+  \item treat metrics that contain reciprocated links or powers of a weight;
+  \item estimate the error of the first-order results with a small sample, and choose a method for your own metric.
+\end{itemize}
+\end{goals}
+
+The karate club has \val{ch08:tri-obs} triangles. The members have very different numbers of friends, and a network with such degrees contains many triangles by chance. Is \val{ch08:tri-obs} a large number for these degrees? The UBCM of \cref{ch:binary} gives a probability to every network on the 34 nodes, so it can answer the question. We need two numbers: how many triangles the model expects, and by how much this number varies from one network to another.
+
+By definition, the expected value of a metric $X$ is $\avg{X}=\sum_G\Prob(G)\,X(G)$. The 34 nodes have $34\cdot33/2=561$ pairs, so this is a sum over $2^{561}\approx\val{ch08:networks}$ networks. Nobody can add the terms one by one. One solution is to draw a sample of networks and to take the average. The other solution is to calculate $\avg{X}$ and $\sigma[X]$ from the link probabilities. The calculation takes a fraction of a second, and it shows where the numbers come from. For some metrics the usual formulas are approximations, however, and the error can be large enough to change a conclusion. This chapter derives the formulas and shows how to recognise the metrics for which they fail.
+
+\section{The plug-in value}\label{sec:ch08-plug-in}
+A \emph{metric} is a function $X(G)$ that gives a number for each network. We write it as a formula in the entries $g_{ij}$ of the matrix of the network. A solved model gives the matrix of expected values $\avg{G}=(\avg{g_{ij}})$. For a binary network these are the link probabilities $p_{ij}$. The \emph{plug-in value} of the metric is $X(\avg{G})$: we put the expected values in the formula, as if they were a network.
+
+The plug-in value is easy to compute, but it is not always equal to $\avg{X}$. Take a single entry $a$ that is $0$ or $1$ with probability $\tfrac12$ each, and the metric $X=a^2$. In both cases $a^2=a$, so $\avg{X}=\tfrac12$. The plug-in value is $\bigl(\tfrac12\bigr)^2=\tfrac14$. The next definition describes the formulas for which this cannot happen.
+
+\begin{definition}
+A function of the variables $g_1,\dots,g_n$ is \emph{multilinear} if it is a sum of products in which each variable occurs at most once, and only to the first power:
+\begin{equation}\label{eq:ch08-multilinear}
+  X=\sum_{S}c_S\prod_{e\in S}g_e ,
+\end{equation}
+where $S$ runs over the subsets of $\{1,\dots,n\}$ and the $c_S$ are constants. The empty subset gives the constant term.
+\end{definition}
+
+\begin{theorem}[The plug-in value is exact]\label{th:multilinear}
+Let $g_1,\dots,g_n$ be independent random variables with finite expected values, and let $X$ be multilinear in them. Then $\avg{X}=X(\avg{g_1},\dots,\avg{g_n})$.
+\end{theorem}
+\begin{proof}
+The expected value of a sum is the sum of the expected values, so $\avg{X}=\sum_Sc_S\bigl\langle\prod_{e\in S}g_e\bigr\rangle$. The variables in one product are different variables, hence independent, and the expected value of a product of independent variables is the product of the expected values: $\bigl\langle\prod_{e\in S}g_e\bigr\rangle=\prod_{e\in S}\avg{g_e}$. The result is the formula \eqref{eq:ch08-multilinear} with $\avg{g_e}$ in place of $g_e$.
+\end{proof}
+
+The proof needs independence only within each product. The distribution of the variables does not matter, so the theorem also holds for weights.
+
+To use the theorem, we must know what the independent variables are.
+\begin{itemize}
+  \item \emph{Undirected models.} There is one variable for each pair of nodes, because $a_{ij}$ and $a_{ji}$ are the same number. No product may contain the same pair twice.
+  \item \emph{Directed models with independent directions} (DBCM, DECM, DCReM). The entries $a_{ij}$ and $a_{ji}$ are two independent variables. A product may contain both.
+  \item \emph{Reciprocal models} (RBCM, CRWCM). The entries $a_{ij}$ and $a_{ji}$ are dependent. A product may contain only one of the two.
+\end{itemize}
+
+The number of links and the degrees are sums of entries, so they are multilinear. The number of triangles in an undirected network, $\sum_{i<j<k}a_{ij}a_{jk}a_{ki}$, is multilinear as well: each product contains three different pairs. The same holds for the number of squares. Factors $1-a_{ij}$, which test that a link is absent, are also allowed.
+
+\begin{example}[The ring of five nodes, by hand]\label{ex:ch08-ring}
+Five nodes form a ring, so every node has degree~2 (\cref{fig:ch08-ring}, left). Nodes with equal degrees have equal parameters in the UBCM (\cref{sec:reduction}), so all link probabilities are equal. A node has four possible links and two expected ones, so $p=\tfrac24=\tfrac12$. There are 10 pairs of nodes. Each of the $2^{10}=1024$ networks has the probability $\bigl(\tfrac12\bigr)^{10}$: in this example the ensemble treats all networks equally.
+
+\emph{Triangles.} There are $\binom53=10$ groups of three nodes, and each forms a triangle with probability $p^3=\tfrac18$. So $\avg{T}=\tfrac{10}{8}=1.25$. The ring itself has none.
+
+\emph{Wedges.} A wedge is a node with two of its links. A node has four possible neighbours, so $\binom42=6$ possible pairs of links, each present with probability $p^2=\tfrac14$. With five nodes, $\avg{V}=5\cdot6\cdot\tfrac14=7.5$. The ring has 5 wedges, one at every node.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.85,every node/.style={font=\small},
+  dot/.style={circle,draw=main,fill=white,inner sep=1.6pt,line width=0.7pt}]
+  \newcommand{\ringnodes}{\foreach \v in {1,...,5}\coordinate (v\v) at ({90-72*(\v-1)}:1);}
+  \newcommand{\ringdots}{\foreach \v in {1,...,5}\node[dot] at (v\v) {};}
+  \begin{scope}
+    \ringnodes
+    \draw[main,line width=1.1pt] (v1)--(v2)--(v3)--(v4)--(v5)--cycle;
+    \ringdots
+    \node at (0,-1.45) {observed}; \node at (0,-1.95) {$T=0$, $V=5$};
+  \end{scope}
+  \draw[gray!60] (1.9,-2.1)--(1.9,1.1);
+  \begin{scope}[xshift=3.8cm]
+    \ringnodes
+    \draw[line width=0.9pt] (v1)--(v2)--(v3)--(v1) (v3)--(v4) (v1)--(v5);
+    \ringdots
+    \node at (0,-1.95) {$T=1$, $V=7$};
+  \end{scope}
+  \begin{scope}[xshift=7.1cm]
+    \ringnodes
+    \draw[line width=0.9pt] (v2)--(v4) (v4)--(v5) (v1)--(v3);
+    \ringdots
+    \node at (0,-1.95) {$T=0$, $V=1$};
+  \end{scope}
+  \begin{scope}[xshift=10.4cm]
+    \ringnodes
+    \draw[line width=0.9pt] (v1)--(v2)--(v3)--(v1) (v1)--(v4)--(v2) (v4)--(v5) (v5)--(v3);
+    \ringdots
+    \node at (0,-1.95) {$T=2$, $V=13$};
+  \end{scope}
+  \node at (7.1,-1.45) {three networks of the ensemble};
+\end{tikzpicture}
+\caption{The ring of five nodes and three of the 1024 networks of its UBCM ensemble, with the number of triangles $T$ and of wedges $V$. All 1024 networks have the same probability. The degrees are equal to those of the ring only on average.}
+\label{fig:ch08-ring}
+\end{figure}
+
+\section{When the plug-in value is wrong}\label{sec:ch08-wrong}
+\Cref{th:multilinear} fails in four situations. Each of them has its own remedy.
+
+\subsection*{A hidden square}
+A node with degree $k_i$ is the centre of $k_i(k_i-1)/2$ wedges, so
+\begin{equation}\label{eq:ch08-wedge-square}
+  V=\tfrac12\sum_ik_i(k_i-1),\qquad k_i=\sum_ja_{ij}.
+\end{equation}
+This formula is correct for every network. It is not multilinear, because $k_i^2=\sum_ja_{ij}^2+\sum_{j\neq l}a_{ij}a_{il}$ contains the squares $a_{ij}^2$. In a network these squares do no harm, since $a_{ij}^2=a_{ij}$. For a probability, $p_{ij}^2$ and $p_{ij}$ are different numbers. If we leave out the squares and count the wedges directly, we get
+\begin{equation}\label{eq:ch08-wedge-linear}
+  V=\sum_i\sum_{j<l}a_{ij}a_{il}=\tfrac12\Bigl(\sum_ik_i^2-\sum_{i,j}a_{ij}^2\Bigr).
+\end{equation}
+The two formulas give the same number for every network, but only \eqref{eq:ch08-wedge-linear} is multilinear. On the matrix of probabilities they differ by
+\begin{equation}\label{eq:ch08-wedge-difference}
+  \tfrac12\sum_{i,j}\bigl(p_{ij}-p_{ij}^2\bigr)=\sum_{i<j}p_{ij}(1-p_{ij})=\Var[L],
+\end{equation}
+which is the variance of the number of links. The reason is that the degrees are not constant in the ensemble. Only their averages are fixed. Since $\avg{k_i^2}=\avg{k_i}^2+\Var[k_i]$, a formula that uses $\avg{k_i}^2$ misses the variance of the degree.
+
+For the ring of five nodes, \eqref{eq:ch08-wedge-square} gives $5\cdot2\cdot1/2=5$ instead of the exact 7.5. The difference is $10\cdot\tfrac14=2.5$, as \eqref{eq:ch08-wedge-difference} says. For the karate club, \eqref{eq:ch08-wedge-square} gives \val{ch08:wed-square} and the exact expected value is \val{ch08:wed-mean}.
+
+\begin{pitfall}[a metric that can never be surprising]
+The value \val{ch08:wed-square} is equal to the observed number of wedges, \val{ch08:wed-obs}. This is no coincidence. Formula \eqref{eq:ch08-wedge-square} depends on the degrees only, and the model reproduces the degrees. Whatever the network is, the ``expected'' value equals the observed one, and the z-score is zero. An earlier version of the package computed the expected number of wedges in this way. If a comparison with a null model gives exactly the observed value for a metric that is not a constraint, look for a hidden square.
+\end{pitfall}
+
+\subsection*{A ratio}
+The average nearest neighbour degree of node $i$ (ANND, \cref{sec:metrics}) is $X_i=\sum_ja_{ij}k_j/k_i$. It has two problems.
+
+The numerator contains a hidden square, because the link between $i$ and $j$ is one of the links of $j$. Write $k_j=a_{ij}+\sum_{l\neq i}a_{jl}$. In a network, $a_{ij}k_j=a_{ij}\bigl(1+\sum_{l\neq i}a_{jl}\bigr)$: a neighbour of $i$ has at least one link, the one to $i$. The plug-in value has $p_{ij}^2$ instead of $p_{ij}$, so it is too low by $\sum_jp_{ij}(1-p_{ij})/\avg{k_i}=\Var[k_i]/\avg{k_i}$.
+
+The second problem is the division. The expected value of a ratio is not the ratio of the expected values, and the denominator $k_i$ fluctuates. If $k_i=0$, the ratio is not even defined. The package uses the value $0$ in that case.
+
+\Cref{tab:ch08-annd} shows both effects for three members of the karate club. The exact values follow from a calculation with the distribution of $k_i$, see \cref{ex:ch08-annd}. For the leader, node~\val{ch08:annd-a-node}, almost all of the error comes from the hidden square. The correction matters: with the first-order standard deviation of the next section, $\sigd=\val{ch08:annd-a-sd1}$, the z-score changes from $\val{ch08:annd-a-z1}$ to $\val{ch08:annd-a-z2}$. The neighbours of the leader have fewer friends than the null model expects, and the plug-in value hides a part of this. For node~\val{ch08:annd-c-node}, which has a single link, the ratio is the main problem. In \val{ch08:annd-c-empty}\,\% of the networks of the ensemble this node has no link at all, and its ANND is~0. In the other networks its average is \val{ch08:annd-c-given}. The exact value \val{ch08:annd-c-exact} is a mixture of the two. Which of these numbers is the right comparison depends on the question, so report which one you use.
+
+\begin{table}[ht]
+\centering
+\caption{ANND of three members of the karate club under the UBCM. ``Without square'' is the plug-in value of the formula in which $a_{ij}^2$ is replaced by $a_{ij}$. ``Exact'' counts a node without links as~0. The last column gives the exact expected value over the networks in which the node has at least one link.}
+\label{tab:ch08-annd}
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+node & degree & observed & plug-in & without square & exact & $P(k_i=0)$ & exact, $k_i>0$ \\ \midrule
+\val{ch08:annd-a-node} & \val{ch08:annd-a-degree} & \val{ch08:annd-a-obs} & \val{ch08:annd-a-plugin} & \val{ch08:annd-a-linear} & \val{ch08:annd-a-exact} & \val{ch08:annd-a-empty}\,\% & \val{ch08:annd-a-given} \\
+\val{ch08:annd-b-node} & \val{ch08:annd-b-degree} & \val{ch08:annd-b-obs} & \val{ch08:annd-b-plugin} & \val{ch08:annd-b-linear} & \val{ch08:annd-b-exact} & \val{ch08:annd-b-empty}\,\% & \val{ch08:annd-b-given} \\
+\val{ch08:annd-c-node} & \val{ch08:annd-c-degree} & \val{ch08:annd-c-obs} & \val{ch08:annd-c-plugin} & \val{ch08:annd-c-linear} & \val{ch08:annd-c-exact} & \val{ch08:annd-c-empty}\,\% & \val{ch08:annd-c-given} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Dependent entries}
+Under the RBCM the two directions of a dyad are drawn together. The probability of both links is $p^{\rr}_{ij}$, and in general $p^{\rr}_{ij}\neq p_{ij}p_{ji}$. A product $a_{ij}a_{ji}$ must be replaced by $p^{\rr}_{ij}$. The plug-in value uses $p_{ij}p_{ji}$ instead. The reciprocity of the grooming network of the rhesus macaques is \val{ch08:recip-obs}. The RBCM reproduces the numbers of reciprocated and of all links, so the ratio of the two expected values is also \val{ch08:recip-mean}. The plug-in value of the formula $\sum a_{ij}a_{ji}/\sum a_{ij}$ is \val{ch08:recip-plugin}. The remedy is to write the metric in the states of the dyads, see \cref{sec:reciprocal-variance}.
+
+\subsection*{Powers of a weight}
+For a weight, $w^2$ is not equal to $w$, so there is no other formula that removes the square. We need the second moment itself:
+\begin{equation}\label{eq:ch08-second-moment}
+  \avg{w_{ij}^2}=\avg{w_{ij}}^2+\Var[w_{ij}].
+\end{equation}
+The plug-in value misses the variance. In the CReM the weight is zero with probability $1-f_{ij}$ and exponential with rate $r_{ij}=\theta_i+\theta_j$ otherwise. Then $\avg{w_{ij}^n}=f_{ij}\,n!/r_{ij}^n$, and the missing variance is at least as large as $\avg{w_{ij}}^2$ itself (\cref{eq:crem-moments}). For the undirected network of the rhesus macaques, the sum of the squares of all entries of $W$ is \val{ch08:w2-obs}. The plug-in value is \val{ch08:w2-plugin} and the exact expected value \val{ch08:w2-mean}. The observed value lies above the first number and below the second.
+
+\needroom{6\baselineskip}
+\begin{pitfall}[an expected matrix is not a network]
+A metric that tests whether an entry is zero cannot be evaluated on $\avg{G}$. The expected weight of a pair is positive also if most networks have no link there. The weighted reciprocity, the share of the total weight that lies on reciprocated links, is an example. On $\avg{W}$ every pair looks reciprocated, so the result is~1, and all derivatives are zero. The same problem occurs for the number of neighbours $\sum_j[w_{ij}>0]$, for shortest paths and for the size of a component. Use a formula of the model, or a sample.
+\end{pitfall}
+
+\section{First-order variance: the delta method}\label{sec:ch08-delta}
+For the standard deviation we approximate the metric by a linear function. Write $\varepsilon_{ij}=g_{ij}-\avg{g_{ij}}$ for the deviation of an entry from its expected value. The Taylor series of $X$ around $\avg{G}$ starts with
+\begin{equation}\label{eq:ch08-taylor}
+  X(G)=X(\avg{G})+{\underbrace{\sum_{i\neq j}\frac{\partial X}{\partial g_{ij}}\,\varepsilon_{ij}}_{X_1}}+\text{higher orders},
+\end{equation}
+with the derivatives evaluated at $\avg{G}$. The \emph{linear part} $X_1$ of the metric is a weighted sum of the deviations. Its expected value is zero, because $\avg{\varepsilon_{ij}}=0$. The variance of a weighted sum is the sum of all products of two coefficients with the covariance of the two variables. Entries of different dyads are independent in all models of this syllabus (\cref{prop:factorisation}), so only the covariance of $g_{ij}$ with itself and with $g_{ji}$ remains:
+\begin{equation}\label{eq:delta-method}
+  \sigd^2[X]=\Var[X_1]=\sum_{i\neq j}\left[\sigma^2[g_{ij}]\left(\frac{\partial X}{\partial g_{ij}}\right)^{2}
+  +\Cov[g_{ij},g_{ji}]\,\frac{\partial X}{\partial g_{ij}}\frac{\partial X}{\partial g_{ji}}\right]_{G=\avg{G}} .
+\end{equation}
+Statisticians call this the \emph{delta method}~\cite[Ch.~3]{vandervaart1998asymptotic}. It was introduced for these models in~\cite{squartini2011analytical}. We write $\sigd$ to remember that it is a first-order result. The covariance depends on the model:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Model & $\Cov[g_{ij},g_{ji}]$ \\ \midrule
+undirected & $\sigma^2[g_{ij}]$: the two are the same variable \\
+directed with independent directions & $0$ \\
+RBCM, and the links of the CRWCM & $p^{\rr}_{ij}-p_{ij}p_{ji}$ \\
+weights of the CRWCM & see \cref{eq:crwcm-moments} \\
+\bottomrule
+\end{tabular}
+\end{center}
+In a bipartite model the matrix is the biadjacency matrix. All its entries are independent, and only the first term remains.
+
+In an undirected network it is easier to treat the link between $i$ and $j$ as one variable. The derivative of $X$ with respect to this variable is $D_{ij}=\partial X/\partial g_{ij}+\partial X/\partial g_{ji}$, and \eqref{eq:delta-method} becomes
+\begin{equation}\label{eq:ch08-delta-undirected}
+  \sigd^2[X]=\sum_{i<j}\sigma^2[g_{ij}]\,D_{ij}^2 .
+\end{equation}
+For a multilinear metric, $D_{ij}$ has a simple meaning: it is the expected change of $X$ if the link between $i$ and $j$ is added. The formula says that a pair of nodes contributes to the variance if its link is uncertain and if this link has a large effect on the metric. Do not leave out the second term of \eqref{eq:delta-method} in an undirected network. \Cref{ex:ch08-cross} shows that $\sigd$ would then be too small by a factor $\sqrt2$.
+
+\begin{example}[Triangles, by hand and in the karate club]\label{ex:ch08-triangles}
+A link between $i$ and $j$ closes a triangle for every common neighbour of $i$ and $j$. So $D_{ij}=\sum_{k\neq i,j}p_{ik}p_{kj}$, the expected number of common neighbours.
+
+In the ring of five nodes there are three candidates $k$, so $D_{ij}=3\cdot\tfrac12\cdot\tfrac12=\tfrac34$ for every pair. The variance of an entry is $p(1-p)=\tfrac14$. With ten pairs, $\sigd^2[T]=10\cdot\tfrac14\cdot\tfrac9{16}=1.406$ and $\sigd[T]=1.186$. The observed ring has no triangle, and $z=(0-1.25)/1.186=-1.05$.
+
+In the karate club, $\avg{T}=\val{ch08:tri-mean}$ and $\sigd[T]=\val{ch08:tri-sd1}$. The observed number, \val{ch08:tri-obs}, has the z-score $\val{ch08:tri-z1}$. The members do not form more triangles than their degrees explain.
+\end{example}
+
+\paragraph{Derivatives by computer.} For a metric that is written as a program, the derivatives need not be derived by hand. \emph{Automatic differentiation} applies the chain rule to each elementary operation of the program. The result is exact up to rounding. This is not the numerical approximation $(X(g+h)-X(g))/h$. In \emph{forward mode} the derivatives with respect to a few inputs are carried along with the values~\cite{revels2016forward}. In \emph{reverse mode} the program is run once, and the chain rule is then applied from the result back to the inputs. This gives the derivatives with respect to all $N^2$ entries for a small multiple of the cost of one evaluation of $X$, so reverse mode is the default in \code{σₓ}~\cite{reversediff}. The metric must be written for a matrix with real numbers. A function that only accepts a graph cannot be differentiated.
+
+\begin{injulia}[first-order results for any metric]
+\begin{jl}
+using MaxEntropyGraphs
+using Graphs: smallgraph         # not all of Graphs: it has a function `triangles` too
+m = UBCM(smallgraph(:karate)); solve_model!(m)
+set_Ĝ!(m); set_σ!(m)              # link probabilities and their standard deviations
+X(A) = triangles(A, check_directed=false)
+X(m.Ĝ), σₓ(m, X)                  # plug-in value and first-order standard deviation
+
+metric_mean(m, triangles)                       # built-in metrics: from a formula
+metric_sigma(m, triangles)                      # first order
+metric_sigma(m, triangles, method=:exact)       # exact, see the next chapter
+\end{jl}
+\end{injulia}
+
+\section{What the first order leaves out}\label{sec:decomposition}
+How far is $\sigd$ from the true standard deviation $\sigma$? For a multilinear metric in independent variables there is a complete answer. We start with a single triangle.
+
+\begin{example}[One triangle]\label{ex:ch08-one-triangle}
+Three nodes are linked with probability $p$ per pair, and $I=a_1a_2a_3$ is $1$ if they form a triangle. Write $a_e=p+\varepsilon_e$ and expand the product:
+\begin{equation*}
+  I=p^3+{\underbrace{p^2(\varepsilon_1+\varepsilon_2+\varepsilon_3)}_{\text{one deviation}}}+{\underbrace{p(\varepsilon_1\varepsilon_2+\varepsilon_2\varepsilon_3+\varepsilon_1\varepsilon_3)}_{\text{two deviations}}}+\underbrace{\varepsilon_1\varepsilon_2\varepsilon_3}_{\text{three}} .
+\end{equation*}
+The deviations are independent, have mean zero, and have the variance $v=p(1-p)$. The seven terms with a deviation are uncorrelated (\cref{fig:ch08-subsets}). For example, $\avg{\varepsilon_1\cdot\varepsilon_1\varepsilon_2}=\avg{\varepsilon_1^2}\avg{\varepsilon_2}=0$. So the variances add up:
+\begin{equation*}
+  \Var[I]=3p^4v+3p^2v^2+v^3 .
+\end{equation*}
+The first term is $\sigd^2[I]$. For $p=\tfrac12$ the three terms are $\tfrac3{64}$, $\tfrac3{64}$ and $\tfrac1{64}$. Their sum is $\tfrac7{64}$, which is indeed $p^3(1-p^3)=\tfrac18\cdot\tfrac78$. The first order gives $\sigd/\sigma=\sqrt{3/7}=\val{ch08:one-ratio-half}$ of the standard deviation. For $p=0.1$ it gives only \val{ch08:one-ratio-tenth}.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.8,every node/.style={font=\small},
+  dot/.style={circle,draw=black,fill=white,inner sep=1.8pt,line width=0.6pt},
+  dev/.style={alert,line width=2pt},avgl/.style={gray!75,line width=0.7pt,densely dashed}]
+  \newcommand{\trinodes}{\coordinate (a) at (0,0); \coordinate (b) at (2,0); \coordinate (c) at (1,1.7);}
+  \newcommand{\tridots}{\foreach \v in {a,b,c}\node[dot] at (\v) {};}
+  \begin{scope}
+    \trinodes \draw[dev] (a)--(b); \draw[avgl] (b)--(c)--(a); \tridots
+    \node at (1,-0.6) {$3\times p^4\,v$}; \node[align=center] at (1,-1.35) {first order: $\sigd^2$};
+  \end{scope}
+  \begin{scope}[xshift=5cm]
+    \trinodes \draw[dev] (a)--(b)--(c); \draw[avgl] (c)--(a); \tridots
+    \node at (1,-0.6) {$3\times p^2\,v^2$}; \node at (1,-1.35) {second order};
+  \end{scope}
+  \begin{scope}[xshift=10cm]
+    \trinodes \draw[dev] (a)--(b)--(c)--cycle; \tridots
+    \node at (1,-0.6) {$1\times v^3$}; \node at (1,-1.35) {third order};
+  \end{scope}
+\end{tikzpicture}
+\caption{The variance of the indicator of one triangle. Thick lines are links that deviate from their expected value, and each contributes a factor $v$. Dashed lines are links at their expected value, and each contributes a factor $p^2$. The first order only contains deviations of one link at a time.}
+\label{fig:ch08-subsets}
+\end{figure}
+
+\needroom{8\baselineskip}
+The same argument works for every multilinear metric. It goes back to Hoeffding~\cite{hoeffding1948class}.
+
+\begin{theorem}[Complete variance]\label{th:ch08-decomposition}
+Let $g_1,\dots,g_n$ be independent with finite variances $\sigma_e^2$, and let $X$ be multilinear in them. For a non-empty set $S$ of variables, let $D_S=\partial^{|S|}X/\prod_{e\in S}\partial g_e$, evaluated at the expected values. Then
+\begin{equation}\label{eq:ch08-decomposition}
+  \Var[X]=\sum_{S\neq\emptyset}D_S^2\prod_{e\in S}\sigma_e^2 .
+\end{equation}
+The terms with $|S|=1$ add up to $\sigd^2[X]$.
+\end{theorem}
+\begin{proof}
+Put $g_e=\avg{g_e}+\varepsilon_e$ in \eqref{eq:ch08-multilinear} and multiply out. The result is a finite Taylor series in which no $\varepsilon_e$ occurs twice in a product: $X=X(\avg{g})+\sum_{S\neq\emptyset}D_S\,\varepsilon_S$ with $\varepsilon_S=\prod_{e\in S}\varepsilon_e$. Each $\varepsilon_S$ has mean zero. If $S\neq S'$, there is a variable that belongs to only one of the two sets. In $\avg{\varepsilon_S\varepsilon_{S'}}$ this variable gives a factor $\avg{\varepsilon_e}=0$, so the terms are uncorrelated. The variance of $X$ is therefore the sum of the variances $D_S^2\avg{\varepsilon_S^2}=D_S^2\prod_{e\in S}\sigma_e^2$.
+\end{proof}
+
+\begin{corollary}\label{cor:ch08-bound}
+Under the conditions of \cref{th:ch08-decomposition}:
+\begin{enumerate}
+  \item $\sigd[X]\le\sigma[X]$. A z-score computed with $\sigd$ and the exact expected value is never too small in absolute value.
+  \item $\Cov[X,X_1]=\sigd^2[X]$. If $\sigd[X]>0$, the correlation of $X$ and its linear part $X_1$ is $\sigd[X]/\sigma[X]$.
+\end{enumerate}
+\end{corollary}
+\begin{proof}
+All terms of \eqref{eq:ch08-decomposition} are non-negative, which gives the first statement. For the second one, $X_1$ is the sum of the terms with $|S|=1$, and it is uncorrelated with the others. So $\Cov[X,X_1]=\Var[X_1]=\sigd^2$, and the correlation is $\sigd^2/(\sigma\,\sigd)$.
+\end{proof}
+
+The first-order standard deviation can thus make a metric look more significant than it is, and never less. How large is the gap? Take a network in which all pairs have the same link probability $p$, and let $c=(N-2)p^2$ be the expected number of common neighbours of two nodes. For the number of triangles, \cref{th:ch08-decomposition} gives (\cref{ex:ch08-share})
+\begin{equation}\label{eq:ch08-share}
+  \frac{\sigd^2[T]}{\sigma^2[T]}=\frac{3c}{3c+(1-p)(1+2p)} .
+\end{equation}
+\Cref{fig:ch08-share} shows the square root of this expression. The first order is accurate if two nodes have many common neighbours on average, and poor if they have few. What counts is not the expected number of triangles. A network of 1000 nodes with $p=0.01$ has \val{ch08:er-count} expected triangles, which is not a small number. But $c$ is only \val{ch08:er-common}, and $\sigd$ is less than half of $\sigma$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xmode=log,xmin=0.001,xmax=1,ymin=0,ymax=1.08,width=0.72\textwidth,height=0.42\textwidth,samples=120,no markers,
+  xlabel={link probability $p$},ylabel={$\sigd[T]\,/\,\sigma[T]$},ytick={0,0.2,0.4,0.6,0.8,1},yticklabel style={/pgf/number format/fixed},
+  ymajorgrids,grid style={gray!25},legend style={at={(1.03,0.5)},anchor=west}]
+  \addplot[domain=0.001:0.999,densely dotted,line width=1.1pt,black] {sqrt(3*8*x^2/(3*8*x^2+(1-x)*(1+2*x)))};
+  \addlegendentry{$N=10$}
+  \addplot[domain=0.001:0.999,densely dashed,line width=1.1pt,alert] {sqrt(3*98*x^2/(3*98*x^2+(1-x)*(1+2*x)))};
+  \addlegendentry{$N=100$}
+  \addplot[domain=0.001:0.999,line width=1.1pt,main] {sqrt(3*998*x^2/(3*998*x^2+(1-x)*(1+2*x)))};
+  \addlegendentry{$N=1000$}
+  \addplot[only marks,mark=*,mark size=2.2pt,main,forget plot] coordinates {(0.01,0.478)};
+  \node[anchor=south east,font=\small,align=right] at (axis cs:0.0088,0.50) {\val{ch08:er-count} triangles\\ expected};
+\end{axis}
+\end{tikzpicture}
+\caption{The share of the standard deviation of the number of triangles that the first order finds, in a network with equal link probabilities, from \cref{eq:ch08-share}. In sparse networks most of the standard deviation is missing, also in large ones. The dot is the network with 1000 nodes and $p=0.01$ in the text.}
+\label{fig:ch08-share}
+\end{figure}
+
+For the karate club the exact value is $\sigma[T]=\val{ch08:tri-sd}$, against $\sigd[T]=\val{ch08:tri-sd1}$. The first order contains \val{ch08:tri-share}\,\% of the variance. This is good enough for most purposes. \Cref{ch:motifs} has an example in which the difference moves a z-score from outside to inside the usual limits of $\pm2$.
+
+\begin{remark}[Metrics that are not multilinear]\label{rem:ch08-not-multilinear}
+If the formula of the metric is not multilinear, $\sigd$ can also be too large. For a single entry with $p=0.9$ and the formula $X=a^2$, the derivative is $2p=1.8$, so $\sigd=1.8\,\sigma$. In a binary network every metric can be written in multilinear form, because $a^2=a$. For a ratio such as the ANND, this form has far too many terms to be of use. For the clustering coefficient or the ANND, \cref{sec:taylor-error} is the practical solution.
+\end{remark}
+
+\section{Metrics with reciprocated links}\label{sec:reciprocal-variance}
+Under the RBCM and the CRWCM, \eqref{eq:delta-method} includes the covariance of $a_{ij}$ and $a_{ji}$. This is not enough for a metric that contains the product $a_{ij}a_{ji}$, because the derivatives are evaluated at $\avg{G}$. The derivative of $a_{ij}a_{ji}$ with respect to $a_{ij}$ is taken as $p_{ji}$, and the product itself as $p_{ij}p_{ji}$ instead of $p^{\rr}_{ij}$.
+
+The remedy is to change the variables. The independent objects in a reciprocal model are the dyads and not the entries. A dyad $d$ is in one of the four states $\ro$, $\ri$, $\rr$, $\rn$, with the probabilities of \cref{eq:rbcm-states}. For each state $s$ we define an indicator that is $1$ if the dyad is in the state $s$. An entry is a sum of two of them: $a_{ij}$ is $1$ in the states $\ro$ and $\rr$. A product of two different indicators of one dyad is zero, and the square of an indicator is the indicator itself. So every metric can be written with at most one indicator per dyad in each product. By the argument of \cref{th:multilinear}, we get the exact expected value if we replace the indicators by the state probabilities.
+
+For the variance we need the effect of one dyad. Let
+\begin{equation}\label{eq:ch08-gd}
+  h_d(s)=\avg{X\mid s_d=s}
+\end{equation}
+be the expected value of the metric if the dyad $d$ is fixed in the state $s$ and all other dyads are random. The first order in the states of the dyads is
+\begin{equation}\label{eq:ch08-states}
+  \sigd^2[X]=\sum_d\Var[h_d(s_d)]=\sum_d\sum_sp_d(s)\bigl(h_d(s)-\avg{X}\bigr)^2 .
+\end{equation}
+
+\begin{proposition}\label{th:ch08-projection}
+Let the dyads be independent, and let $X$ be any metric with a finite variance. With $X_1=\sum_d\bigl(h_d(s_d)-\avg{X}\bigr)$,
+\begin{equation*}
+  \Var[X]=\sum_d\Var[h_d(s_d)]+\Var\bigl[X-\avg{X}-X_1\bigr].
+\end{equation*}
+So \eqref{eq:ch08-states} is a lower bound for the variance of every metric, in every model with independent dyads.
+\end{proposition}
+\begin{proof}
+The terms $h_d(s_d)$ depend on different dyads, so they are independent and $\Var[X_1]=\sum_d\Var[h_d(s_d)]$. Next, $\Cov[X,h_d(s_d)]=\Var[h_d(s_d)]$. To see this, take the average of $X\,h_d(s_d)$ in two steps, first over the other dyads and then over $s_d$. The first step replaces $X$ by $h_d(s_d)$. Adding over $d$ gives $\Cov[X,X_1]=\Var[X_1]$. Then $\Cov[X-X_1,X_1]=0$, and $\Var[X]=\Var[X-X_1]+\Var[X_1]$.
+\end{proof}
+
+In an undirected binary network a dyad has two states. If the formula of the metric is multilinear, \eqref{eq:ch08-states} is the same as \eqref{eq:ch08-delta-undirected}. If it is not, as for a ratio, the two differ, because \eqref{eq:ch08-delta-undirected} uses the derivatives of the formula at $\avg{G}$. Only \eqref{eq:ch08-states} is then certain to be a lower bound. In a directed model with independent directions the two forms can also differ for a multilinear metric. Then \eqref{eq:ch08-states} is closer to the truth, because it also contains the terms of \cref{th:ch08-decomposition} for the set $S=\{a_{ij},a_{ji}\}$.
+
+\begin{example}[Reciprocity of the rhesus macaques]\label{ex:ch08-rhesus}
+\Cref{tab:ch08-rhesus} compares the methods for the grooming network under the RBCM. The number of reciprocated links is a sum over dyads, so the first order in the states is exact. For the motifs the entries of $\avg{A}$ give misleading results in both directions. For $M_8$ (a node with two reciprocated links to nodes that are not linked with each other), the plug-in value is far below the expected value, and the standard deviation is \val{ch08:rh-M8-factor} times too small. The observed number, \val{ch08:rh-M8-obs}, would look much higher than expected. In fact it is lower than expected. For the cycle $M_9$, the standard deviation from the entries is \val{ch08:rh-M9-factor} times too large.
+\end{example}
+
+\begin{table}[ht]
+\centering
+\caption{Motifs and reciprocated links in the grooming network of the rhesus macaques under the RBCM. ``Entries'': metric and derivatives evaluated on $\avg{A}$, \cref{eq:delta-method}. ``States'': first order in the states of the dyads, \cref{eq:ch08-states}. The exact values are derived in \cref{ch:motifs}. Motifs are counted as in the package, see \cref{sec:ch09-motifs}.}
+\label{tab:ch08-rhesus}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{expected value} & \multicolumn{3}{c}{standard deviation} \\ \cmidrule(lr){3-4}\cmidrule(l){5-7}
+metric & observed & entries & exact & entries & states & exact \\ \midrule
+reciprocated links & \val{ch08:rh-L-obs} & \val{ch08:rh-L-plugin} & \val{ch08:rh-L-mean} & \val{ch08:rh-L-sd-entries} & \val{ch08:rh-L-sd-states} & \val{ch08:rh-L-sd} \\
+$M_5$ & \val{ch08:rh-M5-obs} & \val{ch08:rh-M5-plugin} & \val{ch08:rh-M5-mean} & \val{ch08:rh-M5-sd-entries} & \val{ch08:rh-M5-sd-states} & \val{ch08:rh-M5-sd} \\
+$M_8$ & \val{ch08:rh-M8-obs} & \val{ch08:rh-M8-plugin} & \val{ch08:rh-M8-mean} & \val{ch08:rh-M8-sd-entries} & \val{ch08:rh-M8-sd-states} & \val{ch08:rh-M8-sd} \\
+$M_9$ & \val{ch08:rh-M9-obs} & \val{ch08:rh-M9-plugin} & \val{ch08:rh-M9-mean} & \val{ch08:rh-M9-sd-entries} & \val{ch08:rh-M9-sd-states} & \val{ch08:rh-M9-sd} \\
+$M_{13}$ & \val{ch08:rh-M13-obs} & \val{ch08:rh-M13-plugin} & \val{ch08:rh-M13-mean} & \val{ch08:rh-M13-sd-entries} & \val{ch08:rh-M13-sd-states} & \val{ch08:rh-M13-sd} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{pitfall}[two functions, two answers]
+In the package, \code{σₓ(m, X)} always uses the entries, \cref{eq:delta-method}. For the RBCM and the CRWCM, \code{metric\_sigma(m, X)} uses the states of the dyads. The two agree for metrics without products $a_{ij}a_{ji}$, such as the degrees. In models with independent directions both functions use the entries. For motifs and reciprocated links under these two models, use \code{metric\_mean} and \code{metric\_sigma}.
+\end{pitfall}
+
+\section{Squares of weights}\label{sec:ch08-weights}
+The sum of squared weights $Y=\sum_{i\neq j}w_{ij}^2$ measures how much of the weight is concentrated in a few strong links. We already know that its plug-in value is wrong. The first-order standard deviation fails as well. Take the CReM with $w_{ij}$ as described above \eqref{eq:ch08-second-moment}, and use $\avg{w^n}=f\,n!/r^n$ (we leave out the indices):
+\begin{equation*}
+  \Var[w^2]=\avg{w^4}-\avg{w^2}^2=\frac{24f-4f^2}{r^4},\qquad
+  \sigd^2[w^2]=\bigl(2\avg{w}\bigr)^2\Var[w]=\frac{4f^3(2-f)}{r^4}.
+\end{equation*}
+The ratio is $\sigd[w^2]/\sigma[w^2]=\sqrt{f^2(2-f)/(6-f)}$. It is $\sqrt{1/5}\approx0.45$ if the link is certain, and it goes to zero for improbable links. The reason is the long tail of the exponential distribution. A few very large weights dominate the variance, and a straight line through the average does not see them.
+
+Different pairs are independent, and each pair occurs twice in the sum over the matrix. So the exact variance is $\Var[Y]=4\sum_{i<j}\Var[w_{ij}^2]$. For the rhesus macaques:
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+observed: \val{ch08:w2-obs} & expected & standard deviation & z-score \\ \midrule
+first order & \val{ch08:w2-plugin} & \val{ch08:w2-sd1} & $\val{ch08:w2-z1}$ \\
+exact & \val{ch08:w2-mean} & \val{ch08:w2-sd} & $\val{ch08:w2-z}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The first line suggests that grooming is concentrated in fewer pairs than the null model expects. The second line shows that the observed value is close to what the null model expects.
+
+\begin{injulia}[a metric of the weights]
+\begin{jl}
+using SimpleWeightedGraphs: SimpleWeightedGraph
+W = SimpleWeightedGraph(rhesus_macaques())     # both directions added
+c = CReM(W); solve_model!(c)
+set_Ŵ!(c); set_σʷ!(c)                          # expected weights, standard deviations
+Y(W) = sum(abs2, W)
+Y(c.Ŵ), σₓ(c, Y, layer=:weighted)              # first order: wrong for this metric
+Y(c.Ŵ) + sum(abs2, c.σʷ)                       # exact expected value
+\end{jl}
+\end{injulia}
+
+\section{Estimating the error with a sample}\label{sec:taylor-error}
+For the ANND, the clustering coefficient and most metrics that you define yourself, there is no exact formula. We can then draw networks from the model. This section shows how to combine a sample with the first-order result, so that a small sample is enough. The function \code{taylor\_error} does this.
+
+Collect all higher orders of \eqref{eq:ch08-taylor} in a \emph{remainder} $R$, so that $X=X(\avg{G})+X_1+R$. Since $\avg{X_1}=0$, the error of the plug-in value is $\avg{X}-X(\avg{G})=\avg{R}$. For each sampled network we can compute both $X$ and $X_1$. The mean and the variance of $X_1$ need no estimate: they are known to be $0$ and $\sigd^2$. Suppose that the mean of $X_1$ in the sample is above zero. Then we know that the sample contains too many networks with a large $X_1$, and we can correct the mean of $X$ for this. A variable with a known mean that is used in this way is called a \emph{control variate}~\cite{asmussen2007stochastic}.
+
+For any number $b$, the variable $X-bX_1$ has the same expected value as $X$. Its variance is
+\begin{equation*}
+  \Var[X-bX_1]=\sigma^2-2b\,\Cov[X,X_1]+b^2\sigd^2 .
+\end{equation*}
+This is a parabola in $b$ with its minimum at
+\begin{equation}\label{eq:ch08-beta}
+  \beta=\frac{\Cov[X,X_1]}{\sigd^2},\qquad \Var[X-\beta X_1]=\sigma^2(1-\rho^2),
+\end{equation}
+where $\rho$ is the correlation of $X$ and $X_1$. The number $\beta$ is the slope of the regression of $X$ on $X_1$. With this choice $X-\beta X_1$ and $X_1$ are uncorrelated, so
+\begin{equation}\label{eq:ch08-split}
+  \sigma^2=\Var[X-\beta X_1]+\beta^2\sigd^2 .
+\end{equation}
+In practice we fit a straight line to the points $(X_1,X)$ of the sample. Let $b$ be its slope, $\overline X$ and $\overline{X_1}$ the sample means, and $s_r^2$ the variance of the residuals. The estimates are
+\begin{equation}\label{eq:ch08-estimates}
+  \avg{X}\approx\overline X-b\,\overline{X_1},\qquad \sigma^2[X]\approx s_r^2+b^2\,\sigd^2[X].
+\end{equation}
+The first one is the height of the line at $X_1=0$. In the second one, only the scatter around the line comes from the sample. The slope is estimated from the same sample, which gives a small bias of order $1/n$. The function also returns standard errors for both estimates.
+
+The gain follows from \eqref{eq:ch08-beta}. The variance of the estimated mean is $(1-\rho^2)\sigma^2/n$ instead of $\sigma^2/n$. The sample is worth as much as an ordinary sample of $n/(1-\rho^2)$ networks. For a multilinear metric, \cref{cor:ch08-bound} says that $\beta=1$ and $\rho=\sigd/\sigma$. For the triangles of the karate club $\rho=\val{ch08:tri-rho}$, which gives a gain of \val{ch08:tri-gain-theory}. (\Cref{tab:ch08-taylor} shows the gain estimated from one sample, which differs a little.) If $X$ is far from linear, $\rho$ is small and the gain is close to~1. In a large sample the estimate of the mean is never less precise than the ordinary one.
+
+\Cref{fig:ch08-scatter} shows $X$ and $X_1$ for the triangles and for the ANND of node~12, and \cref{tab:ch08-taylor} the results. For the ANND the cloud has two parts. The points at height 0 are the networks in which node~12 has no link. The linear approximation does not know about them.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=left,width=0.49\textwidth,height=0.42\textwidth,xlabel={linear part $X_1$},ylabel={triangles},ymin=0,enlargelimits=0.03,
+  title={triangles, slope \val{ch08:slope-tri}},title style={font=\small}]
+  \addplot[only marks,mark=o,mark size=1.1pt,gray!80!black] table[x=l,y=x]{generated/ch08-scatter-tri.dat};
+  \addplot[main,line width=1.3pt] table[x=l,y=fit]{generated/ch08-line-tri.dat};
+  \addplot[alert,line width=1.3pt,densely dashed] table[x=l,y=first]{generated/ch08-line-tri.dat};
+\end{axis}
+\begin{axis}[at={(left.outer east)},anchor=outer west,xshift=3mm,width=0.49\textwidth,height=0.42\textwidth,xlabel={linear part $X_1$},ylabel={ANND of node 12},enlargelimits=0.03,
+  title={ANND of node 12, slope \val{ch08:slope-annd}},title style={font=\small}]
+  \addplot[only marks,mark=o,mark size=1.1pt,gray!80!black] table[x=l,y=x]{generated/ch08-scatter-annd.dat};
+  \addplot[main,line width=1.3pt] table[x=l,y=fit]{generated/ch08-line-annd.dat};
+  \addplot[alert,line width=1.3pt,densely dashed] table[x=l,y=first]{generated/ch08-line-annd.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{The metric $X$ against its linear part $X_1$ in 400 networks from the UBCM of the karate club. Solid line: regression line, computed from 4000 networks. Dashed line: the first-order approximation $X(\avg{G})+X_1$. Left: the two lines are almost the same, and the scatter around them is small. Right: in many networks the node has no links and its ANND is~0, so the first-order line lies too high and is too steep.}
+\label{fig:ch08-scatter}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\caption{First-order results, estimates of \code{taylor\_error} from \val{ch08:n} networks with their standard errors, and reference values. References are exact, except for the standard deviations marked with $^{\ast}$, which come from \val{ch08:n-large} networks. ``Gain'': the number of networks that an ordinary sample needs for the same precision of the mean, divided by \val{ch08:n}. In the last row the metric has a long tail, so the standard error of its standard deviation is itself uncertain, by a factor of two or more.}
+\label{tab:ch08-taylor}
+\small\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{expected value} & \multicolumn{3}{c}{standard deviation} & \\ \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+metric & plug-in & estimate & reference & $\sigd$ & estimate & reference & gain \\ \midrule
+triangles (UBCM) & \val{ch08:te-tri-plugin} & \val{ch08:te-tri-mean}\,$\pm$\,\val{ch08:te-tri-mean-se} & \val{ch08:te-tri-ref-mean} & \val{ch08:te-tri-sd1} & \val{ch08:te-tri-sd}\,$\pm$\,\val{ch08:te-tri-sd-se} & \val{ch08:te-tri-ref-sd} & \val{ch08:te-tri-gain} \\
+squares (UBCM) & \val{ch08:te-squ-plugin} & \val{ch08:te-squ-mean}\,$\pm$\,\val{ch08:te-squ-mean-se} & \val{ch08:te-squ-ref-mean} & \val{ch08:te-squ-sd1} & \val{ch08:te-squ-sd}\,$\pm$\,\val{ch08:te-squ-sd-se} & \val{ch08:te-squ-ref-sd}$^{\ast}$ & \val{ch08:te-squ-gain} \\
+ANND, node 12 (UBCM) & \val{ch08:te-annd-plugin} & \val{ch08:te-annd-mean}\,$\pm$\,\val{ch08:te-annd-mean-se} & \val{ch08:te-annd-ref-mean} & \val{ch08:te-annd-sd1} & \val{ch08:te-annd-sd}\,$\pm$\,\val{ch08:te-annd-sd-se} & \val{ch08:te-annd-ref-sd}$^{\ast}$ & \val{ch08:te-annd-gain} \\
+$\sum w_{ij}^2$ (CReM) & \val{ch08:te-w2-plugin} & \val{ch08:te-w2-mean}\,$\pm$\,\val{ch08:te-w2-mean-se} & \val{ch08:te-w2-ref-mean} & \val{ch08:te-w2-sd1} & \val{ch08:te-w2-sd}\,$\pm$\,\val{ch08:te-w2-sd-se} & \val{ch08:te-w2-ref-sd} & \val{ch08:te-w2-gain} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\needroom{8\baselineskip}
+\begin{injulia}[the error of the first order]
+\begin{jl}
+annd12(A) = ANND(A, 12, check_directed=false)
+r = taylor_error(m, annd12; n=2000, rng=MaxEntropyGraphs.Xoshiro(161))
+r.plugin, r.σ_delta                     # first order
+r.plugin + r.bias, r.bias_se            # corrected expected value, standard error
+r.σ, r.σ_se                             # corrected standard deviation, standard error
+\end{jl}
+\end{injulia}
+
+\paragraph{Two conditions.} The second formula in \eqref{eq:ch08-estimates} multiplies a slope from the sample by a variance that does not come from the sample. This goes wrong if the sample does not contain the networks that dominate $\sigd^2$. An example is $X=\sum_{i<j}\sqrt{w_{ij}}$ in a sparse weighted network. The derivative of $\sqrt w$ is very large at a small expected weight. The many pairs with an unlikely link therefore dominate $\sigd^2$ together, however unlikely these links are, although a single one of them changes $X$ by a moderate amount only. A small sample contains few of these links. The slope comes from the other links, and $b^2\sigd^2$ is far too large. The function checks two conditions:
+\begin{itemize}
+  \item The variance of $X_1$ in the sample agrees with $\sigd^2$ within three standard errors. If not, the function gives a warning and returns the mean and the standard deviation of the ordinary sample.
+  \item $X_1$ explains at least half of the variance of $X$ in the sample. If not, the second formula has little to gain, and the function returns the standard deviation of the ordinary sample. The first formula is still used for the mean.
+\end{itemize}
+
+\paragraph{Rare networks.} The variance of some metrics comes from a few rare networks: a rare motif, or a very large weight. A sample may not contain them, and then both the estimates and their standard errors are too small. The conditions above cannot detect every case. For metrics with an exact formula, use that formula.
+
+\paragraph{The second order.} The next terms of the Taylor series give another estimate of the bias. Since $\avg{\varepsilon_e\varepsilon_f}=\Cov[g_e,g_f]$,
+\begin{equation}\label{eq:ch08-second-order}
+  \avg{X}-X(\avg{G})\approx\tfrac12\sum_{e,f}\Cov[g_e,g_f]\,\frac{\partial^2X}{\partial g_e\partial g_f},
+\end{equation}
+where $e$ and $f$ run over the entries. For independent variables only the terms $e=f$ remain: a metric that is curved in one of its variables has a bias. The matrix of second derivatives has $N^2\times N^2$ elements, but we do not need it. Take a random matrix $\zeta$ whose entries have mean zero and the same covariances as the entries of $G$. The second derivative of $t\mapsto X(\avg{G}+t\,\zeta)$ at $t=0$ is $\sum_{e,f}\zeta_e\zeta_f\,\partial^2X/\partial g_e\partial g_f$. Half of it has the average \eqref{eq:ch08-second-order}. The option \code{method=:second\_order} averages this over $n$ random matrices. It draws no networks.
+
+For a quadratic metric such as \eqref{eq:ch08-wedge-square} the estimate of the bias is exact on average. For a ratio it can be wrong even in its sign. For the ANND of node~12 it estimates the bias as $+\val{ch08:annd-second}$, whereas the true bias is $\val{ch08:annd-bias}$. The Taylor series describes the smooth function $\sum_ja_{ij}k_j/k_i$ near $\avg{k_i}=1$. It knows nothing of the jump to zero at $k_i=0$. Its result, \val{ch08:annd-second-mean}, is close to the average over the networks in which the node has a link, \val{ch08:annd-c-given} in \cref{tab:ch08-annd}. The option also returns a standard deviation. It leaves out the squared deviation of a single dyad, so it is not reliable for a metric with squares. For squares of weights it is much too small. For squares of degrees it can also be too large, if the link probabilities are above $\frac12$. Use the second order as a quick check only.
+
+\section{Which method for which metric}\label{sec:ch08-choice}
+\Cref{tab:ch08-methods} summarises the chapter. The first question is always whether the formula is multilinear in independent variables. A metric that depends on the links and on the weights at the same time needs the covariance of a weight with its own link. The functions of the package work with one matrix at a time and do not include it, so use a sample for such a metric.
+
+\begin{table}[ht]
+\centering
+\caption{Methods for the expected value and the standard deviation of a metric.}
+\label{tab:ch08-methods}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.38\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Metric & Expected value & Standard deviation \\ \midrule
+sums of entries: links, degrees, strengths & plug-in, exact & $\sigd$, exact \\
+wedges, triangles, reciprocated links, 13 motifs & \code{metric\_mean}, exact & exact, see \cref{ch:motifs} \\
+other multilinear metrics in independent entries, e.g.\ squares & plug-in, exact & $\sigd$ is a lower bound; \code{taylor\_error} \\
+common neighbours in bipartite networks & exact (\cref{sec:cooccurrence}) & exact (\cref{sec:cooccurrence}) \\
+ratios: ANND, clustering, reciprocity & plug-in is approximate; \code{taylor\_error} & $\sigd$ is approximate; \code{taylor\_error} \\
+sums of powers of weights & moments of the model, exact & moments of the model, exact \\
+tests for zero, maxima, paths, components & sample & sample \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\needroom{20\baselineskip}
+\begin{keypoints}
+\begin{itemize}
+  \item The plug-in value $X(\avg{G})$ is the exact expected value if $X$ is multilinear in independent variables. Otherwise it can be wrong, and it depends on how the formula is written.
+  \item Look for hidden squares ($a^2=a$ holds for links and not for probabilities), ratios, products of dependent entries, powers of weights, and tests for zero.
+  \item The delta method gives $\sigd$: the standard deviation of the linear part of the metric. In an undirected network $a_{ij}$ and $a_{ji}$ are the same variable, which gives an extra term.
+  \item For metrics that are multilinear in independent variables, $\sigd\le\sigma$, so $\sigd$ makes a result look more significant than it is. The gap is large if the link probabilities in a pattern are small, also if the expected count is large.
+  \item For reciprocated links under the RBCM and the CRWCM, use the states of the dyads and not the entries.
+  \item \code{taylor\_error} estimates the error from a sample. The known mean and variance of the linear part make the estimates more precise.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch08-ring4}
+Four nodes form a ring. (a)~Compute the link probabilities of the UBCM. (b)~Compute the expected numbers of triangles and of wedges, and compare them with the observed ones. (c)~Compute $\sigd$ for both metrics.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch08-forms}
+An undirected binary network is described by the UBCM. For each metric, say whether the plug-in value is the exact expected value. If it is not, give a better formula or explain what you would do.
+(a)~$\sum_ik_i^2$.
+(b)~The number of nodes without links, $\sum_i\prod_{j\neq i}(1-a_{ij})$.
+(c)~The number of paths with three links that visit four different nodes, $\tfrac12\sum a_{ij}a_{jk}a_{kl}$ over all ordered sets of four different nodes $i,j,k,l$.
+(d)~The largest degree.
+(e)~The share of all links that involve node~1, $k_1/L$.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch08-cross}
+Write the number of links of an undirected network as $X=\sum_{i<j}a_{ij}$ and as $X'=\tfrac12\sum_{i\neq j}a_{ij}$. Compute $\sigd$ with \cref{eq:delta-method} for both formulas. Show that the results differ by a factor $\sqrt2$ if the second term of \eqref{eq:delta-method} is left out.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch08-dyad}
+Two nodes are linked in each direction with probability $p_{12}=p_{21}=0.1$. Both links are present with probability $p^{\rr}=0.08$. The metric is $X=a_{12}a_{21}$. (a)~Compute the exact expected value and standard deviation of $X$. (b)~Compute the plug-in value and $\sigd$ with the entries $a_{12}$ and $a_{21}$, \cref{eq:delta-method}. (c)~Compute $\sigd$ with the states of the dyad, \cref{eq:ch08-states}. (d)~Explain the differences.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch08-share}
+All pairs of $N$ nodes are linked with the same probability $p$. (a)~Derive \cref{eq:ch08-share} from \cref{th:ch08-decomposition}. (b)~Check it for the ring of five nodes, for which the exact variance of the number of triangles is $2.03125$. (c)~A colleague studies a sparse network with 1000 nodes and link probabilities of about $0.01$. She finds more triangles than expected, with $z=2.6$ based on $\sigd$, and writes: ``The expected number of triangles is \val{ch08:er-count}, so the approximation is reliable. The network has significantly more triangles than its degrees explain.'' What do you answer?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch08-annd}
+Derive the exact expected value of the ANND of node $i$ under the UBCM. Use $X_i=0$ if $k_i=0$. (a)~Let $m_j=1+\sum_{l\neq i,j}p_{jl}$. Show that $\avg{X_i}=\sum_{j\neq i}m_j\avg{a_{ij}/k_i}$. (b)~Show that $\avg{a_{ij}/k_i}=p_{ij}\avg{1/(1+K_{ij})}$, where $K_{ij}$ is the number of links of $i$ to nodes other than $j$. (c)~Apply the result to the ring of five nodes and compare it with the plug-in value.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch08-control}
+(a)~Derive \cref{eq:ch08-beta,eq:ch08-split}. (b)~A metric has the correlation $\rho=0.99$ with its linear part. How many networks does an ordinary sample need for the same precision of the mean as $n=1000$ networks with the control variate? And for $\rho=0.3$? (c)~Why is it better to estimate the slope from the sample than to use $b=1$ for every metric?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch08-julia}
+The global clustering coefficient of a network is $c_\triangle=3T/V$, with $T$ the number of triangles and $V$ the number of wedges. (a)~Write a function for $c_\triangle$ that accepts the matrix $\avg{A}$. Which formula for $V$ should it use? (b)~Use Julia to compute the plug-in value, $\sigd$, and the corrected values for the karate club. (c)~Is the global clustering coefficient of the karate club surprising, given its degrees?
+\end{exercise}

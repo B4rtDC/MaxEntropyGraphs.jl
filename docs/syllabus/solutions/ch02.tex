@@ -1,0 +1,94 @@
+\section*{\Cref{ch:maximum-entropy}}
+
+\begin{solution}{ex:ch02-entropy}
+(a) With $p=\frac14$ the network without links has probability $\frac{27}{64}$, each of the three networks with one link $\frac9{64}$, each of the three with two links $\frac3{64}$, and the triangle $\frac1{64}$. Hence
+\[
+S=-\left(\tfrac{27}{64}\ln\tfrac{27}{64}+3\cdot\tfrac9{64}\ln\tfrac9{64}+3\cdot\tfrac3{64}\ln\tfrac3{64}+\tfrac1{64}\ln\tfrac1{64}\right)=\val{ch02:ex-S14}.
+\]
+The three links are independent, so the entropy is also $3h(\frac14)=3\cdot\val{ch02:ex-h14}$.
+
+(b) The ER model with $\avg L=3p=1$ has $p=\frac13$ and entropy $3h(\frac13)=\val{ch02:ex-S13}$. The microcanonical ensemble has three networks with equal probability, so its entropy is $\ln3=\val{ch02:ex-ln3}$. It satisfies the soft constraint $\avg L=1$ too, because $L=1$ in every network. By \cref{th:maxent} its entropy must be smaller than that of the ER model.
+\end{solution}
+
+\begin{solution}{ex:ch02-solve}
+The three equations are $p_{12}+p_{13}=1$, $p_{12}+p_{23}=\frac34$ and $p_{13}+p_{23}=\frac34$. Adding the first two and subtracting the third gives $2p_{12}=1$. In the same way we find $p_{12}=p_{13}=\frac12$ and $p_{23}=\frac14$. The odds are $x_1x_2=x_1x_3=1$ and $x_2x_3=\frac13$, so $x_2=x_3=1/\sqrt3$ and $x_1=\sqrt3$.
+
+In general $p_{12}=\frac12(\kappa_1+\kappa_2-\kappa_3)$, and similarly for the other pairs. A finite solution needs odds that are positive and finite, i.e.\ $0<p_{ij}<1$ for all three pairs:
+\[
+0<\kappa_1+\kappa_2-\kappa_3<2,\qquad 0<\kappa_1+\kappa_3-\kappa_2<2,\qquad 0<\kappa_2+\kappa_3-\kappa_1<2 .
+\]
+If this holds, the parameters are $x_1=\sqrt{(x_1x_2)(x_1x_3)/(x_2x_3)}$ and similar for $x_2$ and $x_3$. For an observed network, the same formula gives $p_{12}=\frac12(\obs k_1+\obs k_2-\obs k_3)=\obs a_{12}$, because the three degrees determine the three links. This is 0 or 1, so the condition is violated.
+\end{solution}
+
+\begin{solution}{ex:ch02-more}
+Every distribution that satisfies all constraints also satisfies the first ones. With the additional constraint we maximise the same function over a smaller set, so the maximum cannot be larger. By \cref{th:maxent} the maximum of the first problem is unique. The two maxima are therefore equal only if the first solution already satisfies the additional constraint, i.e.\ if the additional constraint contains nothing new on average.
+
+Since the maximum of $\Lik$ is $-S$, a model with additional constraints always has a log-likelihood that is at least as high. This does not mean that it is a better model, see \cref{ch:comparing}.
+
+The degrees fix the number of links, because $\sum_ik_i=2L$. The UBCM therefore has all constraints of the ER model and more. For the karate club the entropy decreases from \val{ch02:S-er} to \val{ch02:S-ubcm} nats. The two models are equal only if the ER model already has the right expected degrees. In the ER model all expected degrees are the same, so this happens only if all observed degrees are equal.
+\end{solution}
+
+\begin{solution}{ex:ch02-wedges}
+(a) The network without links and the three networks with one link have $V=0$, the three networks with two links have $V=1$, and the triangle has $V=3$. Summing $e^{-\tau V}=t^{V}$ gives $Z=4+3t+t^3$.
+
+(b) Since $t=e^{-\tau}$, we have $-\frac{d}{d\tau}=t\frac{d}{dt}$. Hence $\avg V=t\,\frac{d\ln Z}{dt}=\frac{3t+3t^3}{4+3t+t^3}$. The definition gives the same: $\avg V=(1\cdot3t+3\cdot t^3)/Z$.
+
+(c) The link 1--2 is present in one network with one link, in two networks with two links, and in the triangle. The links 1--2 and 1--3 are both present in one network with two links and in the triangle. So
+\[
+p_{12}=\frac{1+2t+t^3}Z,\qquad \avg{a_{12}a_{13}}=\frac{t+t^3}Z .
+\]
+For $t=2$: $Z=18$, $p_{12}=\frac{13}{18}$ and $\avg{a_{12}a_{13}}=\frac{10}{18}$. The covariance is $\frac{10}{18}-\left(\frac{13}{18}\right)^2=\val{ch02:wedge-cov+}$. For $t=\frac12$: $Z=\frac{45}8$, $p_{12}=\frac{17}{45}$ and $\avg{a_{12}a_{13}}=\frac19$, with covariance \val{ch02:wedge-cov-}. The links are not independent. If wedges are favoured ($t>1$), one link makes another link more probable. If they are suppressed, it is the other way round.
+\end{solution}
+
+\begin{solution}{ex:ch02-exist}
+\begin{enumerate}[label=(\alph*)]
+  \item Yes. All degrees are 2, and all parameters are equal. Every link probability is $2/4=\frac12$.
+  \item Yes. The degrees are $(1,2,2,2,1)$. No equality of \cref{prop:ch02-degrees} holds.
+  \item No. The shared node has degree $4=N-1$, so $F$ contains this node and $E$ is empty.
+  \item Yes. The degrees are $(3,3,2,2,2)$. If we exchange links and missing links, we obtain a network with degrees $(1,1,2,2,2)$, as in (b). A finite solution for one network gives a finite solution for the other: change the sign of all parameters.
+  \item No. $F$ contains the three nodes of the triangle and $E$ the three nodes with one link. The nodes of $F$ have all links among themselves, and the nodes of $E$ have links to $F$ only. The formula gives $9-3=6=3\cdot(6-1-3)$. No node has degree 0 or 5, so this case is easy to miss.
+  \item Yes. All degrees are 1, and every link probability is $\frac13$.
+\end{enumerate}
+\end{solution}
+
+\begin{solution}{ex:ch02-geometric}
+(a) The Hamiltonian is $H=\theta w$. With $y=e^{-\theta}$, the sum $Z=\sum_{w\ge0}y^w=\frac1{1-y}$ is finite only if $y<1$, i.e.\ $\theta>0$. The distribution is $\Prob(w)=(1-y)\,y^w$, the geometric distribution. Its mean is $\avg w=-\frac{d\ln Z}{d\theta}=\frac y{1-y}$, so $y=\frac\mu{1+\mu}$.
+
+(b) $\Var[w]=\frac{d^2\ln Z}{d\theta^2}=\frac y{(1-y)^2}=\mu(1+\mu)$. The standard deviation is always larger than the mean.
+
+(c) For $\mu=1$ we have $y=\frac12$, and by \cref{th:maxent} $S=\ln Z+\theta\mu=2\ln2=\val{ch02:ex-geometric}$. The Poisson distribution with mean 1 has entropy \val{ch02:ex-poisson}, which is smaller, as it must be.
+
+(d) The sum becomes an integral, $Z=\int_0^\infty e^{-\theta w}dw=1/\theta$, and the result is the exponential density $\theta e^{-\theta w}$ with $\theta=1/\mu$. \Cref{ch:integer-weights,ch:continuous-weights} use these two distributions for the weights of links.
+\end{solution}
+
+\begin{solution}{ex:ch02-all}
+The constraint is $\avg{a_{ij}}=\obs a_{ij}$, so $p_{ij}=1$ for observed links and $p_{ij}=0$ for all other pairs. The ensemble contains only the observed network, with probability 1. The log-likelihood is $\ln1=0$, the largest possible value, and the entropy is 0. The parameters are infinite: the observed point is a corner of the convex hull.
+
+For every metric, $\avg X=\obs X$ and $\sigma[X]=0$. The z-score is $0/0$. The model repeats the data and cannot be contradicted by them. A null model must leave the property that we want to test free. A high likelihood alone is no sign of a good null model.
+\end{solution}
+
+\begin{solution}{ex:ch02-micro}
+The microcanonical ensemble has entropy $\ln6=\val{ch02:toy-Smicro}$. By \cref{eq:ch02-minusS} the canonical one has $S=-\ln\Prob(\obs G)=\val{ch02:toy-S}$, which corresponds to an effective number of $e^S\approx\val{ch02:toy-size}$ networks. Both satisfy the soft constraint, and the maximum-entropy principle chooses the canonical ensemble.
+
+By \cref{prop:ch02-conditional} we can draw networks from the canonical ensemble and keep only those with exactly the degrees $(3,2,2,2,1)$. The networks that we keep are uniform on the six possibilities. About \val{ch02:toy-share}\,\% of the samples are kept. For the karate club, 34 degrees must be right at the same time. It did not happen once in the large sample of \cref{sec:micro-canonical}. This is why hard constraints are usually sampled with switches.
+\end{solution}
+
+\begin{solution}{ex:ch02-julia}
+\begin{jl}
+pr = [(i, j) for i in 1:5 for j in i+1:5]                   # the ten pairs
+links(b) = [pr[q] for q in 1:10 if isodd(b >> (q - 1))]     # network number b
+degrees(b) = [count(l -> i in l, links(b)) for i in 1:5]
+lnZ(θ) = log(sum(exp(-sum(θ .* degrees(b))) for b in 0:1023))
+
+θ = -log.([5, 1, 1, 1, 1/5]); lz = lnZ(θ)
+P = [exp(-sum(θ .* degrees(b)) - lz) for b in 0:1023]
+sum(P)                                                      # 1
+sum(P[b+1] * degrees(b) for b in 0:1023)                    # (3, 2, 2, 2, 1)
+S = -sum(p * log(p) for p in P)
+L = -sum(θ .* [3, 2, 2, 2, 1]) - lz                         # for the observed degrees
+S + L                                                       # 0
+δ = [1e-5, 0, 0, 0, 0]
+(lnZ(θ + δ) - lnZ(θ - δ)) / 2e-5                            # -3
+\end{jl}
+The results agree with the comments up to rounding errors below $10^{-13}$. Only the numerical derivative has a larger error, of about $10^{-9}$. The entropy is \val{ch02:toy-S}, the value of \cref{ex:ch02-micro}. Compare it with the entropy $\ln1024=\val{ch02:toy-Snone}$ of the ensemble without constraints.
+\end{solution}

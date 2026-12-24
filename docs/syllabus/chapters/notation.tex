@@ -1,0 +1,83 @@
+\chapter*{Notation}\markright{Notation}\addcontentsline{toc}{chapter}{Notation}\label{ch:notation}
+
+\section*{General}
+{\small\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.23\textwidth}p{0.72\textwidth}@{}}
+\toprule
+Symbol & Meaning \\ \midrule \endhead
+\bottomrule \endfoot
+$N$, $L$ & number of nodes, number of links \\
+$i,j,k,l$ & nodes; in a bipartite network $i,j$ are nodes of the layer $\bot$ and $\alpha,\beta$ nodes of the layer $\top$ \\
+$G$, $\G$ & a network, and the set of all networks that the model can produce; the set together with the probabilities $\Prob(G)$ is the \emph{ensemble} \\
+$A=(a_{ij})$ & adjacency matrix: $a_{ij}=1$ if there is a link from $i$ to $j$, otherwise $0$; $a_{ii}=0$ \\
+$W=(w_{ij})$ & matrix of weights, with $w_{ij}>0$ if and only if $a_{ij}=1$ \\
+$B=(b_{i\alpha})$ & biadjacency matrix of a bipartite network \\
+$g_{ij}$ & an entry of either $A$ or $W$, if a statement holds for both \\
+$\obs{G}$, $\obs{a}_{ij}$, $\obs{k}_i$ & observed values: the star marks the data \\
+$\Prob(G)$ & probability of the network $G$ in the model \\
+$\avg{X}$ & expected value of $X(G)$ over the ensemble, $\sum_{G}\Prob(G)\,X(G)$ \\
+$\Var[X]$, $\sigma[X]$, $\Cov[X,Y]$ & variance, standard deviation and covariance over the ensemble \\
+$\sigd[X]$ & first-order approximation (delta method) of $\sigma[X]$, \cref{ch:variance} \\
+$k_i$, $\kout_i$, $\kin_i$ & degree, out-degree, in-degree \\
+$s_i$, $\sout_i$, $\sIn_i$ & strength, out-strength, in-strength: the sums of the weights \\
+$k^{\ro}_i$, $k^{\ri}_i$, $k^{\rr}_i$ & number of links that only leave $i$, that only enter $i$, and of reciprocated links \\
+$p_{ij}$ & probability of a link from $i$ to $j$, $p_{ij}=\avg{a_{ij}}$ \\
+$H(G)$, $Z$ & Hamiltonian and partition function \\
+$\Lik(\theta)$ & log-likelihood of the parameters $\theta$ \\
+$\ro,\ri,\rr,\rn$ & states of a pair of nodes (dyad): one link from $i$ to $j$, one from $j$ to $i$, both, none; $p^{\ro}_{ij}$, $p^{\rr}_{ij}$ and so on are their probabilities \\
+$C_a(G)$, $\theta_a$ & a constraint and its parameter \\
+$\hat\theta$, $\hat\Lik$ & the parameters that maximise the log-likelihood, and the maximum \\
+$\Sigma$ & covariance matrix of the constraints \\
+$S$ & entropy of a distribution \\
+$T$, $V$ & number of triangles, number of wedges (pairs of links that share a node) \\
+$V_{ij}$ & number of common neighbours of $i$ and $j$ \\
+$c_i$, $\bar c$, $c_\triangle$ & local, average and global clustering coefficient \\
+$M_1,\dots,M_{13}$ & motifs of three nodes, \cref{fig:motifs} \\
+$L^{\rr}$, $r$, $r_w$ & number of reciprocated links, reciprocity, weighted reciprocity \\
+$z$ & z-score, (observed $-$ expected)$/$standard deviation \\
+$N_\bot$, $N_\top$ & number of nodes in each layer of a bipartite network \\
+$f_{ij}$, $r_{ij}$ & in models with two steps: probability of a link, and rate of its weight \\
+$n_c$, $U$ & number of nodes in class $c$, and number of classes, \cref{sec:reduction} \\
+$\alpha$ & in \cref{ch:significance} also the level of a test \\
+$A^{\mathsf T}$ & transpose of a matrix or vector \\
+$\ln$ & natural logarithm \\
+\end{longtable}}
+
+\section*{Parameters of the models}
+The abbreviations stand for: undirected, directed and reciprocal binary configuration model (\code{UBCM}, \code{DBCM}, \code{RBCM}); bipartite and directed bipartite configuration model (\code{BiCM}, \code{DBiCM}); undirected and directed enhanced configuration model (\code{UECM}, \code{DECM}); conditional reconstruction method and its directed version (\code{CReM}, \code{DCReM}); conditionally reciprocal weighted configuration model (\code{CRWCM}).
+
+A parameter belongs to one constraint of one node. For most models it is convenient to write the exponential of minus the parameter as a new variable: $x_i=e^{-\alpha_i}$ is large if node $i$ has many links.
+
+{\small\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.12\textwidth}>{\raggedright\arraybackslash}p{0.37\textwidth}p{0.45\textwidth}@{}}
+\toprule
+Model & Constraints & Parameters \\ \midrule \endhead
+\bottomrule \endfoot
+\code{UBCM} & $k_i$ & $\theta_i$, $x_i=e^{-\theta_i}$ \\
+\code{DBCM} & $\kout_i$, $\kin_i$ & $\alpha_i,\beta_i$; $x_i=e^{-\alpha_i}$, $y_i=e^{-\beta_i}$ \\
+\code{RBCM} & $k^{\ro}_i$, $k^{\ri}_i$, $k^{\rr}_i$ & $\alpha_i,\beta_i,\gamma_i$; $x_i=e^{-\alpha_i}$, $y_i=e^{-\beta_i}$, $z_i=e^{-\gamma_i}$ \\
+\code{BiCM} & $k_i$ (layer $\bot$), $d_\alpha$ (layer $\top$) & $\gamma_i,\beta_\alpha$; $x_i=e^{-\gamma_i}$, $y_\alpha=e^{-\beta_\alpha}$ \\
+\code{DBiCM} & out- and in-degrees in both layers & $\alpha_i,\beta_i,\gamma_\alpha,\delta_\alpha$ \\
+\code{UECM} & $k_i$, $s_i$ & $\alpha_i,\beta_i$; $x_i=e^{-\alpha_i}$, $y_i=e^{-\beta_i}$ \\
+\code{DECM} & $\kout_i$, $\kin_i$, $\sout_i$, $\sIn_i$ & $\alpha^{\mathrm{out}}_i,\alpha^{\mathrm{in}}_i,\beta^{\mathrm{out}}_i,\beta^{\mathrm{in}}_i$ \\
+\code{CReM} & $s_i$, given link probabilities $f_{ij}$ & $\theta_i$ (a rate, no exponential) \\
+\code{DCReM} & $\sout_i$, $\sIn_i$, given $f_{ij}$ & $\theta^{o}_i,\theta^{i}_i$ (rates) \\
+\code{CRWCM} & strengths of one-way and of reciprocated links, given the states of the pairs & $\theta^{\ro}_i,\theta^{\ri}_i,\theta^{\rr,o}_i,\theta^{\rr,i}_i$ (rates) \\
+\end{longtable}}
+
+\section*{From symbols to code}
+In all fragments, \code{m} is a solved model.
+{\small\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.30\textwidth}p{0.64\textwidth}@{}}
+\toprule
+Symbol & Code \\ \midrule \endhead
+\bottomrule \endfoot
+$\theta$ & \code{m.θᵣ} (one value per class of equal nodes, \cref{ch:solving}); \code{m.θ} in \code{CReM}, \code{DCReM} and \code{CRWCM} \\
+$x_i$, $y_i$, $z_i$ & \code{m.xᵣ}, \code{m.yᵣ}, \code{m.zᵣ}, also per class \\
+$\avg{A}=(p_{ij})$ & \code{Ĝ(m)}; \code{set\_Ĝ!(m)} stores it in \code{m.Ĝ} \\
+$\avg{W}$ & \code{Ŵ(m)}; \code{set\_Ŵ!(m)} stores it in \code{m.Ŵ} \\
+$\sigma[a_{ij}]$, $\sigma[w_{ij}]$ & \code{set\_σ!(m)}, \code{set\_σʷ!(m)}; \code{m.σ}, \code{m.σʷ} \\
+$\avg{X}$ for a built-in metric & \code{metric\_mean(m, X)} \\
+$\sigma[X]$, $\sigd[X]$ for a built-in metric & \code{metric\_sigma(m, X, method=:exact)}, \code{metric\_sigma(m, X)} \\
+$\sigd[X]$ for any function $X$ & \code{σₓ(m, X)} \\
+error of $X(\avg{G})$ and of $\sigd[X]$ & \code{taylor\_error(m, X)} \\
+a sample from $\Prob$ & \code{rand(m)}, \code{rand(m, n)} \\
+$\Lik$, AIC, AIC$_c$, BIC & \code{L\_UBCM\_reduced} and similar; \code{AIC(m)}, \code{AICc(m)}, \code{BIC(m)} \\
+\end{longtable}}

@@ -87,7 +87,8 @@ end
 #   - reciprocated (both present):                          a⭤ᵢⱼ = aᵢⱼaⱼᵢ
 #   - absent (neither present).
 # The *degree* matrix methods are purely algebraic (no binarisation): on a 0/1 adjacency matrix they count
-# dyads, on a probability matrix under dyadic independence (e.g. a DBCM's Ĝ) they yield expected values.
+# dyads, on a probability matrix with INDEPENDENT entries (e.g. a DBCM's or DCReM's Ĝ) they yield expected values.
+# Under the RBCM and CRWCM, aᵢⱼ and aⱼᵢ are correlated and ⟨aᵢⱼaⱼᵢ⟩ ≠ ⟨aᵢⱼ⟩⟨aⱼᵢ⟩: use the methods of those models.
 # The *strength* variants and `weighted_reciprocity` use presence indicators (`!iszero`) on the reverse
 # direction, so they are empirical quantities; model-expected counterparts are provided by the model methods.
 # All definitions exclude the diagonal (self-loops are not considered).
@@ -102,7 +103,8 @@ Compute the non-reciprocated outdegree of node `i` from the adjacency matrix `A`
 Without the node argument, the whole sequence is returned.
 
 The computation is purely algebraic: for a 0/1 adjacency matrix this counts dyads, for a probability matrix
-under dyadic independence it yields the expected value. Weighted adjacency matrices should be binarised first.
+it yields the expected value if ``a_{ij}`` and ``a_{ji}`` are independent ([`DBCM`](@ref), [`DCReM`](@ref)). Under the
+[`RBCM`](@ref) and the [`CRWCM`](@ref) they are not: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first.
 
 # Examples
 ```jldoctest
@@ -163,7 +165,8 @@ Compute the non-reciprocated indegree of node `i` from the adjacency matrix `A`,
 Without the node argument, the whole sequence is returned.
 
 The computation is purely algebraic: for a 0/1 adjacency matrix this counts dyads, for a probability matrix
-under dyadic independence it yields the expected value. Weighted adjacency matrices should be binarised first.
+it yields the expected value if ``a_{ij}`` and ``a_{ji}`` are independent ([`DBCM`](@ref), [`DCReM`](@ref)). Under the
+[`RBCM`](@ref) and the [`CRWCM`](@ref) they are not: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first.
 
 # Examples
 ```jldoctest
@@ -218,7 +221,8 @@ Compute the reciprocated degree of node `i` from the adjacency matrix `A`, defin
 Without the node argument, the whole sequence is returned.
 
 The computation is purely algebraic: for a 0/1 adjacency matrix this counts dyads, for a probability matrix
-under dyadic independence it yields the expected value. Weighted adjacency matrices should be binarised first.
+it yields the expected value if ``a_{ij}`` and ``a_{ji}`` are independent ([`DBCM`](@ref), [`DCReM`](@ref)). Under the
+[`RBCM`](@ref) and the [`CRWCM`](@ref) they are not: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first.
 
 # Examples
 ```jldoctest
@@ -516,11 +520,9 @@ the total number of links: ``r = L^{↔}/L = \\sum_{i≠j} a_{ij}a_{ji} / \\sum_
 (Di Vece et al. (2023), Eq. 1).
 
 The matrix method is purely algebraic: for a 0/1 adjacency matrix it returns the observed reciprocity, for a
-probability matrix under dyadic independence it returns the ratio-of-expectations approximation of the
-expected reciprocity. Weighted adjacency matrices should be binarised first (or use [`weighted_reciprocity`](@ref)).
-
-*Note*: `Graphs.jl` also exports a `reciprocity` function. When both packages are loaded with `using`,
-the function must be qualified (`MaxEntropyGraphs.reciprocity` / `Graphs.reciprocity`).
+probability matrix with independent entries ([`DBCM`](@ref), [`DCReM`](@ref)) it returns the ratio of
+expectations, which approximates the expected reciprocity. Under the [`RBCM`](@ref) and the [`CRWCM`](@ref) the two
+directions of a dyad are correlated: pass the model itself instead of its expected matrix. Weighted adjacency matrices should be binarised first (or use [`weighted_reciprocity`](@ref)).
 
 # Examples
 ```jldoctest
@@ -548,9 +550,34 @@ end
 
 function reciprocity(G::T) where T<:Graphs.AbstractGraph
     Graphs.is_directed(G) || throw(ArgumentError("The graph must be directed for reciprocity-based metrics"))
-    iszero(Graphs.ne(G)) && throw(ArgumentError("The network has no links, reciprocity is undefined"))
+    # a self-loop is not a link between two nodes, so it counts neither as a link nor as a reciprocated one
+    L = count(e -> Graphs.src(e) ≠ Graphs.dst(e), Graphs.edges(G))
+    iszero(L) && throw(ArgumentError("The network has no links, reciprocity is undefined"))
     L_recip = count(e -> Graphs.src(e) ≠ Graphs.dst(e) && Graphs.has_edge(G, Graphs.dst(e), Graphs.src(e)), Graphs.edges(G))
-    return L_recip / Graphs.ne(G)
+    return L_recip / L
+end
+
+"""
+    reciprocated_links(A::AbstractMatrix)
+    reciprocated_links(G::Graphs.AbstractGraph)
+
+Number of links of a directed network that point back to each other, ``L^{↔} = \\sum_{i≠j} a_{ij}a_{ji}``. Both links of a
+reciprocated pair are counted, so that `reciprocated_links(G) / L`, with `L` the number of links, is the [`reciprocity`](@ref).
+
+# Examples
+```jldoctest
+julia> reciprocated_links(MaxEntropyGraphs.Graphs.SimpleDiGraph(rhesus_macaques()))
+84
+```
+"""
+function reciprocated_links(A::T) where T<:AbstractMatrix
+    size(A,1) == size(A,2) || throw(DimensionMismatch("The adjacency matrix must be square"))
+    return sum(A[i,j] * A[j,i] for i in axes(A,1) for j in axes(A,2) if i ≠ j; init=zero(promote_type(eltype(A), Int)))
+end
+
+function reciprocated_links(G::T) where T<:Graphs.AbstractGraph
+    Graphs.is_directed(G) || throw(ArgumentError("The graph must be directed for reciprocity-based metrics"))
+    return count(e -> Graphs.src(e) ≠ Graphs.dst(e) && Graphs.has_edge(G, Graphs.dst(e), Graphs.src(e)), Graphs.edges(G))
 end
 
 
@@ -561,6 +588,11 @@ end
 Compute the weighted reciprocity of the directed network, defined as the share of the total weight that sits
 on reciprocated links: ``r_w = W^{↔}/W_{tot} = \\sum_{i≠j} w_{ij}\\mathbb{1}[a_{ij}a_{ji}] / \\sum_{i≠j} w_{ij}``
 (Di Vece et al. (2023), Eq. 2).
+
+This is an empirical quantity: it depends on which weights are zero. The entries of an expected weight matrix are
+positive, except in the row or column of a node with a zero strength. Evaluating the function on `m.Ŵ` therefore returns
+1 (or, with such nodes, another value that is not the expected one), and `σₓ` returns 0. Use
+`weighted_reciprocity(m)` for the expected value and [`ensemble_zscores`](@ref) for its significance.
 
 *Note*: this "share of total weight on reciprocated links" definition differs from the fully weighted
 reciprocity of Squartini et al. (2013) ("Reciprocity of weighted networks"), which is based on the mutual
@@ -745,6 +777,7 @@ where ``a_{ij}`` denotes the element of the adjacency matrix ``A`` at row ``i`` 
 - this function is intented for use with the expected adjacency matrix of a `::AbstractMaxEntropyModel` model. A separate method exists for `::AbstractGraph` objects.
 - if `A` is not symmetrical, you have a directed graph, and this will throw an error by default. This can be turned off by setting `check_directed=false`.
 - the adjacency matrix should be square, if not, this will throw an error by default. This can be turned off by setting `check_dimensions=false`.
+- on an expected adjacency matrix the result is an approximation. The ratio of two expectations is not the expectation of the ratio, and in the numerator the link back to node `i` counts with weight ``p_{ij}^2`` instead of ``p_{ij}``.
 
 # Examples
 ```jldoctest ANND_mat_node_docs
@@ -813,6 +846,7 @@ where ``a_{ij}`` denotes the element of the adjacency matrix ``A`` at row ``i`` 
 - this function is intented for use with the expected adjacency matrix of a `::AbstractMaxEntropyModel` model. A separate method exists for `::AbstractGraph` objects.
 - if `A` is not symmetrical, you have a directed graph, and this will throw an error by default. This can be turned off by setting `check_directed=false`.
 - the adjacency matrix should be square, if not, this will throw an error by default. This can be turned off by setting `check_dimensions=false`.
+- on an expected adjacency matrix the result is an approximation. The ratio of two expectations is not the expectation of the ratio, and in the numerator the link back to node `i` counts with weight ``p_{ij}^2`` instead of ``p_{ij}``.
 
 # Examples
 ```jldoctest ANND_mat_docs
@@ -877,11 +911,14 @@ ANND_out(G::T, v::Vector{Int}=collect(Graphs.vertices(G)); kwargs...) where {T<:
 
 
 """
-ANND_out(A::T, vs=1:size(A,1); check_dimensions::Bool=true, check_directed::Bool=true) where {T<:AbstractMatrix}
+    ANND_out(A::T, vs=1:size(A,1); check_dimensions::Bool=true) where {T<:AbstractMatrix}
 
-Return a vector corresponding to the average nearest neighbor outdegree (ANND) all nodes in the graph with adjacency matrix `A`. 
-If v is specified, only return the ANND_out for nodes in v. 
+Return the average nearest neighbour outdegree of the nodes in the graph with adjacency matrix `A`: the mean
+outdegree of the nodes that ``i`` points to,
 
+``k^{nn,out}_i = \\sum_{j} a_{ij} k^{out}_j / k^{out}_i``.
+
+If `vs` is specified, only the values of the nodes in `vs` are returned.
 
 See also: [`ANND_in`](@ref), [`ANND`](@ref)
 """
@@ -915,7 +952,8 @@ function ANND_in(G::T, i::Int; kwargs...) where {T<:Graphs.AbstractGraph}
     if iszero(Graphs.indegree(G,i))
         return zero(Float64)
     else
-        return mapreduce(x -> Graphs.indegree(G, x), +, Graphs.neighbors(G, i), init=zero(Float64)) / Graphs.indegree(G, i)
+        # average over the nodes that point TO i (`Graphs.neighbors` would give the nodes that i points to)
+        return mapreduce(x -> Graphs.indegree(G, x), +, Graphs.inneighbors(G, i), init=zero(Float64)) / Graphs.indegree(G, i)
     end
 end
 
@@ -923,11 +961,15 @@ ANND_in(G::T, v::Vector{Int}=collect(Graphs.vertices(G)); kwargs...) where {T<:G
 
 
 """
-ANND_in(A::T, vs=1:size(A,1); check_dimensions::Bool=true, check_directed::Bool=true) where {T<:AbstractMatrix}
+    ANND_in(A::T, vs=1:size(A,1); check_dimensions::Bool=true) where {T<:AbstractMatrix}
 
-Return a vector corresponding to the average nearest neighbor indegree (ANND) all nodes in the graph with adjacency matrix `A`. 
-If v is specified, only return the ANND_in for nodes in v. 
+Return the average nearest neighbour indegree of the nodes in the graph with adjacency matrix `A`: the mean
+indegree of the nodes that point **to** ``i``,
 
+``k^{nn,in}_i = \\sum_{j} a_{ji} k^{in}_j / k^{in}_i``.
+
+It is the mirror image of [`ANND_out`](@ref): `ANND_in(A) == ANND_out(transpose(A))`.
+If `vs` is specified, only the values of the nodes in `vs` are returned.
 
 See also: [`ANND_out`](@ref), [`ANND`](@ref)
 """
@@ -941,7 +983,7 @@ function ANND_in(A::T, i::Int; check_dimensions::Bool=true) where {T<:AbstractMa
     if iszero(sum(@view A[:,i]))
         return zero(Float64)
     else
-        return mapreduce(x -> A[i,x] * sum(@view A[:,x]), +, 1:size(A,1), init=zero(Float64)) / sum(@view A[:,i])
+        return mapreduce(x -> A[x,i] * sum(@view A[:,x]), +, 1:size(A,1), init=zero(Float64)) / sum(@view A[:,i])
     end
 end
 
@@ -951,9 +993,10 @@ function ANND_in(A::T, vs=1:size(A,1); check_dimensions::Bool=true) where {T<:Ab
         throw(DimensionMismatch("`A` must be a square matrix."))
     end
 
-    # compute: ANND_in uses in-degrees (column sums) both in numerator and denominator -> a single gemv
+    # compute: ANND_in uses in-degrees (column sums) both in numerator and denominator, and averages over the
+    # in-neighbours, i.e. over the column of `i` -> a single gemv with the transpose
     k = vec(sum(A, dims=1))
-    return _annd_ratio(A * k, k, vs)
+    return _annd_ratio(transpose(A) * k, k, vs)
 end
 
 function ANND(m::UBCM)
@@ -988,6 +1031,10 @@ end
 
 Compute the number of (expected) wedges for an undirected graph. Can be done directly from the graph, based on the adjacency matrix or a UBCM model.
 
+The number of wedges is ``\\sum_i \\sum_{j<l} a_{ij}a_{il} = \\frac{1}{2}\\sum_i (k_i^2 - \\sum_j a_{ij}^2)``. For the model this
+gives the exact expected value. It is larger than the observed number: the observed degrees are fixed, whereas the
+degrees of the ensemble fluctuate around them. Self-loops are ignored.
+
 # Arguments
 For the adjacency matrix `A`, the following arguments can be passed:
 - `check_dimensions`: if true, check that `A` is a square matrix, otherwise throw an error.
@@ -1003,14 +1050,15 @@ julia> solve_model!(model);
 
 julia> set_Ĝ!(model);
 
-julia> (wedges(G), wedges(MaxEntropyGraphs.Graphs.adjacency_matrix(G)), wedges(model))
-(528.0, 528.0, 528.0000011499742)
+julia> (wedges(G), wedges(MaxEntropyGraphs.Graphs.adjacency_matrix(G)), round(wedges(model), digits=4))
+(528.0, 528.0, 578.3336)
 ```
 """
 function wedges end
 
 function wedges(G::Graphs.SimpleGraph) 
-    d =  Graphs.degree(G)
+    # number of neighbours, without the node itself: a self-loop is not part of any wedge
+    d = [Graphs.degree(G, i) - Graphs.has_edge(G, i, i) for i in Graphs.vertices(G)]
     return sum(d .* (d .- one(eltype(d))) ./ 2)
 end
 
@@ -1023,10 +1071,11 @@ function wedges(A::T; check_dimensions::Bool=true, check_directed::Bool=true) wh
         throw(ArgumentError( "The matrix is not symmetrical. Consider using ANND_in or ANND_out instead."))
     end
 
-    # compute
-    d = sum(A, dims=1)
-
-    return sum(d .* (d .- one(eltype(A))) ./ 2)
+    # compute Σᵢ Σ_{j<l} aᵢⱼaᵢₗ = Σᵢ (kᵢ² - Σⱼ aᵢⱼ²) / 2. For a 0/1 matrix this equals Σᵢ kᵢ(kᵢ - 1)/2. The latter
+    # uses aᵢⱼ² = aᵢⱼ, which fails for probabilities, whereas this form is multilinear in the entries and is
+    # therefore the exact expectation when `A` is an expected adjacency matrix.
+    A₀ = _without_diagonal(A)
+    return (sum(abs2, sum(A₀, dims=1)) - sum(abs2, A₀)) / 2
 end
 
 function wedges(m::UBCM)
@@ -1043,6 +1092,7 @@ end
     triangles(m::UBCM)
 
 Compute the number of (expected) triangles for an undirected graph. Can be done directly from the graph, based on the adjacency matrix or a UBCM model.
+Self-loops are ignored.
 
 # Arguments
 For the adjacency matrix `A`, the following arguments can be passed:
@@ -1077,7 +1127,7 @@ function triangles(A::T; check_dimensions::Bool=true, check_directed::Bool=true)
         throw(ArgumentError( "The matrix is not symmetrical. Consider using `M13` instead."))
     end
 
-    return _triangles(A)
+    return _triangles(_without_diagonal(A))
 end
 
 # Number of (expected) triangles = tr(A³)/6. For a zero-diagonal matrix every index coincidence in
@@ -1116,7 +1166,7 @@ end
 Compute the number of (expected) squares for an undirected graph. Can be done directly from the graph, based on the adjacency matrix or a UBCM model.
 
 # Notes:
-In this function, by ``square``, a \'pure\' square is understood, without any diagonals inside. This explains the difference with the induced subgraph count, which counts all squares, including those with triangles inside. 
+In this function, by ``square``, a \'pure\' square is understood, without any diagonals inside. This is the number of *induced* 4-cycles. The non-induced subgraph count is larger, because it also includes the squares that have one or both diagonals.
 
 # Arguments
 For the adjacency matrix `A`, the following arguments can be passed:
@@ -1265,17 +1315,32 @@ const directed_graph_motif_functions = [ (a⭠, a⭢, a̲);
                     ]
 const directed_graph_motif_function_names = [Symbol("M$(i)") for i = 1:13]
 
+"""
+    _without_diagonal(A::AbstractMatrix)
+
+`A` with its diagonal (the self-loops) set to zero. Returns `A` itself, without a copy, when the diagonal is
+already zero. The mask is applied by multiplication so that automatic differentiation can trace through it.
+"""
+function _without_diagonal(A::AbstractMatrix)
+    all(i -> iszero(A[i,i]), axes(A,1)) && return A
+    return A .* [i != j for i in axes(A,1), j in axes(A,2)]
+end
+
 # ---- fast matrix reformulation of the directed 3-node motif counts --------------------------------------
 # A motif count is Σ_{i≠j≠k} f₁(i,j)·f₂(j,k)·f₃(k,i) with fₓ ∈ {a⭢, a⭠, a⭤, a̲}. Elementwise these indicators
 # are entries of four matrices built from A and its transpose:
 #   P = A .* (1 .- Aᵀ)      (a⭢, i→j only)          Q = transpose(P)          (a⭠, j→i only)
 #   R = A .* Aᵀ            (a⭤, reciprocated)       Z = (1 .- A) .* (1 .- Aᵀ)  (a̲, absent)
-# A has zero diagonal, so only Z has a nonzero (unit) diagonal. The distinct-index inclusion–exclusion gives
+# With a zero diagonal in A, only Z has a nonzero (unit) diagonal. A self-loop would break that and add terms
+# in which two of the three nodes coincide, so `_without_diagonal` removes it first. The distinct-index inclusion–exclusion gives
 # Σ_{i≠j≠k} F1_ij F2_jk F3_ki = tr(F1 F2 F3) − (a single correction trace at the a̲ factor, if any); no motif
 # has two a̲ factors, so exactly one correction (or none) applies. These forms are BLAS-backed for Float64 and
 # differentiable (ReverseDiff/ForwardDiff/Zygote), serving both the value path and the σₓ gradient path.
 # Proof of equivalence to the naive triple loop: performance/metrics_acceleration.tex §5 (and Table 1 there).
-function _motif_base_matrices(A::AbstractMatrix)
+# The masked matrix can have another type than `A` (for a view or a transpose), so the work is done behind a
+# function barrier, which keeps the return type inferable.
+_motif_base_matrices(A::AbstractMatrix) = _base_matrices(_without_diagonal(A))
+function _base_matrices(A::AbstractMatrix)
     At = transpose(A)
     o  = one(eltype(A))
     P  = A .* (o .- At)
@@ -1360,6 +1425,17 @@ Count all 13 directed 3-node motifs at once, returning the vector `[M1, M2, …,
 
 The four base matrices (`P, Q, R, Z`) are built once and shared across the whole spectrum, so this is faster
 than calling `M1`…`M13` individually (which each rebuild them). Results are identical to the individual methods.
+Self-loops are ignored.
+
+The sums run over **ordered** triples of nodes, so a motif is counted once for every way in which its nodes can be
+relabelled without changing it. Divide by the following factors to obtain the number of node triples that form each
+motif:
+
+| M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 | M10 | M11 | M12 | M13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 1 | 1 | 2 | 1 | 2 | 1 | 2 | 3 | 1 | 2 | 1 | 6 |
+
+The factor cancels in a z-score, but it does not cancel when counts of different motifs are compared.
 
 For the `RBCM` the base matrices are the model's dyadic probability matrices (p⭢, p⭠, p⭤, p∅) rather than
 functions of `Ĝ` (within a dyad `aᵢⱼ` and `aⱼᵢ` are correlated under the RBCM), which makes the result the
@@ -1502,6 +1578,7 @@ true
 """
 function motif_fluxes(W::T) where T<:AbstractMatrix
     size(W,1) == size(W,2) || throw(DimensionMismatch("The weight matrix must be square"))
+    W = _without_diagonal(W) # a self-loop is not part of any 3-node motif
     A = (!iszero).(W) .* one(eltype(W)) # numeric 0/1 support, same eltype as W
     P, R, Z, Pw, Rw = _flux_base_matrices(W, A)
     return _motif_fluxes(P, transpose(P), R, Z, Pw, transpose(Pw), Rw)
@@ -1567,7 +1644,7 @@ end
 
 ## dyad-state machinery for the intensity kernel: state codes 1=:P (i→j only), 2=:Q (j→i only),
 ## 3=:R (both), 4=:Z (absent), and a 4×4×4 lookup mapping every connected state triple to its motif
-## index (0 = disconnected pattern). Precomputing per-pair states/weight-products/link-counts turns
+## index (0 = a disconnected pattern, or another orientation of a motif that is counted elsewhere). Precomputing per-pair states/weight-products/link-counts turns
 ## the O(N³) triple loop into pure array reads (no per-triple hashing, tuple building or symbol
 ## branching), which is a large constant-factor gain (see performance/metrics_benchmarks.jl).
 const _state_code = Dict(:P => 1, :Q => 2, :R => 3, :Z => 4)
@@ -1789,8 +1866,16 @@ function ensemble_zscores(m::AbstractMaxEntropyModel, X::Function; n::Int=500, r
     # observed value
     obs = weighted ? X(_weight_matrix(m.G)) : X(_binary_matrix(m.G))
     # ensemble values
-    sample = rand(m, n; rng=rng)
-    vals = [weighted ? X(_weight_matrix(g)) : X(_binary_matrix(g)) for g in sample]
+    # draw a few graphs at a time (one per thread), so that the memory does not grow with the ensemble size. The seeds are
+    # those of `rand(m, n; rng=rng)`, so the sample is the same.
+    batches = map(Iterators.partition(rand(rng, UInt64, n), Threads.nthreads())) do seeds
+        sample = Vector{Any}(undef, length(seeds))
+        Threads.@threads for i in eachindex(seeds)
+            sample[i] = rand(m; rng=Xoshiro(seeds[i]))
+        end
+        [weighted ? X(_weight_matrix(g)) : X(_binary_matrix(g)) for g in sample]
+    end
+    vals = reduce(vcat, batches)
     # elementwise mean / std / z (works for scalar- and vector-valued metrics alike)
     μ = sum(vals) ./ n
     σ = sqrt.(sum(v -> (v .- μ) .^ 2, vals) ./ (n - 1))
@@ -1802,8 +1887,9 @@ end
     motif_zscores(m::AbstractMaxEntropyModel; n::Int=500, rng=Random.default_rng())
 
 Sampling-based z-scores of the 13 binary triadic motif counts under the model `m`
-(`ensemble_zscores(m, motifs; ...)`). For the [`RBCM`](@ref), analytical z-scores are also available
-through the exact `motifs(m)` expectations and `σₓ(m, Mk)`.
+(`ensemble_zscores(m, motifs; ...)`). For the [`RBCM`](@ref) the expected counts `motifs(m)` are exact, but do not
+combine them with `σₓ(m, Mk)`: for motif counts, that first-order standard deviation can be wrong by a factor of
+several. `metric_zscore(m, motifs, method=:exact)` gives the z-scores with the exact standard deviation, without sampling.
 """
 motif_zscores(m::AbstractMaxEntropyModel; n::Int=500, rng::AbstractRNG=default_rng()) = ensemble_zscores(m, motifs; n=n, rng=rng)
 
@@ -1830,7 +1916,7 @@ function M13(G::T) where T <: Graphs.AbstractGraph
                 # outgoing edges j -> k
                 for k in Graphs.outneighbors(G, j)
                     # verify recipocrated edge k -> j
-                    if k ≠ j && Graphs.has_edge(G, k, j)
+                    if k ≠ j && k ≠ i && Graphs.has_edge(G, k, j)
                         # check edges i -> k and k -> i
                         if Graphs.has_edge(G, i, k) && Graphs.has_edge(G, k, i)
                             res += 1
@@ -1841,7 +1927,7 @@ function M13(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 6 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -1871,7 +1957,7 @@ function M12(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -1901,7 +1987,7 @@ function M11(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -1931,7 +2017,7 @@ function M10(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -1961,7 +2047,7 @@ function M9(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 3 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -1991,7 +2077,7 @@ function M8(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -2021,7 +2107,7 @@ function M7(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2051,7 +2137,7 @@ function M6(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -2081,7 +2167,7 @@ function M5(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2102,6 +2188,7 @@ function M4(G::T) where T <: Graphs.AbstractGraph
     end
 
     # we multiply by two, because by using combinations, we only count half of the wedges
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res * 2
 end
 
@@ -2131,7 +2218,7 @@ function M3(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2161,7 +2248,7 @@ function M2(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted once, because no relabelling of its nodes leaves this motif unchanged
     return res
 end
 
@@ -2191,7 +2278,7 @@ function M1(G::T) where T <: Graphs.AbstractGraph
         end
     end
 
-    # Each triangle is counted 6 times (once for each permutation of the vertices), but we accept this for coherence with other packages
+    # every occurrence is counted 2 times, once per relabelling of its nodes that leaves the motif unchanged (see `motifs`)
     return res
 end
 
@@ -2548,13 +2635,11 @@ function V_motifs(m::BiCM; layer::Symbol=:bottom, precomputed::Bool=true)
         return V_motifs(m.Ĝ, layer=layer, skipchecks=true)
 
     else
+        layer ∈ (:bottom, :⊥, :top, :⊤) || throw(ArgumentError("The layer must be one of [:bottom, :⊥] for the bottom layer or [:top, :⊤] for the top layer."))
+        n = layer ∈ (:bottom, :⊥) ? length(m.⊥nodes) : length(m.⊤nodes)
         res = zero(precision(m))
-        for i in (layer == :bottom ? eachindex(m.⊥nodes) : eachindex(m.⊤nodes))
-            for j in (layer == :bottom ? eachindex(m.⊥nodes) : eachindex(m.⊤nodes))
-                if j > i
-                    res += V_motifs(m, i, j; layer=layer, precomputed=false)
-                end
-            end
+        for i in 1:n, j in i+1:n
+            res += V_motifs(m, i, j; layer=layer, precomputed=false)
         end
         return res
     end
@@ -2680,10 +2765,11 @@ function V_motifs(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomputed::B
         m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) of the *biadjecency matrix* must be computed for `m` first, see `set_Ĝ!`"))
 
         # compute
-        return V_motifs(m.Ĝ, i, j; layer=layer, skipchecks=true)
+        return i == j ? sum(V_PB_parameters(m, i, i; layer=layer, precomputed=true)) : V_motifs(m.Ĝ, i, j; layer=layer, skipchecks=true)
 
     else
         # compute
+        i == j && return sum(V_PB_parameters(m, i, i; layer=layer, precomputed=false))
         res = zero(eltype(m.θᵣ)) 
         if layer ∈ [:bottom; :⊥]
             i_red = m.d⊥ᵣ_ind[i]
@@ -2717,6 +2803,7 @@ Compute the parameters of the Poisson-Binomial distribution for the number of V-
 
 *Notes*: 
 1. depending on the layer,  the tuple (`i`, `j`) denotes rows (:bottom) or columns (:top) of the biadjacency matrix `m.Ĝ`.
+2. for `i == j` the number of V-motifs is the degree of node `i`, so the parameters are its link probabilities ``p`` and not ``p^2``.
 
 # Examples
 ```jldoctest V_PB_parameters_bicm_local
@@ -2724,7 +2811,7 @@ julia> model = BiCM(corporateclub());
 
 julia> solve_model!(model);
 
-julia> MaxEntropyGraphs.V_PB_parameters(model, 1, 1; layer=:bottom, precomputed=false);
+julia> MaxEntropyGraphs.V_PB_parameters(model, 1, 2; layer=:bottom, precomputed=false);
 
 ```
 """
@@ -2738,9 +2825,9 @@ function V_PB_parameters(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomp
         
         # compute
         if layer ∈ [:bottom; :⊥]
-            return m.Ĝ[i,:] .* m.Ĝ[j,:]
+            return i == j ? m.Ĝ[i,:] : m.Ĝ[i,:] .* m.Ĝ[j,:]
         elseif layer ∈ [:top; :⊤]
-            return m.Ĝ[:,i] .* m.Ĝ[:,j]
+            return i == j ? m.Ĝ[:,i] : m.Ĝ[:,i] .* m.Ĝ[:,j]
         else
             throw(ArgumentError("The layer must be one of [:bottom, :⊥] for the bottom layer or [:top, :⊤] for the top layer."))
         end
@@ -2751,7 +2838,7 @@ function V_PB_parameters(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomp
             i_red = m.d⊥ᵣ_ind[i]
             j_red = m.d⊥ᵣ_ind[j]
             for α in eachindex(res) # instead of all, go only over the reduced ones and impute them => allocations and compute time reduced
-                res[α] = f_BiCM(m.xᵣ[i_red] * m.yᵣ[α]) * f_BiCM(m.xᵣ[j_red] * m.yᵣ[α])
+                res[α] = f_BiCM(m.xᵣ[i_red] * m.yᵣ[α]) * (i == j ? one(eltype(res)) : f_BiCM(m.xᵣ[j_red] * m.yᵣ[α]))
             end
 
             return res[m.d⊤ᵣ_ind]
@@ -2761,7 +2848,7 @@ function V_PB_parameters(m::BiCM, i::Int, j::Int; layer::Symbol=:bottom, precomp
             α_red = m.d⊤ᵣ_ind[i]
             β_red = m.d⊤ᵣ_ind[j]
             for k in eachindex(res) # instead of all, go only over the reduced ones and impute them => allocations and compute time reduced
-                res[k] = f_BiCM(m.xᵣ[k] * m.yᵣ[α_red]) * f_BiCM(m.xᵣ[k] * m.yᵣ[β_red])
+                res[k] = f_BiCM(m.xᵣ[k] * m.yᵣ[α_red]) * (i == j ? one(eltype(res)) : f_BiCM(m.xᵣ[k] * m.yᵣ[β_red]))
             end
 
             return res[m.d⊥ᵣ_ind]
@@ -2777,8 +2864,10 @@ end
 # avoids the OverflowError that factorial(n) throws for n > 20.
 _binomial_poly(u::T, n::Int) where {T<:Real} = binomial(float(u), n)
 
-# harmonic-number difference H_u - H_{u-n} = Σ_{i=u-n+1}^{u} 1/i (zero when u < n), cf. Saracco et al. (2015), SI Eq. III.7
-_harmonic_diff(u::Int, n::Int) = u < n ? 0.0 : sum(1/i for i in (u-n+1):u)
+# Derivative with respect to u of the polynomial binomial(u, n) = u(u-1)…(u-n+1)/n!, by the product rule. For u ≥ n
+# it equals binomial(u, n)·(H_u - H_{u-n}) with H the harmonic numbers, cf. Saracco et al. (2015), SI Eq. III.7. It does
+# NOT vanish for u < n: it is (2u - 1)/2 for n = 2, so a node of degree 1 contributes 1/2 (SI Eq. III.10).
+_binomial_derivative(u::Real, n::Int) = sum(prod((l == k ? one(float(u)) : u - l) / (l + 1) for l in 0:n-1) for k in 0:n-1)
 
 """
     _Vn_aggregation_classes(m::BiCM, layer::Symbol)
@@ -2913,9 +3002,7 @@ function _Vn_delta_sigma(cls::NTuple{5,Any}, n::Int, ::Type{N}) where {N<:Abstra
     uᵣ, fᵣ, s2 = _Vn_delta_inputs(cls, N)
     acc = zero(N)
     for β in eachindex(uᵣ)
-        uᵣ[β] < n && continue
-        deriv = _binomial_poly(N(uᵣ[β]), n) * _harmonic_diff(uᵣ[β], n)
-        acc += fᵣ[β] * deriv^2 * s2[β]
+        acc += fᵣ[β] * _binomial_derivative(N(uᵣ[β]), n)^2 * s2[β]
     end
     return sqrt(acc)
 end
@@ -2958,7 +3045,8 @@ function Vn_motifs(A::T, n::Int; layer::Symbol=:bottom, skipchecks::Bool=false) 
     else
         throw(ArgumentError("The layer must be one of [:bottom, :⊥] for the bottom layer or [:top, :⊤] for the top layer."))
     end
-    return sum(uα < n ? zero(float(eltype(A))) : _binomial_poly(float(uα), n) for uα in u)
+    # the polynomial form vanishes at u = 0, …, n-1, so low-degree nodes need no special case
+    return sum(_binomial_poly(float(uα), n) for uα in u)
 end
 
 """
@@ -2974,7 +3062,8 @@ BiCM model `m` (cf. [`Vn_motifs(::AbstractMatrix, ::Int)`](@ref) for the definit
     - `:exact` (default): exact expectation from the Poisson-binomial distribution of the random
       opposite-layer degrees (see [`_Vn_exact_moments`](@ref MaxEntropyGraphs._Vn_exact_moments)); any `n ≥ 2`.
     - `:delta`: closed-form Taylor expansion around the observed degrees (Saracco et al. (2015), SI
-      Eqs. III.9-III.13); only `n ∈ {2, 3, 4}` (exact for `n = 2`). Accurate when the opposite-layer
+      Eqs. III.9-III.13), which takes the third and fourth moments of the degrees from the normal
+      distribution; only `n ∈ {2, 3, 4}` (exact for `n = 2`). Accurate when the opposite-layer
       degrees are large compared to `n`; for sparse layers prefer `:exact`.
 
 # Examples
@@ -3014,7 +3103,8 @@ Compute the standard deviation ``σ[N_{Vn}]`` of the total number of `Vn`-motifs
       opposite-layer degrees (independent across nodes, see
       [`_Vn_exact_moments`](@ref MaxEntropyGraphs._Vn_exact_moments)); any `n ≥ 2`.
     - `:delta`: first-order delta method around the observed degrees (Saracco et al. (2015), SI
-      Eqs. III.6-III.7): ``σ[N_{Vn}] = \\sqrt{\\sum_α [\\binom{u_α}{n}(H_{u_α} - H_{u_α-n})]^2 σ^2[U_α]}``.
+      Eqs. III.6-III.13): ``σ[N_{Vn}] = \\sqrt{\\sum_α [\\binom{u}{n}'(u_α)]^2 σ^2[U_α]}``, with
+      ``\\binom{u}{n}'`` the derivative of the polynomial ``u(u-1)…(u-n+1)/n!``.
       Accurate when the opposite-layer degrees are large compared to `n`; it *underestimates* the
       variance for sparse layers — prefer `:exact`.
 """
@@ -3063,19 +3153,122 @@ function Vn_zscore(m::BiCM, n::Int; layer::Symbol=:bottom, method::Symbol=:exact
 end
 
 
+##############################################################################################
+# Statistically validated projections: shared by the BiCM and the DBiCM
+##############################################################################################
+
+# P(V ≥ obs). Summing the upper tail keeps small p-values accurate, whereas `1 - cdf` loses every digit
+# below the machine precision. `ccdf` of a `PoissonBinomial` still uses `1 - cdf` in the lower half of its range.
+_upper_tail(d::Poisson, obs::Real) = ccdf(d, obs - 1)
+_upper_tail(d::PoissonBinomial, obs::Real) = sum(k -> pdf(d, k), Int(obs):maximum(d); init=0.0)
+
 """
-    project(m::BiCM;   α::Float64=0.05, layer::Symbol=:bottom, precomputed::Bool=true,
+    _adjust_pvalues(pvals::Vector, n::Integer, adjustment::MultipleTesting.PValueAdjustment)
+
+Adjust the p-values `pvals` for multiple testing when they belong to a family of `n` tests, of which the
+`n - length(pvals)` tests that are not listed have a p-value of exactly 1.
+
+In a projection, those are the pairs that share no neighbour. They are tests like any other: a pair enters
+the list *because* its observed count is not zero, so leaving out the others would select the hypotheses on
+the data and make the correction far too weak.
+"""
+function _adjust_pvalues(pvals::Vector, n::Integer, adjustment::MultipleTesting.PValueAdjustment)
+    isempty(pvals) && return pvals
+    if length(pvals) == 1 < n
+        # several methods return a single p-value unchanged, whatever `n` is; listing one absent test avoids that
+        return MultipleTesting.adjust(vcat(pvals, one(eltype(pvals))), n, adjustment)[1:1]
+    end
+    return MultipleTesting.adjust(pvals, n, adjustment)
+end
+# `adjust(p, n, Hommel())` lists all n tests and takes O(n²) time, where n itself grows as the square of the layer
+# size. With the absent p-values equal to 1, only the k listed ones matter. The adjusted value of pᵢ is the largest
+# Simes p-value, min over the ranks j of m·p₍ⱼ₎/j, among the sets of m tests that contain i, for m = 1, …, n. The
+# worst set of size m consists of i and the m - 1 largest other p-values:
+#   - for m ≤ n - k + 1 these are all 1, which gives min(1, m·pᵢ), and the largest m dominates;
+#   - for m = n - k + 1 + t they include the t largest listed ones.
+function _adjust_pvalues(pvals::Vector, n::Integer, ::MultipleTesting.Hommel)
+    isempty(pvals) && return pvals
+    k = length(pvals)
+    order = sortperm(pvals)
+    s = pvals[order]
+    adjusted = min.(one(eltype(s)), (n - k + 1) .* s)
+    for t in 1:k-1
+        m = n - k + 1 + t
+        # the t largest listed p-values take the ranks 2, …, t + 1; a last rank held by a 1 caps the result at 1
+        q = minimum(j -> m * s[k-t+j-1] / j, 2:t+1; init=one(eltype(s)))
+        for i in 1:k-t
+            adjusted[i] = max(adjusted[i], min(m * s[i], q))
+        end
+        # a test that is itself among the t largest shares its set with test k - t
+        shared = min(m * s[k-t], q)
+        for i in k-t+1:k
+            adjusted[i] = max(adjusted[i], shared)
+        end
+    end
+    return adjusted[invperm(order)]
+end
+# These two need the p-values themselves: one estimates the share of true null hypotheses from them, the
+# other uses the symmetry of their distribution. The absent tests must therefore be listed explicitly, which
+# takes O(n) memory.
+_adjust_pvalues(pvals::Vector, n::Integer, adjustment::Union{MultipleTesting.BenjaminiHochbergAdaptive, MultipleTesting.BarberCandes}) =
+    isempty(pvals) ? pvals : MultipleTesting.adjust(vcat(pvals, ones(eltype(pvals), n - length(pvals))), adjustment)[eachindex(pvals)]
+# ForwardStop controls the false discovery rate only for hypotheses with a natural order, tested one after the other.
+function _adjust_pvalues(pvals::Vector, n::Integer, adjustment::MultipleTesting.ForwardStop)
+    @warn "`ForwardStop` is meant for hypotheses that have a natural order, and pairs of nodes have none. It does not control the false discovery rate of a projection. Consider `BenjaminiHochberg` instead."
+    return isempty(pvals) ? pvals : MultipleTesting.adjust(pvals, n, adjustment)
+end
+
+"""
+    _validated_projection(pval, V_obs, n::Int; α, adjustment, multithreaded, directed)
+
+The projection on a layer of `n` nodes that keeps the pairs whose co-occurrence is significant.
+
+- `pval`: function `(i, j, v) -> p-value` for a pair with `v` observed co-occurrences.
+- `V_obs`: the observed co-occurrences, with one stored entry per pair that has any (the upper triangle
+  when `directed` is false).
+
+The correction covers all the pairs of the layer: `n(n-1)/2`, or `n(n-1)` when `directed` is true.
+"""
+function _validated_projection(pval::F, V_obs, n::Int; α::Real, adjustment::MultipleTesting.PValueAdjustment, multithreaded::Bool, directed::Bool) where {F}
+    rows, cols, vals = findnz(sparse(V_obs))
+    pvals = zeros(length(vals))
+    if multithreaded
+        Threads.@threads for k in eachindex(pvals)
+            @inbounds pvals[k] = pval(rows[k], cols[k], vals[k])
+        end
+    else
+        for k in eachindex(pvals)
+            @inbounds pvals[k] = pval(rows[k], cols[k], vals[k])
+        end
+    end
+    clamp!(pvals, 0, 1) # rounding can push a p-value past its bounds by a machine epsilon
+
+    pairs = directed ? n * (n - 1) : n * (n - 1) ÷ 2
+    significant = _adjust_pvalues(pvals, pairs, adjustment) .< α
+
+    G = directed ? Graphs.SimpleDiGraph(n) : Graphs.SimpleGraph(n)
+    for k in findall(significant)
+        Graphs.add_edge!(G, rows[k], cols[k])
+    end
+    return G
+end
+
+"""
+    project(m::BiCM;   α::Float64=0.05, layer::Symbol=:bottom, precomputed::Bool=false,
                         distribution::Symbol=:Poisson, adjustment::PValueAdjustment=BenjaminiHochberg(),
                             multithreaded::Bool=false)
 
 Obtain the statistically validated projected graph of the BiCM model `m` onto the layer `layer` using the V-motifs and the significance level `α` combined with the p-value adjustment method `adjustment`.
 
+Two nodes are linked when they share significantly more neighbours than the model predicts. The correction for
+multiple testing covers **all** `N(N-1)/2` pairs of the layer, including those that share no neighbour at all.
+
 # Arguments
 - `α`: the significance level.
 - `layer`: the layer can be specified by passing `layer=:bottom` or `layer=:top`.
-- `precomputed`: if true, the expected values of the biadjacency matrix are used, otherwise the parameters are computed from the model parameters.
-- `distribution`: the distribution used to compute the p-values. This can be `:Poisson` or `:PoissonBinomial`.
-- `adjustment`: the method used to adjust the p-values for multiple testing. This can be any of the methods in the `PValueAdjustment` type (see `MultipleTesting.jl`). By default, the Benjamini-Hochberg method is used.
+- `precomputed`: if true, the expected values of the biadjacency matrix are used, otherwise the probabilities are computed from the model parameters.
+- `distribution`: the distribution used to compute the p-values. This can be `:Poisson` (default, an approximation for small probabilities) or `:PoissonBinomial` (exact).
+- `adjustment`: the method used to adjust the p-values for multiple testing. This can be any of the methods in the `PValueAdjustment` type (see `MultipleTesting.jl`). By default, the Benjamini-Hochberg method is used. `BenjaminiHochbergAdaptive` and `BarberCandes` need the p-values of all pairs in memory, the other methods only those of the pairs that share a neighbour.
 - `multithreaded`: if true, the p-values are computed using multithreading.
 
 # Examples
@@ -3110,55 +3303,13 @@ function project(m::BiCM;   α::Float64=0.05, layer::Symbol=:bottom, precomputed
         throw(ArgumentError("The distribution must be one of [:Poisson, :PoissonBinomial]."))
     end
 
-    # compute the observed V-motifs (upper triangular part)
-    V_ij_obs = triu!(project(biadjacency_matrix(m.G), layer=layer, method=:weighted))
-    (row_indices, col_indices) = findnz(V_ij_obs)
-
-    # determine the distributions and compute the p-values
-    if multithreaded
-        # initiate p-values
-        pvals = zeros(precision(m), length(V_ij_obs.nzval))
-        # compute p-values
-        Threads.@threads for i in eachindex(pvals)
-            if distribution == :Poisson
-                @inbounds pvals[i] = 1 - cdf(Poisson(V_motifs(m, row_indices[i], col_indices[i], layer=layer, precomputed=precomputed)), V_ij_obs.nzval[i] - 1)
-            elseif distribution == :PoissonBinomial
-                # get pvalues
-                @inbounds pvals[i] = 1 - cdf(PoissonBinomial(V_PB_parameters(m, row_indices[i], col_indices[i], layer=layer, precomputed=precomputed)), V_ij_obs.nzval[i] - 1)
-            end
-        end
-    else
-        if distribution == :Poisson
-            # get pvalues
-            pvals = [1 - cdf(Poisson(V_motifs(m, pair...; layer=layer, precomputed=precomputed)), V_ij_obs[pair...]-1) for pair in zip(row_indices, col_indices)]
-        elseif distribution == :PoissonBinomial
-            # get pvalues
-            pvals = [1 - cdf(PoissonBinomial(V_PB_parameters(m, pair...; layer=layer, precomputed=precomputed)), V_ij_obs[pair...]-1) for pair in zip(row_indices, col_indices)]
-        end
-    end
-
-    # due to the way the cdf is computed, the cdf values can be larger than 1 (up to machine precision),
-    # so we need to retify this, to avoid having negative p-values (up to machine precision e.g. -7.771561172376096e-15)
-    pvals = max.(pvals, 0.)
-
-    # adjust p-values for multiple testing
-    pvals_adj = MultipleTesting.adjust(pvals, adjustment)
-
-    # get the significant ones
-    sig_idx = pvals_adj .< α
-
-    # make edge iterator
-    edge_iter = (Graphs.SimpleEdge(e[1], e[2]) for e in zip(row_indices[sig_idx], col_indices[sig_idx]))
-
-    # generate return graph
-    G = Graphs.SimpleGraphFromIterator(edge_iter)
-
-    while Graphs.nv(G) < (layer ∈ (:bottom, :⊥) ? m.status[:N⊥] : m.status[:N⊤])
-        Graphs.add_vertex!(G)
-    end
-
-    return G
-
+    # the observed V-motifs (upper triangular part, so that every pair is tested once)
+    V_obs = triu!(project(biadjacency_matrix(m.G), layer=layer, method=:weighted))
+    pval = distribution == :Poisson ?
+        (i, j, v) -> _upper_tail(Poisson(V_motifs(m, i, j; layer=layer, precomputed=precomputed)), v) :
+        (i, j, v) -> _upper_tail(PoissonBinomial(V_PB_parameters(m, i, j; layer=layer, precomputed=precomputed)), v)
+    n = layer ∈ (:bottom, :⊥) ? m.status[:N⊥]::Int : m.status[:N⊤]::Int
+    return _validated_projection(pval, V_obs, n; α=α, adjustment=adjustment, multithreaded=multithreaded, directed=false)
 end
 
 ##############################################################################################
@@ -3346,11 +3497,13 @@ the directed V-motif count between `i` and `j`.
 
 Each `q_α` is a product of two **distinct** Bernoulli entries of the model, which are independent — of
 each other and across `α` — so the Poisson-binomial law is exact, for all three kinds and including the
-`:path` diagonal `i == j`.
+`:path` diagonal `i == j`. For `:out` and `:in` with `i == j` there is only one entry per shared node, the
+count is the out- or in-degree of `i`, and `q_α` is its link probability.
 """
 function V_PB_parameters(m::DBiCM, i::Int, j::Int; layer::Symbol=:bottom, kind::Symbol=:out)
     m.status[:params_computed] || throw(ArgumentError("The parameters must be computed for `m` first, see `solve_model!`"))
     fa, fb, n = _dbicm_v_accessors(m, layer, kind)
+    i == j && kind !== :path && return [fa(i, s) for s in 1:n]
     return [fa(i, s) * fb(j, s) for s in 1:n]
 end
 
@@ -3362,6 +3515,7 @@ the DBiCM model `m`.
 """
 function V_motifs(m::DBiCM, i::Int, j::Int; layer::Symbol=:bottom, kind::Symbol=:out)
     m.status[:params_computed] || throw(ArgumentError("The parameters must be computed for `m` first, see `solve_model!`"))
+    i == j && kind !== :path && return sum(V_PB_parameters(m, i, i; layer=layer, kind=kind))
     fa, fb, n = _dbicm_v_accessors(m, layer, kind)
     res = zero(precision(m))
     @inbounds for s in 1:n
@@ -3417,7 +3571,8 @@ under the DBiCM null model `m`.
 
 For every observed pair the count of directed V-motifs of the requested `kind` is compared with its
 distribution under the model — exactly Poisson-binomial, or the Poisson approximation — and the
-resulting upper-tail p-values are corrected for multiple testing before thresholding at `α`.
+resulting upper-tail p-values are corrected for multiple testing before thresholding at `α`. The correction
+covers all pairs of the layer, including those that share no neighbour.
 
 `:out` and `:in` are symmetric, so only unordered pairs are tested and the result is a `SimpleGraph`;
 `:path` is not, so every ordered pair is tested and the result is a `SimpleDiGraph`. Note that `:path`
@@ -3437,38 +3592,11 @@ function project(m::DBiCM; α::Float64=0.05, layer::Symbol=:bottom, kind::Symbol
     V_obs = project(B⁺, B⁻; layer=layer, kind=kind, method=:weighted)
     # the symmetric kinds test each unordered pair once; :path tests every ordered pair
     directed || (V_obs = triu!(V_obs))
-    rows, cols = findnz(sparse(V_obs))
-
-    pvals = zeros(precision(m), length(rows))
-    _pval = function (k)
-        i, j = rows[k], cols[k]
-        obs = V_obs[i, j]
-        if distribution == :Poisson
-            return 1 - cdf(Poisson(V_motifs(m, i, j; layer=layer, kind=kind)), obs - 1)
-        else
-            return 1 - cdf(PoissonBinomial(V_PB_parameters(m, i, j; layer=layer, kind=kind)), obs - 1)
-        end
-    end
-    if multithreaded
-        Threads.@threads for k in eachindex(pvals)
-            @inbounds pvals[k] = _pval(k)
-        end
-    else
-        for k in eachindex(pvals)
-            @inbounds pvals[k] = _pval(k)
-        end
-    end
-    # the cdf can overshoot 1 by a machine epsilon, which would make a p-value negative
-    pvals = max.(pvals, 0.0)
-    sig = MultipleTesting.adjust(pvals, adjustment) .< α
-
-    edge_iter = (Graphs.SimpleEdge(e[1], e[2]) for e in zip(rows[sig], cols[sig]))
-    G = directed ? Graphs.SimpleDiGraphFromIterator(edge_iter) : Graphs.SimpleGraphFromIterator(edge_iter)
+    pval = distribution == :Poisson ?
+        (i, j, v) -> _upper_tail(Poisson(V_motifs(m, i, j; layer=layer, kind=kind)), v) :
+        (i, j, v) -> _upper_tail(PoissonBinomial(V_PB_parameters(m, i, j; layer=layer, kind=kind)), v)
     n = (layer ∈ (:bottom, :⊥)) ? m.status[:N⊥]::Int : m.status[:N⊤]::Int
-    while Graphs.nv(G) < n
-        Graphs.add_vertex!(G)
-    end
-    return G
+    return _validated_projection(pval, V_obs, n; α=α, adjustment=adjustment, multithreaded=multithreaded, directed=directed)
 end
 
 """
@@ -3479,10 +3607,10 @@ The reduced-class ingredients of the `Vn` machinery for one channel of a DBiCM, 
 aggregated over, i.e. the one opposite to `layer`.
 
 `Vn` counts `n` nodes of `layer` sharing a partner **in the same direction**, so it is a single-channel
-quantity and `kind` is restricted to `:out` and `:in`. There is no `:path` family: a mixed-direction
-higher-order motif needs the joint law of a shared node's in- and out-degree, which is a
-two-dimensional Poisson-multinomial over the four dyad states rather than the one-dimensional
-convolution used here.
+quantity and `kind` is restricted to `:out` and `:in`. There is no `:path` family. The in- and
+out-degree of a shared node are independent under the DBiCM, but a mixed-direction motif must not use the
+same node of `layer` twice, so it also needs the number of nodes linked in both directions, i.e. the joint
+law of three quantities rather than the one-dimensional convolution used here.
 """
 function _Vn_aggregation_classes(m::DBiCM, layer::Symbol, kind::Symbol)
     kind ∈ (:out, :in) || throw(ArgumentError("The Vn family is single-channel, so `kind` must be :out or :in; `:path` has no Vn analogue (see the docstring)."))

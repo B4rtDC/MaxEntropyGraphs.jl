@@ -2,7 +2,7 @@
 ## Model description
 The Reciprocal Binary Configuration Model (RBCM) is a maximum-entropy null model for **directed, binary** networks that preserves the **reciprocity structure** of the network. Instead of the plain out- and in-degrees of the [`DBCM`](@ref MaxEntropyGraphs.DBCM), it constrains three quantities per node [[1](#1),[2](#2),[3](#3)]: the *non-reciprocated out-degree* ``k^{→}_i`` (links `i→j` without a link back), the *non-reciprocated in-degree* ``k^{←}_i`` and the *reciprocated degree* ``k^{↔}_i`` (links in both directions). The model was introduced as the reciprocal configuration model (RCM) in [[1]](#1) and is called RBCM in [[3]](#3) and in the NuMeTriS package [[4]](#4).
 
-We define the parameter vector as ``\theta = [\alpha; \beta; \gamma]`` with fitnesses ``x_i = e^{-\alpha_i}``, ``y_i = e^{-\beta_i}``, ``z_i = e^{-\gamma_i}``. Every unordered dyad ``(i,j)`` is an independent categorical variable over four mutually exclusive states, with normaliser ``D_{ij} = 1 + x_iy_j + x_jy_i + z_iz_j``.
+We define the parameter vector as ``\theta = [\alpha; \beta; \gamma]`` with fitnesses ``x_i = e^{-\alpha_i}``, ``y_i = e^{-\beta_i}``, ``z_i = e^{-\gamma_i}``. Every unordered dyad ``(i,j)`` is an independent categorical variable over four mutually exclusive states, with normaliser ``D_{ij} = 1 + x_iy_j + x_jy_i + z_iz_j``. The DBCM is the special case ``\gamma_i = \alpha_i + \beta_i``, for which ``D_{ij} = (1 + x_iy_j)(1 + x_jy_i)``. It is *not* obtained by setting the reciprocated degrees to zero.
 
 | Description                    | Formula |
 | --------------------------     | :-------------------------------------------------------------------------------- |
@@ -17,7 +17,7 @@ We define the parameter vector as ``\theta = [\alpha; \beta; \gamma]`` with fitn
 
 !!! note "Dyadic dependence"
 
-    Unlike under the DBCM, within a dyad the entries ``a_{ij}`` and ``a_{ji}`` are **not** independent: ``\langle a_{ij}a_{ji} \rangle = p^{↔}_{ij} \ne \langle a_{ij} \rangle\langle a_{ji} \rangle``. The package handles this everywhere it matters: motif expectations are evaluated from the dyadic probability matrices (not from `Ĝ`) and are **exact**, the delta-method `σₓ` includes the covariance cross-term, and sampling draws whole dyad states. For the same reason `Ĝ`-based sampling (`rand(model, precomputed=true)`) is deliberately unsupported.
+    Unlike under the DBCM, within a dyad the entries ``a_{ij}`` and ``a_{ji}`` are **not** independent: ``\langle a_{ij}a_{ji} \rangle = p^{↔}_{ij} \ne \langle a_{ij} \rangle\langle a_{ji} \rangle``. Motif expectations are evaluated from the dyadic probability matrices (not from `Ĝ`) and are **exact**, and sampling draws whole dyad states. The delta-method `σₓ` includes the covariance cross-term, which is sufficient for metrics without products ``a_{ij}a_{ji}``, but not for motifs (see below). For the same reason `Ĝ`-based sampling (`rand(model, precomputed=true)`) is deliberately unsupported.
 
 ## Creation
 ```julia
@@ -39,7 +39,7 @@ solve_model!(model)
 
 !!! note
 
-    The fixed-point method (default) is stable on typical networks. On *degenerate* inputs, in particular fully reciprocal networks (``k^{→} = k^{←} = 0`` everywhere, e.g. `taro_exchange()`), where only the ``\gamma``-channel is identified. The accelerated fixed point can overshoot to non-finite values; use a gradient-based method (e.g. `method=:BFGS`) in that case. Channels with a zero-valued constraint (e.g. nodes without reciprocated links) are handled automatically (their parameter is pinned at its analytical ``+\infty`` optimum).
+    The default fixed-point method also solves *degenerate* inputs, such as a fully reciprocal network (``k^{→} = k^{←} = 0`` everywhere, e.g. `taro_exchange()`), where only the ``\gamma``-channel is identified. Channels with a zero-valued constraint (e.g. nodes without reciprocated links) are handled automatically: their parameter is fixed at its optimum, ``+\infty``.
 
 ## Sampling the ensemble
 ```julia
@@ -59,11 +59,13 @@ AICc(model) < AICc(dmodel)            # true on this network
 ```
 
 ## Counting network motifs
-`motifs(model)` and the individual `M1(model)`, …, `M13(model)` return the **exact** expected occurrences of the 13 directed 3-node motifs under the RBCM, evaluated from the dyadic probabilities (Squartini & Garlaschelli (2011), Eq. C.16). Analytical z-scores combine these with the covariance-aware delta method (see the next section); sampling-based z-scores are available as well:
+`motifs(model)` and the individual `M1(model)`, …, `M13(model)` return the **exact** expected occurrences of the 13 directed 3-node motifs under the RBCM, evaluated from the dyadic probabilities (Squartini & Garlaschelli (2011), Eq. C.16). [`metric_sigma`](@ref) gives their exact standard deviation (see the next section for the limits of `σₓ`):
 
 ```julia
-motifs(model)                  # exact ⟨M₁⟩, …, ⟨M₁₃⟩
-motif_zscores(model, n=500)    # sampling-based z-scores of the whole spectrum (NuMeTriS-style)
+motifs(model)                                   # exact ⟨M₁⟩, …, ⟨M₁₃⟩
+metric_sigma(model, motifs, method=:exact)      # exact standard deviations
+metric_zscore(model, motifs, method=:exact)     # z-scores of the whole spectrum
+motif_zscores(model, n=500)                     # the same from a sample (NuMeTriS-style)
 ```
 
 ## Expectation and variance
@@ -94,7 +96,7 @@ nothing
 
 ```
 ```jldoctest RBCM_variance
-# analytical z-score of the fully reciprocated triangle (motif 13)
+# first-order z-score of the fully reciprocated triangle (motif 13)
 A = Matrix(MaxEntropyGraphs.Graphs.adjacency_matrix(G))
 z_M13 = (M13(A) - M13(model)) / σₓ(model, M13)
 
@@ -103,13 +105,16 @@ z_M13 = (M13(A) - M13(model)) / σₓ(model, M13)
 -0.2810404657808886
 ```
 
-The reciprocated triangle count is fully consistent with the RBCM on this network, whereas the same metric deviates by about two standard deviations from the [`DBCM`](@ref MaxEntropyGraphs.DBCM) baseline (``z_{M13} \approx 2.0``), which does not constrain reciprocity.
+The reciprocated triangle count is consistent with the RBCM on this network, whereas the same metric deviates by about two standard deviations from the [`DBCM`](@ref MaxEntropyGraphs.DBCM) baseline (``z_{M13} \approx 2.0``), which does not constrain reciprocity.
 
 !!! note "Dyadic covariance in σₓ"
     The delta-method `σₓ` includes the within-dyad covariance cross-term ``\mathrm{Cov}(a_{ij}, a_{ji}) \frac{\partial X}{\partial a_{ij}} \frac{\partial X}{\partial a_{ji}}`` in the error propagation (cf. the "Dyadic dependence" note above); distinct dyads remain independent.
 
+!!! warning "Motifs and reciprocated links"
+    `σₓ` evaluates the gradient at ``\langle A \rangle``, where a product ``a_{ij}a_{ji}`` takes the value ``\langle a_{ij} \rangle\langle a_{ji} \rangle`` instead of its expectation ``p^{↔}_{ij}``. For metrics that contain such products, the result can be too small or too large. In the example above it is too small: `σₓ` returns 56.3, whereas the exact standard deviation is 72.7 (so ``z = -0.22``). For other motifs on this network the ratio lies between 0.3 and 6. Use `metric_sigma(model, M13, method=:exact)` for motifs, or [`motif_zscores`](@ref) for a sample.
+
 !!! warning "Memory footprint"
-    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``N \times N`` matrices, and `σₓ` requires both, so this analysis uses ``O(N^2)`` memory. For large networks, prefer the sampling route to estimate variances (see [Performance and scalability](../performance.md)).
+    `Ĝ`/`set_Ĝ!` and `σˣ`/`set_σ!` materialize dense ``N \times N`` matrices, and `σₓ` requires both, so this analysis uses ``O(N^2)`` memory. [`metric_sigma`](@ref) needs no matrices for the degrees, `ANND_in`, `ANND_out`, the reciprocity and the motifs, see [Without matrices](@ref matrix_free). For other metrics on large networks, use [sampling](../simulated.md).
 
 _References_
 

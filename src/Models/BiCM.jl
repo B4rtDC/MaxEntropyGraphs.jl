@@ -5,7 +5,7 @@
 Maximum entropy model for the Undirected Bipartite Configuration Model (BiCM). 
     
 The object holds the maximum likelihood parameters of the model (θ), the expected bi-adjacency matrix (Ĝ), 
-and the variance for the elements of the adjacency matrix (σ).
+and the standard deviation of the elements of the adjacency matrix (σ).
 """
 mutable struct BiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: AbstractMaxEntropyModel
     "Graph type, can be any bipartite subtype of AbstractGraph, but will be converted to SimpleGraph for the computation" # can also be empty
@@ -32,13 +32,13 @@ mutable struct BiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const f⊥::Vector{Int}
     "Frequency of each degree in the ⊤ layer"
     const f⊤::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence of the ⊥ layer"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one) of the ⊥ layer"
     const d⊥_ind::Vector{Int}
-    "Indices to reconstruct the degree sequence from the reduced degree sequence of the ⊤ layer"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one) of the ⊤ layer"
     const d⊤_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence of the ⊥ layer"
+    "Class of each node (gives the full sequence from the reduced one) of the ⊥ layer"
     const d⊥ᵣ_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequence from the degree sequence of the ⊤ layer"
+    "Class of each node (gives the full sequence from the reduced one) of the ⊤ layer"
     const d⊤ᵣ_ind::Vector{Int}
     "membership of the ⊥ layer"
     const ⊥nodes::Vector{Int}
@@ -46,9 +46,9 @@ mutable struct BiCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstrac
     const ⊤nodes::Vector{Int}
     "Expected bi-adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected bi-adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the bi-adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
     "Function used to computed the log-likelihood of the (reduced) model"
     fun::Union{Nothing, Function}
@@ -141,7 +141,7 @@ function BiCM(G::T; d⊥::Union{Nothing, Vector}=nothing,
                     d⊤::Union{Nothing, Vector}=nothing, 
                     precision::Type{N}=Float64, 
                     kwargs...) where {T,N<:AbstractFloat}
-    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError("G must be a subtype of AbstractGraph or Nothing"))
+    T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:BiCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     
 
     # coherence checks
@@ -596,10 +596,10 @@ precision(m::BiCM) = typeof(m).parameters[2]
 Compute an initial guess for the maximum likelihood parameters of the BiCM model `m` using the method `method`.
 
 The methods available are: 
-- `:degrees` (default): the initial guess is computed using the degrees of the graph, i.e. ``\\theta = [-\\log(d_{\bot}); -\\log(d_{\top})]`` 
+- `:degrees` (default): the initial guess is computed using the degrees of the graph, i.e. ``\\theta = [-\\log(d_{\\bot}); -\\log(d_{\\top})]`` 
 - `:random`: the initial guess is computed using random values between 0 and 1, i.e. ``\\theta_{i} = -\\log(r_{i})`` where ``r_{i} \\sim U(0,1)``
 - `:uniform`: the initial guess is uniformily set to 0.5, i.e. ``\\theta_{i} = -\\log(0.5)``
-- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{\bot}/(2E)); -\\log(d_{\top}/(2E))]``
+- `:chung_lu`: the initial guess is computed using the degrees of the graph and the number of edges, i.e. ``\\theta = [-\\log(d_{\\bot}/\\sqrt{E}); -\\log(d_{\\top}/\\sqrt{E})]``
 
 # Examples
 ```jldoctest
@@ -623,13 +623,15 @@ function initial_guess(m::BiCM; method::Symbol=:degrees)
     elseif isequal(method, :uniform)
         return Vector{precision(m)}(-log.(0.5 .* ones(length(m.θᵣ))))
     elseif isequal(method, :chung_lu)
-        isnothing(m.G) ? throw(ArgumentError("Cannot compute the number of edges because the model has no underlying graph (m.G == nothing)")) : nothing
-        return Vector{precision(m)}(vcat(-log.(m.d⊥ᵣ ./ sqrt(Graphs.ne(m.G)) ), -log.(m.d⊤ᵣ ./ sqrt(Graphs.ne(m.G)) ) ))
+        E = sum(m.d⊥) # number of links
+        return Vector{precision(m)}(vcat(-log.(m.d⊥ᵣ ./ sqrt(E) ), -log.(m.d⊤ᵣ ./ sqrt(E) ) ))
     else
         throw(ArgumentError("The initial guess method $(method) is not supported"))
     end
 end
 
+
+_links_overflow(m::BiCM) = (n = length(m.xᵣ); @views _overflows(m.θᵣ[1:n], m.θᵣ[n+1:end], nothing))
 
 """
     set_xᵣ!(m::BiCM)
@@ -768,25 +770,7 @@ For the statistical significance of projection-related quantities, the exact Poi
 (cf. [`project`](@ref MaxEntropyGraphs.project) and [`V_PB_parameters`](@ref MaxEntropyGraphs.V_PB_parameters))
 is preferable to the delta method.
 """
-function σₓ(m::BiCM, X::Function; gradient_method::Symbol=:ReverseDiff)
-    # checks
-    m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-    m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-
-    # gradient
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, m.Ĝ)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, m.Ĝ)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # independent entries: no covariance terms
-    return sqrt( sum((m.σ .* ∇X) .^ 2) )
-end
+σₓ(m::BiCM, X::Function; gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, :binary), X, gradient_method)
 
 
 """
@@ -858,13 +842,14 @@ Compute the likelihood maximising parameters of the BiCM model `m`.
 - `initial::Symbol`: initial guess for the parameters ``\\Theta``, can be :degrees (default), :random, :uniform, or :chung_lu.
 - `maxiters::Int`: maximum number of iterations for the solver (defaults to 1000). 
 - `verbose::Bool`: set to show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point *increment* ``\\|G(\\theta) - \\theta\\|_\\infty`` in **parameter** space; it is **not** the constraint residual, and it is ignored by every other method. Use [`constraint_residual`](@ref) to measure how well the expected degrees actually match the observed ones.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8). It bounds the fixed-point increment ``\\|G(\\theta) - \\theta\\|_\\infty``, which on this model equals ``|\\log(⟨k_i⟩/k_i)|`` and is therefore a **relative** tolerance on the degrees. The absolute mismatch can be larger by up to a factor ``k_{max}``. It is ignored by every other method. Use [`constraint_residual`](@ref) to measure the mismatch.
 - `abstol::Union{Number, Nothing}`: absolute function tolerance for convergence with the other methods (defaults to `nothing`).
 - `reltol::Union{Number, Nothing}`: relative function tolerance for convergence with the other methods (defaults to `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`); set e.g. `1e-5` to stop before over-converging (defaults to `nothing`, i.e. Optim's tight default). The gradient of this model *is* its constraint residual (up to the degree multiplicities), but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 - `AD_method::Symbol`: autodiff method to use, can be any of :$(join(keys(MaxEntropyGraphs.AD_methods), ", :", " and :")). Performance depends on the size of the problem (defaults to `:AutoZygote`),
 - `analytical_gradient::Bool`: set the use the analytical gradient instead of the one generated with autodiff (defaults to `false`)
 
+$(_BINARY_FIXEDPOINT_NOTE)
 # Examples
 ```jldoctest BiCM_solve
 # default use
@@ -935,6 +920,8 @@ function solve_model!(m::BiCM;  # common settings
             set_xᵣ!(m);
             set_yᵣ!(m);
         else
+            a = _tight_degrees(m.d⊥, m.d⊤)
+            @warn _no_finite_solution_message("BiCM", sol, ftol, _tight_layer_cause(a); complete=true)
             throw(ConvergenceError(method, nothing))
         end
     else
@@ -974,22 +961,16 @@ function solve_model!(m::BiCM;  # common settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, optimization_methods[method]; solve_kwargs...)
-        # check convergence
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            if verbose 
-                @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
-            end
-            m.θᵣ .= sol.u;
+        # check convergence, and compare the solution with the constraints
+        _store_checked!(m, m.θᵣ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
+            m.θᵣ .= sol.u
             # Restore the dead channels (zero-degree classes). The `:fixedpoint` branch already did
             # this, and so do the DECM/RBCM/UECM in *both* branches; here it used to happen by
             # accident, because θ₀'s Inf entries were handed to the optimiser and came back untouched.
-            m.θᵣ[ind_inf] .= N(Inf);
-            m.status[:params_computed] = true;
-            set_xᵣ!(m);
-            set_yᵣ!(m);
-        else
-            throw(ConvergenceError(method, sol.retcode))
+            m.θᵣ[ind_inf] .= N(Inf)
         end
+        set_xᵣ!(m);
+        set_yᵣ!(m);
     end
 
     return m, sol
@@ -1118,12 +1099,25 @@ degree(m::BiCM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:reduced)
 
 
 
-"""
-    AIC(m::BiCM)
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::BiCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N⊥, N⊤ = m.status[:N⊥]::Int, m.status[:N⊤]::Int
+    # one gauge direction: shifting every α up and every β down by the same amount changes nothing
+    k = _n_parameters(N⊥ + N⊤, (m.d⊥, m.d⊤), 1, identifiable)
+    return k, N⊥ * N⊤, L_BiCM_reduced(m)
+end
 
-Compute the Akaike Information Criterion (AIC) for the BiCM model `m`. The parameters of the models most be computed beforehand. 
+"""
+    AIC(m::BiCM; identifiable::Bool=false)
+
+Compute the Akaike Information Criterion (AIC) for the BiCM model `m`. The parameters of the model must be computed beforehand.
 If the number of empirical observations becomes too small with respect to the number of parameters, you will get a warning. In 
 that case, the corrected AIC (AICc) should be used instead.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia
@@ -1138,27 +1132,17 @@ julia> AIC(model);
 
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_BiCM_reduced`](@ref MaxEntropyGraphs.L_BiCM_reduced).
 """
-function AIC(m::BiCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:N⊥] + m.status[:N⊤] # number of parameters
-    n = m.status[:N⊥] *  m.status[:N⊤] # number of observations
-    L = L_BiCM_reduced(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::BiCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::BiCM)
+    AICc(m::BiCM; identifiable::Bool=false)
 
-Compute the corrected Akaike Information Criterion (AICc) for the BiCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the corrected Akaike Information Criterion (AICc) for the BiCM model `m`. The parameters of the model must be computed beforehand.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```jldoctest
@@ -1173,23 +1157,18 @@ julia> AICc(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_BiCM_reduced`](@ref MaxEntropyGraphs.L_BiCM_reduced).
 """
-function AICc(m::BiCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:N⊥] + m.status[:N⊤] # number of parameters
-    n = m.status[:N⊥] *  m.status[:N⊤] # number of observations
-    L = L_BiCM_reduced(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::BiCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::BiCM)
+    BIC(m::BiCM; identifiable::Bool=false)
 
-Compute the Bayesian Information Criterion (BIC) for the BiCM model `m`. The parameters of the models most be computed beforehand. 
+Compute the Bayesian Information Criterion (BIC) for the BiCM model `m`. The parameters of the model must be computed beforehand.
 BIC is believed to be more restrictive than AIC, as the former favors models with a lower number of parameters than those favored by the latter.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
 
 # Examples
 ```julia-repl
@@ -1204,13 +1183,4 @@ julia> BIC(model)
 
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_BiCM_reduced`](@ref MaxEntropyGraphs.L_BiCM_reduced).
 """
-function BIC(m::BiCM)
-    # check if possible
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    # compute AIC components
-    k = m.status[:N⊥] + m.status[:N⊤] # number of parameters
-    n = m.status[:N⊥] *  m.status[:N⊤] # number of observations
-    L = L_BiCM_reduced(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::BiCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)

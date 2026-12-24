@@ -1,0 +1,6 @@
+\chapter{Solutions of the exercises}\label{ch:solutions}
+% a draft (see make.jl) only has the solutions of its own chapters
+\ifdefined\draftchapters\else\def\draftchapters{01,02,03,04,05,06,07,08,09,10,11}\fi
+\makeatletter
+\@for\solutionchapter:=\draftchapters\do{\input{solutions/ch\solutionchapter}}
+\makeatother

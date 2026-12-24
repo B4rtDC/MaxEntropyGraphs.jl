@@ -1,0 +1,88 @@
+\section*{\Cref{ch:null-models}}
+
+\begin{solution}{ex:ch01-metrics}
+The degrees are $(2,3,4,2,1)$ and $L=6$. Wedges: $V=1+3+6+1+0=11$. Triangles: $\{1,2,3\}$ and $\{2,3,4\}$, so $T=2$ and $c_\triangle=3\cdot2/11=\frac6{11}$.
+
+Local clustering: the neighbours of node 1 are 2 and 3, which are linked, so $c_1=1$. In the same way $c_4=1$. Node 2 has neighbours 1, 3 and 4. Two of the three pairs are linked (1--3 and 3--4), so $c_2=\frac23$. Node 3 has neighbours 1, 2, 4 and 5. Two of the six pairs are linked (1--2 and 2--4), so $c_3=\frac13$. Node 5 has one link, so $c_5=0$. The average is $\bar c=\frac15\left(1+\frac23+\frac13+1+0\right)=\frac35$.
+
+Neighbour degrees: $\mathrm{ANND}_1=(3+4)/2=3.5$, $\mathrm{ANND}_3=(2+3+2+1)/4=2$ and $\mathrm{ANND}_5=4$.
+
+Squares: node 5 has one link and cannot be part of a square. The other four nodes have one cycle of four links, $1$--$2$--$4$--$3$--$1$. Its diagonals are 1--4 (absent) and 2--3 (present). So there is one square if diagonals are allowed, and no induced square.
+\end{solution}
+
+\begin{solution}{ex:ch01-motif-exercise}
+Two of the five links ($3\to4$ and $4\to3$) are reciprocated, so $r=\frac25$. The sets of three nodes are:
+\begin{itemize}
+  \item $\{1,2,3\}$: the cycle $1\to2\to3\to1$. This is $M_9$.
+  \item $\{1,3,4\}$: $3\to1$ and $3\leftrightarrow4$, no link between 1 and 4. The middle node 3 points to 1. This is $M_3$ (with $j=3$, $i=1$, $l=4$).
+  \item $\{2,3,4\}$: $2\to3$ and $3\leftrightarrow4$, no link between 2 and 4. Now the single link points to the middle node. This is $M_7$.
+  \item $\{1,2,4\}$: node 4 is not linked to 1 or 2, so there is no motif.
+\end{itemize}
+\Cref{eq:ch01-motifs} counts the cycle three times and the other two once. The result is $M_3=1$, $M_7=1$ and $M_9=3$, and all other counts are 0.
+\end{solution}
+
+\begin{solution}{ex:ch01-friends}
+From the definition, $k_i\,\mathrm{ANND}_i=\sum_ja_{ij}k_j$. Summing over $i$ and exchanging the order of the sums gives $\sum_j k_j\sum_ia_{ij}=\sum_jk_j^2$.
+
+There are $2L=\sum_ik_i$ ends of links, and node $i$ is the end of $k_i$ of them. A random end is therefore node $i$ with probability $k_i/\sum_jk_j$, and its expected degree is $\sum_ik_i^2/\sum_ik_i$. For the karate club, $V=\frac12\left(\sum_ik_i^2-\sum_ik_i\right)$ gives $\sum_ik_i^2=2\cdot528+156=1212$. The expected degree of a random neighbour is $1212/156=\val{ch01:karate-friends}$, whereas the mean degree is $156/34=\val{ch01:karate-meandegree}$.
+
+Nodes with many links appear more often as a neighbour, because they have many links. The expected degree of a neighbour is therefore larger than the mean degree in every network in which not all degrees are equal, also if links are placed at random. The value to compare an ANND with is not the mean degree, but the ANND in a null model with the same degrees.
+\end{solution}
+
+\begin{solution}{ex:ch01-er-links}
+$L$ is the number of links among 561 independent pairs, each present with probability $p=78/561$. It has a binomial distribution with mean 78 and standard deviation $\sqrt{561\,p\,(1-p)}=\val{ch01:er-links-sd}$. The probability of exactly 78 links is $\binom{561}{78}p^{78}(1-p)^{483}=\val{ch01:er-exactly}$. Even the number of links is right in only about one sample in twenty.
+
+By \cref{eq:ch01-er}, the probability of a network depends on $L$ only. All networks with 78 links have the same probability $p^{78}(1-p)^{483}$. If we keep only the samples with $L=78$, each of the $\binom{561}{78}$ networks with 78 links is equally probable. That is the definition of the microcanonical ensemble. \Cref{prop:ch02-conditional} shows that this holds for every maximum-entropy ensemble of the form $\Prob(G)=e^{-H(G)}/Z$.
+\end{solution}
+
+\begin{solution}{ex:ch01-ex-hubs}
+With equal nodes, $p_{ij}=0.09$. There are $\binom{20}2=190$ pairs and $\binom{20}3=1140$ sets of three nodes, so $\avg L=190\cdot0.09=17.1$ and $\avg T=1140\cdot0.09^3=\val{ch01:equal-triangles}$.
+
+With four active nodes, two active nodes are linked with probability $0.81$, an active and a passive node with probability $0.9\cdot0.15=0.135$, and two passive nodes with probability $0.0225$. Hence $\avg L=6\cdot0.81+4\cdot16\cdot0.135+120\cdot0.0225=4.86+8.64+2.70=16.2$. The triangles are
+\[
+\begin{array}{lll}
+\text{3 active:}&\binom43\cdot0.81^3&=2.126,\\
+\text{2 active:}&\binom42\cdot16\cdot0.81\cdot0.135^2&=1.417,\\
+\text{1 active:}&4\cdot\binom{16}2\cdot0.135^2\cdot0.0225&=0.197,\\
+\text{0 active:}&\binom{16}3\cdot0.0225^3&=0.006.
+\end{array}
+\]
+The sum is \val{ch01:hubs-triangles}. The four sets of three active nodes contribute most: more than half of all triangles, out of only 4 of the 1140 sets.
+\end{solution}
+
+\begin{solution}{ex:ch01-seven}
+(a) Call the two nodes with one link 4 and 5. If 4 and 5 are linked to each other, the nodes 1, 2 and 3 need two links each and form a triangle: one network. Otherwise, 4 and 5 are linked to two nodes of $\{1,2,3\}$. They cannot be linked to the same node $i$: then $i$ would be complete, and the other two nodes would need two links each but could only link to each other. So 4 and 5 are the ends of a path that visits 1, 2 and 3 in between. There are $3!=6$ orders of 1, 2 and 3, and since 4 and 5 are different nodes, each order gives a different network. In total there are seven networks, and only the first has a triangle. The average is $\frac17$.
+
+(b) From the triangle with the separate link 4--5: a switch must involve the link 4--5 and one of the three links of the triangle, and there are two ways to reconnect them. All $3\cdot2=6$ results are valid, and they are the six paths.
+
+From the path 4--1--2--3--5: the pairs of links without a common node are (4--1, 2--3), (4--1, 3--5) and (1--2, 3--5). Each pair can be reconnected in two ways. The first pair gives 4--2 and 1--3 (valid: the path 4--2--1--3--5) or 4--3 and 1--2 (not valid, 1--2 exists). The third pair also has one valid result. The second pair gives 4--3 and 1--5 (valid: the path 4--3--2--1--5) or 4--5 and 1--3 (valid: the triangle). So four networks can be reached. By symmetry this holds for all six paths.
+
+(c) The frequencies are proportional to 6 for the triangle and to 4 for each of the six paths. The triangle has frequency $6/(6+6\cdot4)=\frac15$, so the average number of triangles is $\frac15$ instead of $\frac17$. It is 40\,\% too high.
+
+(d) If rejections count, the probability of a proposal that leads from network $G_1$ to $G_2$ is the same as for the reverse step: in both cases, two particular links and one of two ways to reconnect them must be chosen. If all networks have the same probability before a step, the flows from $G_1$ to $G_2$ and back are equal, and all networks still have the same probability after the step. Since every network can be reached, the frequencies become equal.
+\end{solution}
+
+\begin{solution}{ex:ch01-referee}
+Possible objections:
+\begin{enumerate}
+  \item A value that is consistent with the null model does not show that the mechanism is absent. A tendency to close triangles can have produced the observed degrees and triangles together. The result only says that the number of triangles contains no additional evidence for it.
+  \item The null model is not a causal model. It preserves the degrees, it does not explain them. ``The leaders cause the clustering'' is a statement about a mechanism that was not tested.
+  \item The conclusion depends on one metric. The average clustering coefficient is \val{ch01:karate-average}, against $\val{ch01:soft-average}\pm\val{ch01:soft-average-sd}$ in the same model ($z=\val{ch01:soft-average-z}$). The friends of members with few friends know each other more often than the degrees imply.
+\end{enumerate}
+A better conclusion: ``The number of triangles in the karate club is consistent with its degree sequence (45 observed, $\val{ch01:soft-triangles}\pm\val{ch01:soft-triangles-sd}$ expected). Their position is not: the neighbours of members with few friends are linked with each other more often than expected.''
+\end{solution}
+
+\begin{solution}{ex:ch01-julia}
+\begin{jl}
+using MaxEntropyGraphs, Graphs, Statistics
+using MaxEntropyGraphs: Xoshiro
+G = smallgraph(:karate); m = UBCM(G); solve_model!(m)
+S = rand(m, 1000; rng=Xoshiro(1))       # with a seed, the result can be repeated
+d34 = [degree(g, 34) for g in S]
+mean(d34), std(d34)                     # (a)
+mean(degree(g, 12) == 0 for g in S)     # (b)
+V = wedges.(S)
+mean(V), std(V) / sqrt(1000)            # (c) mean and its sampling error
+\end{jl}
+(a) With this seed, the mean is \val{ch01:ex-hub} and the standard deviation \val{ch01:ex-hub-sd}. The mean is close to the observed 17, the standard deviation is far from 0. (b) The fraction is \val{ch01:ex-alone}. The exact value is the product of $1-p_{12,j}$ over all $j$, which is \val{ch01:soft-leaf-alone}. (c) The mean number of wedges is $\val{ch01:ex-wedges}\pm\val{ch01:ex-wedges-se}$. This is consistent with the exact value \val{ch01:soft-wedges}. The difference with the observed 528 is many times the sampling error, so more samples do not remove it. It equals half the sum of the variances of the degrees: a square is larger on average if its argument fluctuates.
+\end{solution}

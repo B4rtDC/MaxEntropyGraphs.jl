@@ -33,7 +33,7 @@
                 @test all([eltype(model.θᵣ) == precision, eltype(model.xᵣ) == precision])
             end
             # testing breaking conditions
-            @test_throws MethodError UBCM(1) # wrong input type
+            @test_throws TypeError UBCM(1) # wrong input type
             # directed graph info loss warning message
             Gd = MaxEntropyGraphs.Graphs.SimpleDiGraph(G)
             @test_logs (:warn,"The graph is directed, the UBCM model is undirected, the directional information will be lost") UBCM(Gd, d=MaxEntropyGraphs.Graphs.indegree(Gd))
@@ -216,7 +216,7 @@
                 @test all([eltype(model.θᵣ) == precision, eltype(model.xᵣ) == precision])
             end
             ## testing breaking conditions
-            @test_throws MethodError DBCM(1) # wrong input type
+            @test_throws TypeError DBCM(1) # wrong input type
             # directed graph info loss warning message
             G_und = MaxEntropyGraphs.Graphs.SimpleGraph(G)
             @test_logs (:warn,"The graph is undirected, while the DBCM model is directed, the in- and out-degree will be the same") DBCM(G_und)
@@ -394,7 +394,7 @@
             @test model.d_rec == d_rec
             @test model.d_out .+ model.d_rec == MaxEntropyGraphs.Graphs.outdegree(G)
             ## testing breaking conditions
-            @test_throws MaxEntropyGraphs.Graphs.NotImplementedError RBCM(1) # wrong input type (fails in the kwarg defaults)
+            @test_throws TypeError RBCM(1) # wrong input type
             # undirected graph -> fully reciprocated warning
             G_und = MaxEntropyGraphs.Graphs.SimpleGraph(G)
             @test_logs (:warn,"The graph is undirected, while the RBCM model is directed; every edge will be considered reciprocated (k→ = k← = 0)") (:warn, "The non-reciprocated degree sequences are all zeros (fully reciprocal network): only the reciprocated parameters are identified.") RBCM(G_und)
@@ -406,7 +406,7 @@
             # zero-reciprocity warning (star digraph has no reciprocated links)
             G_star = MaxEntropyGraphs.Graphs.SimpleDiGraph(5)
             for j in 2:5; MaxEntropyGraphs.Graphs.add_edge!(G_star, 1, j); end
-            @test_logs (:warn, "The reciprocated degree sequence is all zeros: the RBCM degenerates to a DBCM with an additional (unidentified) parameter set. Consider using the DBCM instead.") RBCM(G_star)
+            @test_logs (:warn, "The reciprocated degree sequence is all zeros: every graph of the RBCM ensemble is free of reciprocated links and the reciprocated parameters are not identified. This is not the same model as the DBCM, which does allow reciprocated links.") RBCM(G_star)
             # graph problems
             @test_throws ArgumentError RBCM(MaxEntropyGraphs.Graphs.SimpleDiGraph(0)) # zero node graph
             @test_throws ArgumentError RBCM(MaxEntropyGraphs.Graphs.SimpleDiGraph(1)) # single node graph
@@ -670,7 +670,7 @@
                 @test all([eltype(model.θᵣ) == precision, eltype(model.xᵣ) == precision, eltype(model.yᵣ) == precision])
             end
             # testing breaking conditions
-            @test_throws MethodError BiCM(1) # wrong input type
+            @test_throws TypeError BiCM(1) # wrong input type
             @test_throws ArgumentError BiCM(MaxEntropyGraphs.Graphs.SimpleGraph(0)) # zero node graph
             @test_throws ArgumentError BiCM(MaxEntropyGraphs.Graphs.SimpleGraph(1)) # single node graph
             # directed graph info loss warning message
@@ -894,14 +894,14 @@
             @test Vn_motifs(model, 2, layer=:top) ≈ MaxEntropyGraphs.V_motifs(model, layer=:top, precomputed=false)
             @test Vn_motifs(model, 2, layer=:top, method=:delta) ≈ Vn_motifs(model, 2, layer=:top, method=:exact)
             # the delta σ for n = 2 reproduces the Saracco et al. (2015) SI Eq. III.10 closed form,
-            # recomputed by hand: sqrt(Σ_α ((2u_α - 1)/2)² σ²[U_α]) over the classes with u_α ≥ n.
+            # recomputed by hand: sqrt(Σ_α ((2u_α - 1)/2)² σ²[U_α]) over ALL nodes, also those with u_α < n.
             # CAREFUL with the layer semantics: for layer=:top the aggregation runs over the ⊥ degrees
             # (u = d⊥, σ²[U_α] = Σ_β p_αβ(1 - p_αβ) over the ⊤ nodes) and vice versa for layer=:bottom;
             # with model.σ the biadjacency (n⊥ × n⊤) entry-wise standard deviations, σ²[U] follows
             # from its row (dims=2, :top) or column (dims=1, :bottom) sums of squares.
             for (layer, u, s2) in [(:top, model.d⊥, vec(sum(model.σ .^ 2, dims=2))),
                                    (:bottom, model.d⊤, vec(sum(model.σ .^ 2, dims=1)))]
-                @test Vn_sigma(model, 2, layer=layer, method=:delta) ≈ sqrt(sum(((2 * u[α] - 1) / 2)^2 * s2[α] for α in eachindex(u) if u[α] ≥ 2))
+                @test Vn_sigma(model, 2, layer=layer, method=:delta) ≈ sqrt(sum(((2 * u[α] - 1) / 2)^2 * s2[α] for α in eachindex(u)))
             end
             # value pins (exact Poisson-binomial machinery)
             @test isapprox(Vn_sigma(model, 3, layer=:top), 70.311, rtol=1e-2)
@@ -1139,7 +1139,7 @@
                 @test all([eltype(model.θᵣ) == precision, eltype(model.xᵣ) == precision, eltype(model.yᵣ) == precision])
             end
             # testing breaking conditions
-            @test_throws MethodError UECM(1) # wrong input type
+            @test_throws TypeError UECM(1) # wrong input type
             # directed graph info loss warning message
             Gd = MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(Usrc, Udst, Uw)
             @test_logs (:warn,"The graph is directed, the UECM model is undirected, the directional information will be lost") match_mode=:any UECM(Gd, d=MaxEntropyGraphs.Graphs.degree(Gd), s=MaxEntropyGraphs.strength(Gd))
@@ -1373,7 +1373,7 @@
                 @test all([eltype(model.θᵣ) == precision, eltype(model.xᵣ_out) == precision, eltype(model.xᵣ_in) == precision, eltype(model.yᵣ_out) == precision, eltype(model.yᵣ_in) == precision])
             end
             # testing breaking conditions
-            @test_throws MethodError DECM(1) # wrong input type
+            @test_throws TypeError DECM(1) # wrong input type
             # undirected graph info loss warning message
             Gu = MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedGraph([1, 1, 2, 3], [2, 3, 3, 4], [2, 1, 3, 4])
             @test_logs (:warn,"The graph is undirected, while the DECM model is directed, the out- and in-constraints will be identical") match_mode=:any DECM(Gu)
@@ -1643,7 +1643,7 @@
             # the CReM allows continuous (non-integer) strengths
             @test isa(CReM(d=[1, 2, 1], s=[1.5, 2.5, 1.0]), CReM)
             # testing breaking conditions
-            @test_throws MethodError CReM(1) # wrong input type
+            @test_throws TypeError CReM(1) # wrong input type
             # directed graph info loss warning message
             Gd = MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(Csrc, Cdst, Cw)
             @test_logs (:warn, "The graph is directed, the CReM model is undirected, the directional information will be lost") match_mode=:any CReM(Gd, d=MaxEntropyGraphs.Graphs.degree(Gd), s=MaxEntropyGraphs.strength(Gd))
@@ -1873,13 +1873,12 @@
             # the DCReM allows continuous (non-integer) strengths
             @test isa(DCReM(d_out=[1, 1, 1], d_in=[1, 1, 1], s_out=[1.5, 2.5, 1.0], s_in=[2.0, 1.5, 1.5]), DCReM)
             # testing breaking conditions
-            @test_throws MethodError DCReM(1) # wrong input type
+            @test_throws TypeError DCReM(1) # wrong input type
             # undirected graph info loss warning message
             Gu = MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedGraph(MaxEntropyGraphs.rhesus_macaques())
             @test_logs (:warn, "The graph is undirected, while the DCReM model is directed, the out- and in-quantities will be the same") match_mode=:any DCReM(Gu)
-            # zero degree / zero strength node warnings
-            @test_logs (:warn, "The graph has vertices with zero out- or in-degree, this may lead to convergence issues.") match_mode=:any DCReM(d_out=[0, 1, 1], d_in=[1, 0, 1], s_out=[0.0, 1.0, 1.0], s_in=[1.0, 0.0, 1.0])
-            @test_logs (:warn, "The graph has vertices with zero out- or in-strength, this may lead to convergence issues.") match_mode=:any DCReM(d_out=[0, 1, 1], d_in=[1, 0, 1], s_out=[0.0, 1.0, 1.0], s_in=[1.0, 0.0, 1.0])
+            # a node without links in one direction is supported: no warning
+            @test_logs DCReM(d_out=[0, 1, 1], d_in=[1, 0, 1], s_out=[0.0, 1.0, 1.0], s_in=[1.0, 0.0, 1.0])
             # invalid combination of parameters
             @test_throws ArgumentError DCReM(MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(0)) # zero node graph
             @test_throws ArgumentError DCReM(MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(1)) # single node graph
@@ -2076,13 +2075,13 @@
             @test model.s_rec_in == s_ri
             @test model.s_out .+ model.s_rec_out ≈ MaxEntropyGraphs.outstrength(Gw)
             ## testing breaking conditions
-            @test_throws MaxEntropyGraphs.Graphs.NotImplementedError CRWCM(1) # wrong input type (fails in the kwarg defaults)
+            @test_throws TypeError CRWCM(1) # wrong input type
             # undirected graph -> fully reciprocated warning (the BARE constructor must reach this
             # path: the strength keyword defaults must branch on directedness like the degree ones)
             Gu = MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedGraph(Gw)
             @test_logs (:warn, "The graph is undirected, while the CRWCM model is directed; every edge will be considered reciprocated (k→ = k← = 0)") match_mode=:any CRWCM(Gu)
             # zero-reciprocity warning
-            @test_logs (:warn, "The reciprocated degree sequence is all zeros: the CRWCM degenerates to a DCReM. Consider using the DCReM instead.") CRWCM(d_out=[1,1,0], d_in=[0,1,1], d_rec=[0,0,0], s_out=[1.0,1.0,0.0], s_in=[0.0,1.0,1.0], s_rec_out=[0.0,0.0,0.0], s_rec_in=[0.0,0.0,0.0])
+            @test_logs (:warn, "The reciprocated degree sequence is all zeros: every graph of the CRWCM ensemble is free of reciprocated links and the reciprocated parameters are not identified. This is not the same model as the DCReM, which does allow reciprocated links.") CRWCM(d_out=[1,1,0], d_in=[0,1,1], d_rec=[0,0,0], s_out=[1.0,1.0,0.0], s_in=[0.0,1.0,1.0], s_rec_out=[0.0,0.0,0.0], s_rec_in=[0.0,0.0,0.0])
             # graph problems
             @test_throws ArgumentError CRWCM(MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(0))
             @test_throws ArgumentError CRWCM(MaxEntropyGraphs.SimpleWeightedGraphs.SimpleWeightedDiGraph(1))

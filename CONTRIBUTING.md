@@ -20,9 +20,8 @@ example is enormously helpful. Useful information to include:
 
 ## Asking questions / getting help
 
-For usage questions, please open a [GitHub Discussion](https://github.com/B4rtDC/MaxEntropyGraphs.jl/discussions)
-(or an issue if Discussions are not enabled). The
-[documentation](https://B4rtDC.github.io/MaxEntropyGraphs.jl/dev/) is the best
+For usage questions, please open a [GitHub issue](https://github.com/B4rtDC/MaxEntropyGraphs.jl/issues).
+The [documentation](https://B4rtDC.github.io/MaxEntropyGraphs.jl/stable/) is the best
 starting point and includes per-model guides and a full API reference.
 
 ## Contributing code

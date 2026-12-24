@@ -38,5 +38,5 @@ MaxEntropyGraphs.p∅(::RBCM,::Int64,::Int64)
 MaxEntropyGraphs.σₓ(::RBCM, ::Function)
 ```
 
-The reciprocal degree accessors (`nonreciprocated_outdegree`, `nonreciprocated_indegree`, `reciprocated_degree`) and the model-expected `reciprocity` are documented with the [shared graph metrics](API.md).
+The reciprocal degree accessors (`nonreciprocated_outdegree`, `nonreciprocated_indegree`, `reciprocated_degree`) and the model-expected `reciprocity` are documented with the [shared graph metrics](API_metrics.md).
 

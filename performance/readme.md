@@ -55,7 +55,7 @@ our two-step `solve_model!`.
 
 The Julia environment is described by `Project.toml`. Julia 1.10 LTS is the package's minimum
 supported version (CI covers 1.10, 1.11 and 1.12), so it is the correctness floor rather than the
-benchmark target: the numbers in the paper were produced on Julia 1.12.6 (see `../NOTES.md`), so
+benchmark target: the numbers in the paper were produced on Julia 1.12.6 (see `NOTES.md`), so
 reproduce them on 1.12.6. The harness `dev`s the *local* package so the benchmarks test this
 checkout's code, not a registry release:
 

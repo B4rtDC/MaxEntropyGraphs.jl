@@ -1,0 +1,538 @@
+\chapter{Null models, ensembles and notation}\label{ch:null-models}
+% ---- drawing styles of this chapter ----------------------------------------------------------------
+\tikzset{
+  nodeA/.style={circle,draw=main,fill=main!12,inner sep=0pt,minimum size=13pt,font=\footnotesize},
+  nodeM/.style={circle,draw=black,fill=main!20,inner sep=0pt,minimum size=5.5pt},
+  linkA/.style={draw=black!65,line width=0.8pt},
+  tri/.style={fill=main!22},
+  st-ro/.style={-{Stealth[length=5pt]},line width=0.7pt},
+  st-ri/.style={{Stealth[length=5pt]}-,line width=0.7pt},
+  st-rr/.style={{Stealth[length=5pt]}-{Stealth[length=5pt]},line width=1.1pt,main},
+  st-rn/.style={draw=none}}
+% one motif: name, states of (i,j), (j,l), (l,i)
+\providecommand{\triad}[4]{\begin{tikzpicture}[baseline=0pt]
+  \node[nodeM] (i) at (0,1.05) {}; \node[nodeM] (j) at (0.95,0.52) {}; \node[nodeM] (k) at (0,0) {};
+  \draw[st-#2] (i) -- (j); \draw[st-#3] (j) -- (k); \draw[st-#4] (k) -- (i);
+  \node[font=\small] at (0.45,-0.45) {$#1$};\end{tikzpicture}}
+
+\begin{goals}
+\begin{itemize}
+  \item describe a network with a matrix, and compute its degrees, wedges, triangles, clustering coefficients, neighbour degrees, reciprocity and motifs;
+  \item define a null model and an ensemble, and compute an expected value over an ensemble by hand;
+  \item explain why a random network with the same number of links is often a poor reference;
+  \item explain the difference between hard constraints and soft constraints, and choose between them;
+  \item read a z-score, and say what a null model does and does not tell you.
+\end{itemize}
+\end{goals}
+
+In the early 1970s the anthropologist Wayne Zachary studied the members of a university karate club \cite{zachary1977information}. He recorded which members also met outside the club. This gives a network of 34 members and 78 friendships (\cref{fig:ch01-karate}). It contains 45 triangles: groups of three members who are all friends of each other.
+
+Is 45 a large number? The question has no answer as long as we do not say \emph{compared with what}. A club with more friendships has more triangles, even if friends are chosen at random. A few very popular members also lead to many triangles. Before we look for a social explanation of the triangles, we want to know how many we should expect anyway. This chapter makes the word ``expect'' precise. We first define the properties of a network that we use in this text. Then we compare the karate club with two families of random networks. They give opposite answers to our question, and the reason for that is the main lesson of the chapter.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[axis lines=none,scale only axis,width=350pt,height=210pt,enlargelimits=0.02,clip=false]
+\addplot[quiver={u=\thisrow{u},v=\thisrow{v}},-,black!35,line width=0.5pt] table[x=x,y=y]{generated/ch01-links.dat};
+\addplot[only marks,mark=*,mark options={draw=main,fill=main!30},visualization depends on={\thisrow{size}\as\marksize},
+  scatter,scatter/use mapped color={draw=main,fill=main!30},scatter/@pre marker code/.append style={/tikz/mark size=\marksize}]
+  table[x=x,y=y]{generated/ch01-nodes.dat};
+\addplot[only marks,mark=none,nodes near coords,nodes near coords style={anchor=center,font=\scriptsize,text=black},point meta=explicit symbolic]
+  table[x=x,y=y,meta=node]{generated/ch01-labels.dat};
+\addplot[only marks,mark=none,nodes near coords,nodes near coords style={anchor=west,xshift=3pt,font=\scriptsize,text=black},point meta=explicit symbolic]
+  table[x=x,y=y,meta=node]{generated/ch01-leaf.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{The karate club. A circle is a member, a line is a friendship outside the club. The area of a circle increases with the number of friends. Node 1 (the instructor) and node 34 (the club's administrator) have most friends, and they are not friends of each other. Node 12 has one friend.}
+\label{fig:ch01-karate}
+\end{figure}
+
+\section{Networks and matrices}\label{sec:ch01-networks}
+A \emph{network} (or graph) consists of $N$ \emph{nodes} and of \emph{links} between pairs of nodes. We number the nodes from 1 to $N$ and write the links in a matrix. The \emph{adjacency matrix} $A$ has $N$ rows and $N$ columns, with
+\[
+a_{ij}=\begin{cases}1 & \text{if there is a link from $i$ to $j$,}\\ 0 & \text{otherwise.}\end{cases}
+\]
+All networks in this text are \emph{simple}: a node has no link with itself ($a_{ii}=0$), and there is at most one link from $i$ to $j$.
+
+\paragraph{Undirected and directed networks.} In an \emph{undirected} network a link has no direction, so $a_{ij}=a_{ji}$ and the matrix is symmetric. The two entries describe the same link. An undirected network with $N$ nodes has $\binom N2=N(N-1)/2$ pairs of nodes, and each pair has a link or not. In a \emph{directed} network, $a_{ij}$ and $a_{ji}$ are two different links, and there are $N(N-1)$ possible links. The two possible links between $i$ and $j$ together are called a \emph{dyad}. A dyad has four possible states: a link from $i$ to $j$ only ($\ro$), a link from $j$ to $i$ only ($\ri$), both links ($\rr$), or no link ($\rn$).
+
+\paragraph{Weights.} In a \emph{weighted} network each link has a positive number $w_{ij}$, for example an amount of money or a number of contacts. The matrix $W=(w_{ij})$ has $w_{ij}>0$ if there is a link and $w_{ij}=0$ if there is none. A network without weights is called \emph{binary}.
+
+\paragraph{Bipartite networks.} In a \emph{bipartite} network there are two sets of nodes, called \emph{layers}, and links only connect nodes of different layers. An example is a set of persons and a set of clubs, with a link if a person is a member of a club. We describe it with a rectangular matrix $B=(b_{i\alpha})$, with one row for each node $i$ of the first layer and one column for each node $\alpha$ of the second. \Cref{ch:bipartite} is about these networks.
+
+\paragraph{Density, degree and strength.} The number of links is $L$. The \emph{density} is $L$ divided by the number of possible links. The \emph{degree} $k_i$ of a node in an undirected network is its number of links. In a directed network we count the links that leave a node, the \emph{out-degree} $\kout_i$, and the links that enter it, the \emph{in-degree} $\kin_i$:
+\begin{equation}\label{eq:ch01-degrees}
+k_i=\sum_{j}a_{ij},\qquad \kout_i=\sum_j a_{ij},\qquad \kin_i=\sum_j a_{ji}.
+\end{equation}
+The list $(k_1,\dots,k_N)$ is the \emph{degree sequence}. Every link has two ends, so $\sum_i k_i=2L$ in an undirected network. In a directed network $\sum_i\kout_i=\sum_i\kin_i=L$. If we replace $a_{ij}$ by $w_{ij}$ in \cref{eq:ch01-degrees} we obtain the \emph{strength} $s_i$, the \emph{out-strength} $\sout_i$ and the \emph{in-strength} $\sIn_i$ of a node: the total weight of its links.
+
+The examples in this text use the four networks of \cref{tab:ch01-networks}. A star marks observed values: $\obs{G}$ is the observed network and $\obs{k}_i$ the degree of node $i$ in the data. The food web describes the flow of carbon in an ecosystem. Its 39 nodes are 33 species or groups of species, three pools of non-living organic carbon (dissolved, suspended in the water, and in the sediment), and three nodes for the input, the output and the respiration of the whole system. A link from $i$ to $j$ means that carbon flows from $i$ to $j$, for example because $j$ feeds on $i$.
+
+\begin{table}[ht]
+\centering\small
+\caption{The example networks \cite{zachary1977information,baird1989seasonal,sade1972sociometrics,faust1997centrality}. In the food web, the only link from a node to itself is removed.}
+\label{tab:ch01-networks}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}rrr@{}}
+\toprule
+Network & A link means & Type & Nodes & Links & Density \\ \midrule
+karate club & friendship outside the club & undirected, binary & 34 & 78 & \val{ch01:karate-density} \\
+Chesapeake Bay food web & carbon flows from one node to another & directed, binary & \val{ch01:food-N} & \val{ch01:food-L} & \val{ch01:food-density} \\
+rhesus macaques & one monkey grooms another, weight: number of episodes & directed, weighted & \val{ch01:rhesus-N} & \val{ch01:rhesus-L} & \val{ch01:rhesus-density} \\
+corporate club & a person is a member of an organisation & bipartite, binary & $25+15$ & \val{ch01:club-L} & \val{ch01:club-density} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The metrics used in this text}\label{sec:metrics}
+A \emph{metric} is a number that we compute from a network, such as the number of triangles. We write $X(G)$ for a metric $X$ of a network $G$. A metric can describe the whole network or one node. This section defines the metrics that return in several chapters. A few others are defined where we need them.
+
+\subsection*{Wedges and triangles}
+A \emph{wedge} is a pair of links that share a node. A node with $k_i$ links is the centre of $k_i(k_i-1)/2$ wedges, so the number of wedges is
+\begin{equation}\label{eq:ch01-wedges}
+V=\sum_i\frac{k_i(k_i-1)}2=\sum_i\sum_{j<l}a_{ij}a_{il}.
+\end{equation}
+A \emph{triangle} is a set of three nodes with all three links. Their number is
+\begin{equation}\label{eq:ch01-triangles}
+T=\sum_{i<j<l}a_{ij}a_{jl}a_{li}=\tfrac16\tr(A^3).
+\end{equation}
+Here $\tr$ is the trace, the sum of the elements on the diagonal. The second form holds because $(A^3)_{ii}$ counts the walks of three steps along links that start at $i$ and end at $i$. Each triangle has six of them: three starting points and two directions.
+
+The number of wedges depends on the degrees only. The number of triangles depends on more: two networks with the same degrees can have different numbers of triangles.
+
+\subsection*{Clustering coefficients}
+A \emph{clustering coefficient} is the fraction of wedges that are closed by a third link. There are two common versions, and they can give very different numbers. The \emph{local clustering coefficient} $c_i$ of a node looks at its own wedges only, i.e.\ at the fraction of pairs of neighbours that are linked with each other. The \emph{average} clustering coefficient $\bar c$ is the mean of the $c_i$. The \emph{global} clustering coefficient $c_\triangle$ (also called transitivity) takes all wedges together:
+\begin{equation}\label{eq:ch01-clustering}
+c_i=\frac{\text{number of triangles that contain $i$}}{k_i(k_i-1)/2},\qquad
+\bar c=\frac1N\sum_i c_i,\qquad
+c_\triangle=\frac{3T}{V}.
+\end{equation}
+The factor 3 appears because a triangle contains three wedges. For a node with fewer than two links, $c_i$ is $0/0$. We follow the convention that $c_i=0$ in that case. Every node has the same influence on $\bar c$, whereas nodes with many links dominate $c_\triangle$, because they are the centre of most wedges.
+
+\subsection*{Degrees of the neighbours}
+Are nodes with many links connected to other nodes with many links? The \emph{average nearest neighbour degree} (ANND) of a node is the mean degree of its neighbours:
+\begin{equation}\label{eq:ch01-annd}
+\mathrm{ANND}_i=\frac{\sum_j a_{ij}k_j}{k_i}.
+\end{equation}
+For a node without links we set it to 0. If the ANND decreases with $k_i$, the network is called \emph{disassortative}: nodes with many links are mostly connected to nodes with few links. If it increases, the network is \emph{assortative}. In a directed network we use the out-degrees of the nodes that $i$ points to, or the in-degrees of the nodes that point to $i$:
+\begin{equation}\label{eq:ch01-annd-directed}
+\mathrm{ANND}^{\mathrm{out}}_i=\frac{\sum_j a_{ij}\kout_j}{\kout_i},\qquad
+\mathrm{ANND}^{\mathrm{in}}_i=\frac{\sum_j a_{ji}\kin_j}{\kin_i}.
+\end{equation}
+
+\begin{example}[A network with five nodes]\label{ex:ch01-toy}
+\Cref{fig:ch01-toy} shows a small network that we use throughout this chapter and the next. We call it the \emph{toy network}. Its links are 1--2, 1--3, 2--3, 1--4 and 4--5, so its degrees are $(3,2,2,2,1)$ and $L=5$.
+
+Wedges: node 1 is the centre of $3\cdot2/2=3$ wedges, and nodes 2, 3 and 4 of one wedge each. Hence $V=6$. There is one triangle, $\{1,2,3\}$, so $c_\triangle=3\cdot1/6=\tfrac12$.
+
+Local clustering: node 1 has three pairs of neighbours, and only the pair $\{2,3\}$ is linked, so $c_1=\tfrac13$. Nodes 2 and 3 have $c_2=c_3=1$. The two neighbours of node 4 are not linked, so $c_4=0$. Node 5 has one link, so $c_5=0$ by convention. The average is $\bar c=\frac15\left(\frac13+1+1\right)=\frac7{15}$.
+
+Neighbour degrees: $\mathrm{ANND}_1=(2+2+2)/3=2$, $\mathrm{ANND}_2=(3+2)/2=2.5$ and $\mathrm{ANND}_5=2$.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=1.05]
+  \fill[tri] (0,0) -- (1.2,0.75) -- (1.2,-0.75) -- cycle;
+  \node[nodeA] (1) at (0,0) {1}; \node[nodeA] (2) at (1.2,0.75) {2}; \node[nodeA] (3) at (1.2,-0.75) {3};
+  \node[nodeA] (4) at (-1.3,0) {4}; \node[nodeA] (5) at (-2.5,0) {5};
+  \draw[linkA] (1)--(2) (1)--(3) (2)--(3) (1)--(4) (4)--(5);
+  \node[font=\small] at (-0.6,-1.35) {(a) toy network};
+\begin{scope}[xshift=6cm]
+  \node[nodeA] (1) at (0,0.75) {1}; \node[nodeA] (2) at (0,-0.75) {2}; \node[nodeA] (3) at (1.4,0) {3}; \node[nodeA] (4) at (2.8,0) {4};
+  \draw[st-rr] (1)--(2); \draw[st-ro] (1)--(3); \draw[st-ro] (2)--(3); \draw[st-ro] (3)--(4);
+  \node[font=\small] at (1.4,-1.35) {(b) directed network of \cref{ex:ch01-directed}};
+\end{scope}
+\end{tikzpicture}
+\caption{Two small networks for calculations by hand. (a) Its only triangle is shaded. (b) A thick line with two arrowheads is a pair of nodes with a link in both directions.}
+\label{fig:ch01-toy}
+\end{figure}
+
+\subsection*{Reciprocity}
+In a directed network, a link from $i$ to $j$ is \emph{reciprocated} if there is also a link from $j$ to $i$. The \emph{reciprocity} is the fraction of links that are reciprocated:
+\begin{equation}\label{eq:ch01-reciprocity}
+r=\frac{L^{\rr}}{L},\qquad L^{\rr}=\sum_{i\neq j}a_{ij}a_{ji}.
+\end{equation}
+Both links of a reciprocated pair count, so $L^{\rr}$ is an even number. For weighted networks we also use the share of the total weight that lies on reciprocated links, the \emph{weighted reciprocity} $r_w=\sum_{i\neq j}w_{ij}a_{ji}\big/\sum_{i\neq j}w_{ij}$.
+
+The food web has $r=\val{ch01:food-reciprocity}$: carbon rarely flows in both directions between two nodes. The few cases are organisms that take up organic carbon from the water or the sediment and also return it. The macaques have $r=\val{ch01:rhesus-reciprocity}$ and $r_w=\val{ch01:rhesus-wreciprocity}$: most grooming is returned. Again we should ask what to expect. If links are placed at random, the probability that a given link is reciprocated equals the density. For the macaques, the value to compare with is therefore \val{ch01:rhesus-density} and not 0.
+
+\subsection*{Directed motifs}
+A \emph{motif} is a small pattern of links between a few nodes. (Milo and co-workers, who introduced the term \cite{milo2002network}, reserve it for patterns that occur more often than in a null model. We use it for the pattern itself.) Patterns of three nodes are studied most, because they are the smallest ones that involve indirect relations. Between three nodes $i$, $j$ and $l$ there are three dyads, and each has one of four states. If we ignore the names of the nodes and require that the three nodes are connected, 13 patterns remain. \Cref{fig:motifs} shows them.
+
+\begin{figure}[ht]
+\centering
+\triad{M_1}{ri}{ro}{rn}\hfill\triad{M_2}{ri}{ri}{rn}\hfill\triad{M_3}{ri}{rr}{rn}\hfill\triad{M_4}{ri}{rn}{ro}\hfill
+\triad{M_5}{ri}{ro}{ro}\hfill\triad{M_6}{ri}{rr}{ro}\hfill\triad{M_7}{ro}{rr}{rn}\\[14pt]
+\triad{M_8}{rr}{rr}{rn}\hfill\triad{M_9}{ro}{ro}{ro}\hfill\triad{M_{10}}{rr}{ro}{ro}\hfill\triad{M_{11}}{rr}{ri}{ro}\hfill
+\triad{M_{12}}{rr}{rr}{ro}\hfill\triad{M_{13}}{rr}{rr}{rr}\hfill
+\begin{tikzpicture}[baseline=0pt]
+  \node[nodeA] at (0,1.05) {$i$}; \node[nodeA] at (0.95,0.52) {$j$}; \node[nodeA] at (0,0) {$l$};
+  \node[font=\small] at (0.45,-0.45) {positions};\end{tikzpicture}
+\caption{The 13 connected motifs of three nodes, in the numbering of the package. A thick line with two arrowheads is a reciprocated pair. The last drawing shows which node is $i$, $j$ and $l$ in \cref{eq:ch01-motifs}.}
+\label{fig:motifs}
+\end{figure}
+
+To count a motif we go through all ordered triples of different nodes and check the states of the three dyads. Write $g^{s}_{ij}$ for the indicator that dyad $(i,j)$ is in state $s$, for example $g^{\ro}_{ij}=a_{ij}(1-a_{ji})$ and $g^{\rn}_{ij}=(1-a_{ij})(1-a_{ji})$. The count of motif $m$ is
+\begin{equation}\label{eq:ch01-motifs}
+M_m=\sum_{i\neq j\neq l}g^{s_1}_{ij}\,g^{s_2}_{jl}\,g^{s_3}_{li},
+\end{equation}
+where the sum runs over triples with three different nodes and the states $(s_1,s_2,s_3)$ are given in \cref{tab:ch01-motifs}.
+
+\begin{table}[ht]
+\centering\small
+\caption{States of the dyads for each motif, and the number of times that \cref{eq:ch01-motifs} counts each set of three nodes. The state $\ri$ of $(i,j)$ means a link from $j$ to $i$ only.}
+\label{tab:ch01-motifs}
+\setlength{\tabcolsep}{5.2pt}
+\begin{tabular}{@{}l*{13}{c}@{}}
+\toprule
+Motif & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 & 13 \\ \midrule
+state $s_1$ of $(i,j)$ & $\ri$ & $\ri$ & $\ri$ & $\ri$ & $\ri$ & $\ri$ & $\ro$ & $\rr$ & $\ro$ & $\rr$ & $\rr$ & $\rr$ & $\rr$ \\
+state $s_2$ of $(j,l)$ & $\ro$ & $\ri$ & $\rr$ & $\rn$ & $\ro$ & $\rr$ & $\rr$ & $\rr$ & $\ro$ & $\ro$ & $\ri$ & $\rr$ & $\rr$ \\
+state $s_3$ of $(l,i)$ & $\rn$ & $\rn$ & $\rn$ & $\ro$ & $\ro$ & $\ro$ & $\rn$ & $\rn$ & $\ro$ & $\ro$ & $\ro$ & $\ro$ & $\rr$ \\ \midrule
+counted & 2 & 1 & 1 & 2 & 1 & 2 & 1 & 2 & 3 & 1 & 2 & 1 & 6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The last row of the table needs an explanation. Take $M_9$, the cycle $i\to j\to l\to i$. The triples $(1,2,3)$, $(2,3,1)$ and $(3,1,2)$ describe the same cycle, so the sum counts it three times. In general, a motif is counted once for each way to exchange its nodes that leaves the pattern unchanged.
+
+\begin{example}[Motifs by hand]\label{ex:ch01-directed}
+\Cref{fig:ch01-toy}(b) has the links $1\to2$, $2\to1$, $1\to3$, $2\to3$ and $3\to4$. Two of the five links are reciprocated, so $r=2/5$. We go through the four sets of three nodes.
+\begin{itemize}
+  \item $\{1,2,3\}$: nodes 1 and 2 are linked in both directions, and both point to 3. This is $M_6$. The sum counts it twice, because nodes 1 and 2 can be exchanged.
+  \item $\{1,3,4\}$: the chain $1\to3\to4$, without a link between 1 and 4. This is $M_2$.
+  \item $\{2,3,4\}$: the chain $2\to3\to4$, again $M_2$.
+  \item $\{1,2,4\}$: node 4 is not linked to 1 or 2. The three nodes are not connected and form no motif.
+\end{itemize}
+So $M_2=2$, $M_6=2$, and all other counts are 0.
+\end{example}
+
+\begin{pitfall}[a count depends on the convention]
+Two conventions change the numbers.
+
+\emph{Repetition.} The package sums over ordered triples, so $M_4=\val{ch01:food-M4}$ in the food web stands for \val{ch01:food-M4-triples} sets of three nodes. A z-score (\cref{sec:ch01-zscore}) does not change, because the factor appears in all its terms. A comparison between different motifs does: divide by the last row of \cref{tab:ch01-motifs} first.
+
+\emph{Induced or not.} A pattern is counted as \emph{induced} if the nodes have the links of the pattern and no others. The motifs of \cref{fig:motifs} are induced: a chain with a third link is not an $M_2$. The wedges of \cref{eq:ch01-wedges} are not induced: a triangle contains three of them. Squares, i.e.\ cycles of four nodes, show how large the difference can be. The karate club has \val{ch01:karate-squares-all} squares if diagonals are allowed, and \val{ch01:karate-squares} induced squares. The function \code{squares} counts the induced ones.
+\end{pitfall}
+
+\begin{injulia}[metrics of an observed network]
+\begin{jl}
+using MaxEntropyGraphs, Graphs
+using MaxEntropyGraphs: triangles           # Graphs has a function with the same name
+G = smallgraph(:karate)
+wedges(G), triangles(G), squares(G)         # (528.0, 45, 36.0)
+global_clustering_coefficient(G)            # 3 * 45 / 528
+sum(local_clustering_coefficient(G)) / 34   # average clustering coefficient
+ANND(G, 1)                                  # mean degree of the friends of node 1
+
+F = SimpleDiGraph(rhesus_macaques())        # drops the weights
+reciprocity(F)                              # fraction of reciprocated links
+motifs(Matrix(adjacency_matrix(F)))         # the 13 counts
+\end{jl}
+\end{injulia}
+
+\section{Null models}\label{sec:ch01-null}
+We can now compute metrics, and return to the question whether an observed value is remarkable. For that we need other networks that the observed one could be compared with, and a probability for each of them.
+
+\begin{definition}[ensemble]\label{def:ensemble}
+An \emph{ensemble} is a set of networks $\G$ together with a probability $\Prob(G)\ge0$ for each network $G\in\G$, with $\sum_{G\in\G}\Prob(G)=1$. The \emph{expected value} and the \emph{variance} of a metric $X$ over the ensemble are
+\[
+\avg{X}=\sum_{G\in\G}\Prob(G)\,X(G),\qquad \Var[X]=\avg{X^2}-\avg{X}^2 .
+\]
+\end{definition}
+
+The nodes are fixed and have names. A network in which only nodes 1 and 2 are linked is a different member of the ensemble than a network in which only nodes 1 and 3 are linked.
+
+\begin{definition}[null model]\label{def:null-model}
+A \emph{null model} for an observed network $\obs{G}$ is an ensemble in which some chosen properties of $\obs{G}$ are preserved, and which is random in every other respect. The preserved properties are called the \emph{constraints}.
+\end{definition}
+
+The definition leaves two things open: which properties we preserve, and what ``random in every other respect'' means. The first is a choice of the researcher, and the rest of this chapter shows its consequences. The second is a mathematical question, which \cref{ch:maximum-entropy} answers.
+
+\begin{example}[All networks with three nodes]\label{ex:ch01-eight}
+Three nodes have three pairs, so there are $2^3=8$ undirected networks. Suppose that each pair is linked with probability $p$, independently of the other pairs. A network with $L$ links then has probability $p^L(1-p)^{3-L}$:
+\begin{center}\small
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+Links & Number of networks & Probability of each & Wedges & Triangles \\ \midrule
+0 & 1 & $(1-p)^3$ & 0 & 0 \\
+1 & 3 & $p(1-p)^2$ & 0 & 0 \\
+2 & 3 & $p^2(1-p)$ & 1 & 0 \\
+3 & 1 & $p^3$ & 3 & 1 \\ \bottomrule
+\end{tabular}
+\end{center}
+The expected values follow from the definition. For the links,
+\[
+\avg{L}=1\cdot3p(1-p)^2+2\cdot3p^2(1-p)+3\cdot p^3=3p\left[(1-p)^2+2p(1-p)+p^2\right]=3p.
+\]
+For the wedges, $\avg{V}=1\cdot3p^2(1-p)+3\cdot p^3=3p^2$, and for the triangles $\avg{T}=p^3$. If $p=\frac12$, all eight networks have the same probability $\frac18$, and we expect $\frac32$ links, $\frac34$ wedges and $\frac18$ triangle.
+\end{example}
+
+With three nodes we can list all networks. With 34 nodes there are $2^{561}$, a number with 169 digits. We therefore need ensembles in which expected values can be computed without a list, or from which we can draw random networks, called \emph{samples}. The next section shows the simplest case.
+
+\section{The Erdős-Rényi model}\label{sec:ch01-er}
+In the \emph{Erdős-Rényi} (ER) model, every pair of nodes is linked with the same probability $p$, independently of all other pairs. \Cref{ex:ch01-eight} was the case $N=3$. A network with $L$ links has probability
+\begin{equation}\label{eq:ch01-er}
+\Prob(G)=p^{L}(1-p)^{\binom N2-L}.
+\end{equation}
+The expected number of links is $\binom N2p$. We want it to equal the observed number, which gives
+\begin{equation}\label{eq:ch01-er-p}
+p=\frac{\obs L}{\binom N2}.
+\end{equation}
+So $p$ is the density of the observed network. This is a null model with one constraint, the number of links. The expected value of a product of different, independent links is the product of their probabilities. A wedge needs two links and a triangle needs three, so
+\begin{equation}\label{eq:ch01-er-counts}
+\avg V=N\binom{N-1}2p^2,\qquad \avg T=\binom N3p^3 .
+\end{equation}
+
+\begin{example}[Triangles in the karate club, first answer]\label{ex:ch01-er}
+For the karate club $p=78/561=\val{ch01:karate-density}$, and \cref{eq:ch01-er-counts} gives $\avg T=\val{ch01:er-triangles}$. The standard deviation is \val{ch01:er-triangles-sd} (\cref{ch:motifs} explains how to compute it). We also drew \val{ch01:er-samples} networks from the model. Fewer than 1 in 1000 of them have 45 triangles or more (\cref{fig:ch01-triangles}, grey). Compared with the ER model, the karate club has many more triangles than expected.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[histogram,width=0.78\textwidth,height=0.40\textwidth,xlabel={number of triangles $T$},ylabel={fraction of networks},xmin=0,xmax=120,ymax=0.29,
+  xtick={0,20,40,60,80,100,120},legend style={at={(1,0.86)},anchor=north east,legend cell align=left}]
+\addplot[fill=black!22,draw=white] table[x=x,y=er]{generated/ch01-triangles.dat};\addlegendentry{same number of links (ER)}
+\addplot[const plot,main,line width=1.1pt,fill=none] table[x=x,y=soft]{generated/ch01-triangles.dat};\addlegendentry{same degrees on average (UBCM)}
+\draw[alert,dashed,line width=1pt] (axis cs:45,0) -- (axis cs:45,0.255) node[above,font=\small,text=alert] {observed: 45};
+\end{axis}
+\end{tikzpicture}
+\caption{Number of triangles in \val{ch01:samples} networks from two null models of the karate club. The observed number (dashed line) lies far in the tail of the first distribution (grey) and in the middle of the second (outline).}
+\label{fig:ch01-triangles}
+\end{figure}
+
+\subsection*{Why this is not a convincing answer}
+In the ER model all nodes are equal. The degree of a node is a sum of 33 independent links, with mean \val{ch01:karate-meandegree} and standard deviation \val{ch01:er-degree-sd}. The karate club has a member with \val{ch01:karate-maxdegree} friends and one with 16. The probability that a given node has 16 links or more is $\val{ch01:er-hub}$ in the ER model. The ER model is therefore wrong about something that we already know from the data: some members have many more friends than others.
+
+This matters for the triangles, because unequal degrees alone create triangles. The argument is short. Suppose that each node $i$ has a number $q_i$ between 0 and 1 that describes how active it is, and that $i$ and $j$ are linked with probability $p_{ij}=q_iq_j$. If $N$ is large and no node dominates the sums, we may ignore the terms in which the same node appears twice. Then
+\begin{equation}\label{eq:ch01-heterogeneity}
+\avg{L}\approx\frac12\Big(\sum_iq_i\Big)^2,\qquad
+\avg{T}=\sum_{i<j<l}q_iq_j\;q_jq_l\;q_lq_i\approx\frac16\Big(\sum_iq_i^2\Big)^3 .
+\end{equation}
+The number of links fixes the sum of the $q_i$. The number of triangles depends on the sum of their \emph{squares}. For a given sum, the sum of squares is smallest when all $q_i$ are equal: this is the Cauchy-Schwarz inequality, $\sum_iq_i^2\ge\frac1N(\sum_iq_i)^2$. In this approximation, any inequality between the nodes increases the expected number of triangles. In words: two members who each have many friends are likely to be friends of each other, and to have friends in common.
+
+\begin{example}[Four active nodes]\label{ex:ch01-hubs}
+Take 20 nodes with $q_i=0.3$. Then $\avg{L}=\val{ch01:equal-links}$ and $\avg{T}=\val{ch01:equal-triangles}$. Now take four nodes with $q=0.9$ and sixteen with $q=0.15$. The sum of the $q_i$ is again 6, and $\avg{L}=\val{ch01:hubs-links}$ is even slightly smaller. But $\avg T=\val{ch01:hubs-triangles}$, which is \val{ch01:hubs-ratio} times as many triangles. Most of them (\val{ch01:hubs-core}) contain at least two of the four active nodes. \Cref{ex:ch01-ex-hubs} asks you to check these numbers.
+\end{example}
+
+\subsection*{A better null model}
+The remedy is to preserve the degree of every node, and not only the total number of links. The \emph{undirected binary configuration model} (UBCM) does this on average: the expected degree of each node equals its observed degree. \Cref{ch:binary} derives this model. Here we only use it as a source of random networks.
+
+\begin{example}[Triangles in the karate club, second answer]\label{ex:ch01-ubcm}
+In the UBCM of the karate club, the expected number of triangles is \val{ch01:soft-triangles} with a standard deviation of \val{ch01:soft-triangles-sd}. The observed 45 lies \emph{below} the expected value (\cref{fig:ch01-triangles}, outline). A fraction \val{ch01:soft-above} of the sampled networks have at least as many triangles. Once we know how many friends each member has, the number of triangles is not surprising at all.
+\end{example}
+
+The data did not change between \cref{ex:ch01-er,ex:ch01-ubcm}. The question changed. The first asked whether 45 triangles are many for a network with 78 links. The second asked whether they are many for a network \emph{with these degrees}. The answer to ``is this surprising?'' is always relative to what we take for granted.
+
+\section{Hard and soft constraints}\label{sec:micro-canonical}
+There are two ways to preserve a property. We can demand that every single network of the ensemble has it, or that it holds on average.
+
+\begin{definition}\label{def:ch01-micro}
+Let $C(G)$ be a list of constraints, for example the degree sequence, with observed value $\obs C=C(\obs G)$.
+
+The \emph{microcanonical} ensemble (hard constraints) consists of all networks with $C(G)=\obs C$, each with the same probability.
+
+A \emph{canonical} ensemble (soft constraints) contains all networks. Its probabilities are chosen such that the average is right: $\avg{C}=\obs C$.
+\end{definition}
+
+The names come from statistical physics, where the energy of a system is either fixed or fixed on average. The definition of the canonical ensemble is not yet complete. Many different probabilities $\Prob(G)$ give the right average, and \cref{ch:maximum-entropy} explains which one to choose. For the number of links, the choice turns out to be the ER model.
+
+\begin{example}[Three ensembles for the toy network]\label{ex:ch01-six}
+The toy network of \cref{fig:ch01-toy} has 5 nodes, hence 10 pairs and $2^{10}=1024$ possible networks. How many have the same degrees, $(3,2,2,2,1)$? We go through the possible neighbours of node 5, which has one link.
+\begin{itemize}
+  \item Node 5 is linked to node 1. Then node 1 needs two more links, and so do nodes 2, 3 and 4. Four nodes with two links each form a cycle, and there are three different cycles through the nodes 1, 2, 3 and 4. This gives three networks, without triangles.
+  \item Node 5 is linked to node 2. Node 1 needs three links and can only link to 2, 3 and 4. Now node 2 is complete, and 3 and 4 need one more link: they are linked to each other. This gives one network, with one triangle. The same holds with node 3 or node 4 in the role of node 2.
+\end{itemize}
+So there are six networks (\cref{fig:ch01-six}), and the average number of triangles in this microcanonical ensemble is $\frac36=\frac12$.
+
+With soft constraints, all 1024 networks can occur. \Cref{ch:binary} shows how to find the link probabilities. For these degrees they are fractions that we can check by hand:
+\begin{equation}\label{eq:ch01-toy-p}
+p_{12}=p_{13}=p_{14}=\tfrac56,\qquad p_{23}=p_{24}=p_{34}=\tfrac12,\qquad p_{15}=\tfrac12,\qquad p_{25}=p_{35}=p_{45}=\tfrac16 .
+\end{equation}
+The expected degrees are right: $3\cdot\frac56+\frac12=3$ for node 1, $\frac56+2\cdot\frac12+\frac16=2$ for nodes 2, 3 and 4, and $\frac12+3\cdot\frac16=1$ for node 5. A triangle needs three links. Summing the products over all ten sets of three nodes gives
+\[
+\avg T={\underbrace{3\cdot\tfrac56\cdot\tfrac56\cdot\tfrac12}_{\{1,2,3\}\text{ and similar}}}+{\underbrace{\tfrac12\cdot\tfrac12\cdot\tfrac12}_{\{2,3,4\}}}+{\underbrace{3\cdot\tfrac56\cdot\tfrac16\cdot\tfrac12}_{\{1,2,5\}\text{ and similar}}}+{\underbrace{3\cdot\tfrac12\cdot\tfrac16\cdot\tfrac16}_{\{2,3,5\}\text{ and similar}}}=\frac{75+9+15+3}{72}=\frac{17}{12}.
+\]
+This is almost three times the value with hard constraints. In a sample from this ensemble all pairs are independent, and only \val{ch01:toy-exact}\,\% of the samples have exactly the degrees $(3,2,2,2,1)$. If we preserve the number of links only, $p=\frac5{10}$ and $\avg T=10\cdot\left(\frac12\right)^3=\frac54$.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\newcommand{\five}[2]{\begin{tikzpicture}[scale=0.82]
+  \foreach \v/\a in {1/90,2/18,3/-54,4/-126,5/162} \coordinate (\v) at (\a:1.05);
+  #1 \draw[linkA] #2; \foreach \v in {1,...,5} \node[nodeA] at (\v) {\v};\end{tikzpicture}}
+\five{}{(5)--(1) (1)--(2) (2)--(3) (3)--(4) (4)--(1)}\hfill
+\five{}{(5)--(1) (1)--(2) (2)--(4) (4)--(3) (3)--(1)}\hfill
+\five{}{(5)--(1) (1)--(3) (3)--(2) (2)--(4) (4)--(1)}\hfill
+\five{\fill[tri] (1)--(3)--(4)--cycle;}{(5)--(2) (1)--(2) (1)--(3) (1)--(4) (3)--(4)}\hfill
+\five{\fill[tri] (1)--(2)--(4)--cycle;}{(5)--(3) (1)--(2) (1)--(3) (1)--(4) (2)--(4)}\hfill
+\five{\fill[tri] (1)--(2)--(3)--cycle;}{(5)--(4) (1)--(2) (1)--(3) (1)--(4) (2)--(3)}
+\caption{The six networks with degrees $(3,2,2,2,1)$. The last one is the toy network. Three of the six have a triangle (shaded).}
+\label{fig:ch01-six}
+\end{figure}
+
+\subsection*{In a single sample the degrees are not right}
+Soft constraints hold for the average over the ensemble. They do not hold for one network drawn from it. In the UBCM of the karate club, the degree of node 34 has mean 17 and standard deviation \val{ch01:soft-hub-sd}. Node 12, with one friend in the data, has no link at all in a fraction \val{ch01:soft-leaf-alone} of the samples. On average, only \val{ch01:soft-equal} of the 34 nodes have exactly their observed degree (\cref{fig:ch01-hardsoft}, left). None of the \val{ch01:samples} samples had all degrees right.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.44\textwidth,height=0.42\textwidth,xlabel={observed degree},ylabel={degree in one sample},xmin=0,xmax=20,ymin=-0.7,ymax=20]
+\addplot[domain=0:20,samples=2,black!50,dashed] {x};
+\addplot[only marks,mark=*,mark options={draw=main,fill=main!45},visualization depends on={\thisrow{size}\as\marksize},
+  scatter,scatter/use mapped color={draw=main,fill=main!45},scatter/@pre marker code/.append style={/tikz/mark size=\marksize}]
+  table[x=observed,y=sampled]{generated/ch01-degrees.dat};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[histogram,width=0.50\textwidth,height=0.42\textwidth,xlabel={number of triangles $T$},ylabel={fraction of networks},xmin=20,xmax=100,ymax=0.21,
+  xtick={20,40,60,80,100},legend style={at={(1,1)},anchor=north east,legend cell align=left}]
+\addplot[fill=black!22,draw=white] table[x=x,y=hard]{generated/ch01-hardsoft.dat};\addlegendentry{hard constraints}
+\addplot[const plot,main,line width=1pt,fill=none] table[x=x,y=soft]{generated/ch01-hardsoft.dat};\addlegendentry{soft constraints}
+\draw[alert,dashed,line width=1pt] (axis cs:45,0) -- (axis cs:45,0.19);
+\end{axis}
+\end{tikzpicture}
+\caption{Left: the degrees of the 34 nodes in one sample of the UBCM against the observed degrees. A larger circle stands for more nodes. The points scatter around the diagonal. Right: number of triangles in networks with exactly the degrees of the karate club (grey) and with these degrees on average (outline). The dashed line is the observed number.}
+\label{fig:ch01-hardsoft}
+\end{figure}
+
+These fluctuations have consequences for other metrics. The number of wedges is a function of the degrees, so with hard constraints it is always 528. With soft constraints,
+\begin{equation}\label{eq:ch01-wedges-soft}
+\avg V=\tfrac12\sum_i\left(\avg{k_i^2}-\avg{k_i}\right)=\tfrac12\sum_i\left(\obs{k}_i{}^2-\obs{k}_i\right)+\tfrac12\sum_i\Var[k_i]
+=528+\val{ch01:soft-wedges-extra}=\val{ch01:soft-wedges}.
+\end{equation}
+We used $\avg{k_i^2}=\avg{k_i}^2+\Var[k_i]$. The average number of wedges is larger than the observed number, although all average degrees are equal to the observed degrees. This is not an error. It is a property of the average of a square, and it returns in \cref{ch:variance}.
+
+\subsection*{Sampling with hard constraints: switching}
+How can we draw a random network with exactly the observed degrees? A common method starts from the observed network and changes it step by step. In each step, choose two links at random. Call the ends of the first link $i$ and $j$ and the ends of the second link $u$ and $v$, where it is also decided at random which end gets which name. Propose to replace $i$--$j$ and $u$--$v$ by $i$--$v$ and $u$--$j$. (Four ends can be reconnected in two ways, and the random names give both ways the same probability. A program that always puts the smaller number first gives wrong frequencies.) All four degrees stay the same. If the new links would connect a node with itself, or would already exist, reject the proposal. In an undirected network, every network with these degrees can be reached in this way, and after many steps the network no longer depends on the starting point. (With given out- and in-degrees, switches alone are not always enough: no switch leads from the cycle $1\to2\to3\to1$ to the cycle $1\to3\to2\to1$.) This procedure is called \emph{switching} or degree-preserving \emph{rewiring}. It was used in the first studies of network motifs \cite{milo2002network}.
+
+With this method the karate club has $\val{ch01:hard-triangles}\pm\val{ch01:hard-triangles-sd}$ triangles, against $\val{ch01:soft-triangles}\pm\val{ch01:soft-triangles-sd}$ with soft constraints (\cref{fig:ch01-hardsoft}, right). The observed 45 is not surprising in either case, but the two ensembles are different. Canonical ensembles have larger fluctuations, because the degrees fluctuate as well. For constraints on every node, this difference does not disappear when the network becomes larger \cite{squartini2015unbiased}.
+
+\begin{pitfall}[two mistakes with rewiring]
+\emph{Rejected proposals count.} If a proposal is rejected, the chain stays at the current network for one more step, and that step must be counted. If you count successful switches only, networks from which many switches are possible appear too often. For the degrees $(2,2,2,1,1)$ this changes the average number of triangles from $\frac17$ to $\frac15$ (\cref{ex:ch01-seven}).
+
+\emph{The models of this text are not rewiring.} The documentation of an earlier version of the package described the UBCM as random rewiring with fixed degrees. That is the microcanonical ensemble. The models of this package have soft constraints, and you have seen that the two give different numbers.
+\end{pitfall}
+
+\subsection*{Which one to use?}
+\Cref{tab:ch01-micro} compares both approaches. For the rest of this text we use soft constraints. The main reason is that they lead to models with independent pairs of nodes. Expected values, standard deviations and probabilities can then be computed with formulas, for networks of any size. A second reason is that observed degrees are often measured with errors, or would be slightly different in another year. Then there is no reason to insist that every random network has exactly these degrees.
+
+\begin{table}[ht]
+\centering\small
+\caption{Hard and soft constraints on the degrees.}
+\label{tab:ch01-micro}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.35\textwidth}>{\raggedright\arraybackslash}p{0.35\textwidth}@{}}
+\toprule
+ & Hard (microcanonical) & Soft (canonical) \\ \midrule
+Networks & only those with exactly the observed degrees & all networks \\
+Degrees in a sample & equal to the observed ones & fluctuate around the observed ones \\
+Pairs of nodes & dependent: a link here excludes a link there & independent \\
+Sampling & chain of switches; successive networks are similar, so many steps are needed between samples & each pair separately; samples are independent \\
+Mean and variance of a metric & usually only from samples & often with a formula \\
+Good for & small networks, degrees that are fixed by design & large networks, noisy data, many tests \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{injulia}[samples from a null model]
+\begin{jl}
+using MaxEntropyGraphs, Graphs, Statistics
+using MaxEntropyGraphs: triangles
+G = smallgraph(:karate)
+m = UBCM(G)                      # null model: these degrees, on average
+solve_model!(m)                  # find the link probabilities
+S = rand(m, 1000)                # 1000 random networks
+
+degree(S[1], 34)                 # degree of node 34 in the first one: not always 17
+mean(degree(g, 34) for g in S)   # close to 17
+mean(triangles(g) for g in S)    # close to the exact value of the next line
+metric_mean(m, triangles)
+\end{jl}
+\end{injulia}
+
+\section{Measuring the distance: the z-score}\label{sec:ch01-zscore}
+We compared an observed value with a mean and a standard deviation. The \emph{z-score} combines the three numbers:
+\begin{equation}\label{eq:ch01-zscore}
+z[X]=\frac{\obs X-\avg X}{\sigma[X]},\qquad \sigma[X]=\sqrt{\Var[X]}.
+\end{equation}
+It says how many standard deviations the observed value lies above ($z>0$) or below ($z<0$) the expected value. If $X$ has approximately a normal distribution in the ensemble, $|z|>2$ occurs in about 5\,\% of the networks, and $|z|>3$ in about 0.3\,\%. Many metrics are not normally distributed. \Cref{ch:significance} discusses when a z-score is reliable, and what to do otherwise. For now we use it as a distance.
+
+\begin{example}[Three metrics, two null models]\label{ex:ch01-z}
+\Cref{tab:ch01-z} compares the karate club with both null models. The values for the clustering coefficients come from \val{ch01:samples} samples.
+\begin{table}[ht]
+\centering\small
+\caption{Metrics of the karate club: observed value, mean $\pm$ standard deviation in the null model, and z-score.}
+\label{tab:ch01-z}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{same $L$ (ER)} & & \multicolumn{2}{c}{same degrees (UBCM)} \\ \cmidrule{3-4}\cmidrule{6-7}
+Metric & Observed & Model & $z$ & & Model & $z$ \\ \midrule
+Triangles $T$ & 45 & $\val{ch01:er-triangles}\pm\val{ch01:er-triangles-sd}$ & \val{ch01:er-triangles-z} & & $\val{ch01:soft-triangles}\pm\val{ch01:soft-triangles-sd}$ & \val{ch01:soft-triangles-z} \\
+Global clustering $c_\triangle$ & \val{ch01:karate-global} & $\val{ch01:er-global}\pm\val{ch01:er-global-sd}$ & \val{ch01:er-global-z} & & $\val{ch01:soft-global}\pm\val{ch01:soft-global-sd}$ & \val{ch01:soft-global-z} \\
+Average clustering $\bar c$ & \val{ch01:karate-average} & $\val{ch01:er-average}\pm\val{ch01:er-average-sd}$ & \val{ch01:er-average-z} & & $\val{ch01:soft-average}\pm\val{ch01:soft-average-sd}$ & \val{ch01:soft-average-z} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Compared with the ER model, all three metrics are surprising. With the degrees as constraints, the number of triangles and the global clustering coefficient are as expected. The average clustering coefficient is not as expected: it remains more than three standard deviations above the mean. The two results do not contradict each other. The degrees account for \emph{how many} triangles there are. They do not account for \emph{where} they are. In the karate club, many triangles lie around members with few friends: of the \val{ch01:karate-two} members with two friends, \val{ch01:karate-two-closed} have two friends who know each other. These members have $c_i=1$ and count as much in $\bar c$ as the members with many friends. The preface asked whether a clustering coefficient of 0.57 is high. For a network with these degrees, it is.
+\end{example}
+
+\section{What a null model says, and what it does not say}\label{sec:ch01-meaning}
+A null model is a reference. It is not a description of how the network came into being. We finish with five points that protect against common misreadings.
+
+\begin{enumerate}
+\item \emph{``Not surprising'' does not mean ``caused by the degrees''.} The number of triangles in the karate club agrees with what the degrees imply. It is still possible that members became friends because they had a common friend, and that this process produced both the triangles and the degrees. The result says that the triangles are no \emph{additional} evidence once the degrees are known.
+\item \emph{``Surprising'' does not name the cause.} A large z-score says that the constraints together with randomness are not enough. It does not say which mechanism is missing.
+\item \emph{The constraints are a scientific choice.} Preserve what you want to take for granted: known facts, or properties that are not the subject of your question. If you preserve more, fewer properties will usually be surprising. A single property can also become more surprising: in the ER model it is as expected that nodes 1 and 34 of the karate club are not linked, but it is unexpected once their large degrees are preserved. If you preserve everything, only the observed network remains and nothing can be surprising.
+\item \emph{A z-score is not the size of an effect.} In a large network, a deviation of a few per cent can have a large z-score. Report the observed and the expected value together with $z$.
+\item \emph{A metric only sees what it measures.} \Cref{ex:ch01-z} had two clustering coefficients with different conclusions. Choose the metric because it answers your question, before you see its z-score.
+\end{enumerate}
+
+\begin{keypoints}
+\begin{itemize}
+  \item An observed value can only be judged against an ensemble: a set of networks with probabilities.
+  \item A null model preserves chosen properties of the observed network, the constraints, and is random otherwise.
+  \item The Erdős-Rényi model preserves the number of links. Real networks have very unequal degrees, and unequal degrees alone create triangles. The degrees are therefore the usual starting point for constraints.
+  \item Hard constraints hold in every network of the ensemble, soft constraints hold on average. This text uses soft constraints, because for constraints such as the degrees the pairs of nodes are then independent. Single samples do not have the observed degrees.
+  \item The z-score is the distance between the observed and the expected value, in standard deviations. Its value depends on the null model and on the exact definition of the metric.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+\begin{exercise}\label{ex:ch01-metrics}
+A network has five nodes and the links 1--2, 1--3, 2--3, 2--4, 3--4 and 3--5. Compute by hand the degrees, $V$, $T$, $c_\triangle$, $\bar c$, and the ANND of nodes 1, 3 and 5. How many squares does the network have, with and without the condition that the diagonals are absent?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch01-motif-exercise}
+A directed network has four nodes and the links $1\to2$, $2\to3$, $3\to1$, $3\to4$ and $4\to3$. Compute its reciprocity. List the motif of each set of three nodes, and give the counts of \cref{eq:ch01-motifs}.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch01-friends}
+Show that $\sum_ik_i\,\mathrm{ANND}_i=\sum_ik_i^2$ in an undirected network without isolated nodes. Choose a link at random and then one of its two ends at random. What is the expected degree of the node that you find? Compute it for the karate club from $V=528$ and $L=78$, and compare with the mean degree. Why is it wrong to conclude from ``my friends have more friends than I have'' that a network is assortative?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch01-er-links}
+In the ER model of the karate club, what is the distribution of the number of links $L$? Compute its standard deviation and the probability that a sample has exactly 78 links. Show that all networks with 78 links have the same probability, so that the ER model \emph{given} $L=78$ is the microcanonical ensemble with the number of links as a hard constraint.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch01-ex-hubs}
+Verify the numbers of \cref{ex:ch01-hubs}. For the network with four active nodes, split the sum for $\avg T$ into triangles with 3, 2, 1 and 0 active nodes. Which kind contributes most?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch01-seven}
+\begin{enumerate}[label=(\alph*)]
+  \item List all networks with five nodes and degrees $(2,2,2,1,1)$. Show that there are seven. What is the average number of triangles if all have the same probability?
+  \item For each network, count to how many other networks a valid switch leads.
+  \item A chain that only counts successful switches visits a network with a frequency proportional to that number. Show that the average number of triangles then becomes $\frac15$.
+  \item Why does the problem disappear if a rejected proposal counts as a step?
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}\label{ex:ch01-referee}
+A paper reports: ``The karate club has 45 triangles, whereas a configuration model predicts \val{ch01:soft-triangles} ($z=\val{ch01:soft-triangles-z}$). We conclude that friendship in the club has no tendency towards closed triangles, and that the large number of friends of the two leaders causes the clustering.'' Give three objections, and write a better conclusion in two sentences.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch01-julia}
+Draw 1000 networks from the UBCM of the karate club with the code of this chapter. (a) Compute the mean and the standard deviation of the degree of node 34. (b) In which fraction of the samples does node 12 have no link? (c) Compute the mean number of wedges, compare it with the observed 528, and explain the difference with \cref{eq:ch01-wedges-soft}. Is the difference caused by the limited number of samples?
+\end{exercise}

@@ -1,0 +1,562 @@
+\chapter{Solving the equations}\label{ch:solving}
+
+\begin{goals}
+\begin{itemize}
+  \item write down the derivatives of the log-likelihood of any model in this text, and say what they mean;
+  \item reduce the number of equations by grouping nodes, and say when this is allowed;
+  \item carry out a step of Newton's method and of the fixed-point recipe, and predict when the recipe is slow or fails;
+  \item count the parameters that the data cannot determine, and say which results do not depend on them;
+  \item recognise a network for which the parameters have no finite value;
+  \item judge a solution by its constraint residual, and not by the message of the solver.
+\end{itemize}
+\end{goals}
+
+We fit the DECM to the grooming network of 16 rhesus macaques, three times, with three different methods. Each method reports success. Their expected weights $\avg{w_{ij}}$ are equal: the largest difference is \val{ch07:rhesus-dW}, while the weights go up to \val{ch07:rhesus-maxW}. But look at the parameter $\beta^{\mathrm{out}}_4$ of monkey 4. The three methods return \val{ch07:rhesus-beta4-BFGS}, \val{ch07:rhesus-beta4-Newton} and \val{ch07:rhesus-beta4-fixedpoint}. Which one is right?
+
+None of them, and nothing is wrong. At the end of this chapter you can explain this in two sentences. You can also tell this harmless difference from a wrong solution that is reported as a success, which happens too.
+
+\Cref{ch:binary,ch:bipartite,ch:integer-weights,ch:continuous-weights} ended with systems of equations, one for each constraint. For the karate club, the UBCM has 34 equations with 34 unknowns. There is no formula for the solution. The Chung-Lu formula of \cref{sec:chung-lu} gives a first guess, but not more than that: with this guess, the member with 17 friends has an expected degree of \val{ch07:karate-guess-hub}. This chapter explains how a computer finds the solution, and what can go wrong.
+
+\section{The equations and their derivatives}\label{sec:ch07-equations}
+
+Let $C_1,\dots,C_m$ be the constraints of a model and $\theta_1,\dots,\theta_m$ their parameters. For the DECM, for example, $m=4N$. By \cref{th:likelihood}, the derivative of the log-likelihood is the expected minus the observed value of the constraint:
+\begin{equation}\label{eq:ch07-gradient}
+  \frac{\partial\Lik}{\partial\theta_a}=\avg{C_a}-\obs{C}_a.
+\end{equation}
+At the maximum all derivatives are zero, and these are the equations of the model. In the UBCM they are $\obs{k}_i=\sum_{j\neq i}p_{ij}$ with $p_{ij}=1/(1+e^{\theta_i+\theta_j})$. The matrix of second derivatives is called the \emph{Hessian}. By \cref{prop:cumulants} it is minus the covariance matrix of the constraints. We call this covariance matrix $\Sigma$:
+\begin{equation}\label{eq:ch07-hessian}
+  \frac{\partial^2\Lik}{\partial\theta_a\,\partial\theta_b}
+  =\frac{\partial\avg{C_a}}{\partial\theta_b}=-\Sigma_{ab},
+  \qquad \Sigma_{ab}=\Cov[C_a,C_b].
+\end{equation}
+In the UBCM, the degrees of two nodes $i$ and $j$ have one random variable in common, the link $a_{ij}$. Therefore
+\begin{equation}\label{eq:ch07-V-ubcm}
+  \Sigma_{ij}=p_{ij}(1-p_{ij})\quad(i\neq j),\qquad \Sigma_{ii}=\sum_{j\neq i}p_{ij}(1-p_{ij}).
+\end{equation}
+Three facts follow, and the rest of the chapter uses all of them.
+\begin{itemize}
+  \item \emph{There are no false summits.} For every vector $v$ we have $v^{\mathsf T} \Sigma v=\Var\bigl[\sum_a v_aC_a\bigr]\ge0$. So $\Lik$ is a concave function, and every local maximum is a global one. The starting point can change how long a method takes, but not which model it finds.
+  \item \emph{A solution is easy to check.} To maximise $\Lik$, to make its derivatives zero, and to reproduce the constraints are the same task. We can compare $\avg{C_a}$ with $\obs{C}_a$ without knowing how the parameters were found.
+  \item \emph{$\Sigma$ predicts the effect of a change.} If $\theta_b$ increases by a small amount $\delta$, then $\avg{C_a}$ decreases by about $\Sigma_{ab}\,\delta$.
+\end{itemize}
+
+\begin{remark}
+In the models with two steps (CReM, DCReM, CRWCM), $\Lik$ is averaged over the topology (\cref{sec:conditional-likelihood}). \Cref{eq:ch07-gradient} still holds. The Hessian is minus the covariance matrix of the strengths for a \emph{given} topology, averaged over the topologies. In the CReM its elements are $-f_{ij}/(\theta_i+\theta_j)^2$ for $i\neq j$. It has the same properties as $\Sigma$, so the conclusions of this chapter hold for these models too.
+\end{remark}
+
+\section{Fewer equations: classes of nodes}\label{sec:reduction}
+
+Eleven members of the karate club have two friends. The UBCM knows nothing about them except this degree. We expect that it treats them in the same way.
+
+\begin{proposition}[Equal constraints, equal parameters]\label{prop:ch07-classes}
+Suppose that $\ln Z$ does not change if we exchange the parameters of two nodes, and that $\Lik$ has a maximum. If the observed constraints of the nodes $i$ and $j$ are equal, then there is a maximum in which their parameters are equal. If the maximum is unique, it has this property.
+\end{proposition}
+\begin{proof}
+Let $\hat\theta$ be a maximum, and let $\hat\theta'$ be the same vector with the parameters of $i$ and $j$ exchanged. The log-likelihood is $-\sum_a\theta_a\obs{C}_a-\ln Z(\theta)$. The exchange does not change the sum, because the observed constraints of $i$ and $j$ are equal, and it does not change $\ln Z$ by assumption. So $\hat\theta'$ is a maximum as well. $\Lik$ is concave, so the average $\frac12(\hat\theta+\hat\theta')$ is also a maximum, and in this average $i$ and $j$ have equal parameters. If there is only one maximum, then $\hat\theta=\hat\theta'$. The same argument works for all nodes at once: take the average of $\hat\theta$ over all permutations that only move nodes with equal constraints. It is a maximum in which all nodes with equal constraints have equal parameters.
+\end{proof}
+
+The first assumption holds for all models in which every pair of nodes has a term of the same form in $\ln Z$. It does not hold for the weights of the CReM if two nodes have the same strength but a different degree, because their link probabilities $f_{ij}$ are different. Such nodes must agree in strength \emph{and} degree.
+
+We call a group of nodes with equal observed constraints a \emph{class}. Let class $c$ have $n_c$ nodes. A node of class $c$ can be linked to all $n_d$ nodes of another class $d$, but only to $n_c-1$ nodes of its own class, because it is not linked to itself. With $\delta_{cd}=1$ if $c=d$ and $0$ otherwise, the equations of the UBCM become
+\begin{equation}\label{eq:ch07-reduced}
+  \obs{k}_c=\sum_{d}(n_d-\delta_{cd})\,p_{cd},\qquad
+  p_{cd}=\frac{1}{1+e^{\theta_c+\theta_d}},
+\end{equation}
+with one equation for each class. The number of classes $U$ can be much smaller than the number of nodes. For the UBCM without isolated nodes there is a simple bound. The $U$ different degrees are at least $1,2,\dots,U$, and together they cannot exceed the sum of all degrees, $2L$. So $\frac12U(U+1)\le2L$, which gives $U<2\sqrt L$. A network with a million links has fewer than 2000 classes, however many nodes it has.
+
+With more constraints per node, two nodes agree less often. \Cref{tab:ch07-classes} shows the effect. In the UECM and the DECM the strengths are constraints, and in most weighted networks nearly every node is a class of its own.
+
+\begin{table}[ht]
+\centering\small
+\caption{Number of parameters with one set per node and with one set per class.}\label{tab:ch07-classes}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Network & Model & per node & per class \\ \midrule
+karate club & UBCM & \val{ch07:full-karate} & \val{ch07:reduced-karate} \\
+corporate club & BiCM & \val{ch07:full-club} & \val{ch07:reduced-club} \\
+Chesapeake Bay food web & DBCM & \val{ch07:full-food-dbcm} & \val{ch07:reduced-food-dbcm} \\
+Chesapeake Bay food web & RBCM & \val{ch07:full-food-rbcm} & \val{ch07:reduced-food-rbcm} \\
+rhesus macaques, directed & DBCM & \val{ch07:full-rhesus-dbcm} & \val{ch07:reduced-rhesus-dbcm} \\
+rhesus macaques, undirected weights & UECM & \val{ch07:full-rhesus-uecm} & \val{ch07:reduced-rhesus-uecm} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{example}[Two equations instead of five]\label{ex:ch07-path}
+A path of five nodes has two nodes with degree 1 and three with degree 2. We use the degree as the name of the class. The two equations are
+\[
+  1=p_{11}+3p_{12},\qquad 2=2p_{12}+2p_{22}.
+\]
+\Cref{ex:ch03-path} solves them exactly. With $u=1+\sqrt[3]{2}$ the parameters are $\theta_{(1)}=\frac32\ln u=\val{ch07:path-1}$ and $\theta_{(2)}=-\frac12\ln u=\val{ch07:path-2}$. Such a formula is an exception. We use this network below to compare the methods with the exact answer.
+\end{example}
+
+\section{Newton's method and its relatives}\label{sec:ch07-newton}
+
+Suppose that the current parameters are $\theta$. Let $r_a=\avg{C_a}-\obs{C}_a$ be the \emph{residuals}: positive if the model has too much of something. If we change the parameters by $\Delta$, the expected constraints change by about $-\Sigma\Delta$ (\cref{eq:ch07-hessian}). We want this change to remove the residuals:
+\begin{equation}\label{eq:ch07-newton}
+  \Sigma\Delta=r,\qquad \theta^{\mathrm{new}}=\theta+\Delta .
+\end{equation}
+This is \emph{Newton's method}. With a single constraint it reads $\Delta=r/\Var[C]$: divide the excess by the amount that one unit of $\theta$ removes. The method is repeated, because $\Sigma$ itself changes with $\theta$.
+
+\begin{example}[One step by hand]\label{ex:ch07-newton}
+We continue with the path of five nodes and start from the Chung-Lu guess $x_i=\obs{k}_i/\sqrt{2L}$ with $2L=8$. The parameters are $\theta_{(1)}=\val{ch07:path-guess-1}$ and $\theta_{(2)}=\val{ch07:path-guess-2}$. The products $x_ix_j$ are $\frac18$, $\frac28$ and $\frac48$, so
+\[
+  p_{11}=\tfrac19,\quad p_{12}=\tfrac15,\quad p_{22}=\tfrac13,\qquad
+  \avg{k_{(1)}}=\tfrac19+\tfrac35=\tfrac{32}{45},\quad
+  \avg{k_{(2)}}=\tfrac25+\tfrac23=\tfrac{16}{15}.
+\]
+The residuals are $-13/45=-0.289$ and $-14/15=-0.933$: too few links everywhere. A pair of nodes contributes $v=p(1-p)$, which gives $v_{11}=8/81$, $v_{12}=4/25$ and $v_{22}=2/9$. If $\theta_{(1)}$ increases, both ends of a pair in class 1 change, so $v_{11}$ counts twice in the first element:
+\[
+  \begin{pmatrix}2v_{11}+3v_{12}&3v_{12}\\[2pt]2v_{12}&2v_{12}+2\cdot2v_{22}\end{pmatrix}
+  \begin{pmatrix}\Delta_{(1)}\\[2pt]\Delta_{(2)}\end{pmatrix}
+  =\begin{pmatrix}\val{ch07:path-slope-11}&0.48\\[2pt]0.32&\val{ch07:path-slope-22}\end{pmatrix}
+  \begin{pmatrix}\Delta_{(1)}\\[2pt]\Delta_{(2)}\end{pmatrix}
+  =\begin{pmatrix}-0.289\\[2pt]-0.933\end{pmatrix}.
+\]
+The solution of this system leads to $\theta_{(1)}=\val{ch07:path-newton-1}$ and $\theta_{(2)}=\val{ch07:path-newton-2}$. The exact values are $\val{ch07:path-1}$ and $\val{ch07:path-2}$. One step has reduced the largest error to \val{ch07:path-newton1-err}, and a second step reduces it to $\val{ch07:path-newton2-err}$.
+\end{example}
+
+Close to the solution, the error after a step is proportional to the square of the error before it. The number of correct digits roughly doubles in each step. Far from the solution the step can be much too long. Programs then try half the step, a quarter, and so on, until the likelihood increases enough. This is called a \emph{line search}. It always succeeds if $\Sigma$ has an inverse, because $\Lik$ is concave and the step points uphill \cite{boyd2004convex}.
+
+The disadvantage of Newton's method is its cost. The matrix $\Sigma$ has $m^2$ elements, and solving \cref{eq:ch07-newton} takes a time proportional to $m^3$. \emph{Quasi-Newton methods} avoid the second derivatives. They observe how the residuals change from step to step, and build an approximation of $\Sigma^{-1}$ from these changes. The method BFGS stores this approximation as a full matrix. The method L-BFGS keeps only the last few changes, so it needs little memory but usually more steps.
+
+\section{The fixed-point recipe}\label{sec:fixed-point}
+
+\subsection{Correct every parameter by its own error}
+There is a method for binary networks that needs no matrix at all. In the UBCM the expected degree is
+\[
+  \avg{k_i}=x_i\sum_{j\neq i}\frac{x_j}{1+x_ix_j}.
+\]
+We pretend that the sum is a known number. Then the equation $\avg{k_i}=\obs{k}_i$ is solved by $x_i^{\mathrm{new}}=\obs{k}_i\big/\sum_{j\neq i}\frac{x_j}{1+x_ix_j}$. The sum does depend on the parameters, so we compute it again with the new values, and repeat. The sum is equal to $\avg{k_i}/x_i$, which gives the recipe a simple form:
+\begin{equation}\label{eq:ch07-recipe}
+  x_i^{\mathrm{new}}=x_i\,\frac{\obs{k}_i}{\avg{k_i}},
+  \qquad\text{or}\qquad
+  \theta_i^{\mathrm{new}}=\theta_i+\ln\frac{\avg{k_i}}{\obs{k}_i}.
+\end{equation}
+If a node has 20\,\% too many expected links, divide its $x_i$ by 1.2. Parameters that solve the equations are not changed by the recipe: they are a \emph{fixed point}. The recipe has the same form for each parameter of the DBCM and the BiCM \cite{vallarano2021fast}, and of the RBCM.
+
+\begin{example}[The same network, the other method]
+For the path of five nodes and the same guess, one application of the recipe gives $\theta_{(1)}=\val{ch07:path-guess-1}+\ln\frac{32}{45}=\val{ch07:path-recipe-1}$ and $\theta_{(2)}=\val{ch07:path-guess-2}+\ln\frac{8}{15}=\val{ch07:path-recipe-2}$. The first parameter moves \emph{away} from its exact value \val{ch07:path-1}. The nodes with degree 1 have too few links, so the recipe increases their $x$. It does not know that the nodes with degree 2 increase their $x$ at the same time.
+\end{example}
+
+\subsection{Why it converges, and how fast}
+Let $\hat\theta$ be the solution and $e=\theta-\hat\theta$ a small error. By \cref{eq:ch07-hessian}, $\avg{k_i}-\obs{k}_i\approx-(\Sigma e)_i$. For small errors $\ln(\avg{k_i}/\obs{k}_i)\approx(\avg{k_i}-\obs{k}_i)/\obs{k}_i$. So the error after one iteration is
+\begin{equation}\label{eq:ch07-recipe-linear}
+  e^{\mathrm{new}}\approx\left(I-D^{-1}\Sigma\right)e,\qquad D=\text{the diagonal matrix with the observed degrees}.
+\end{equation}
+Compare this with \cref{eq:ch07-newton}. Newton's method uses $\Delta=\Sigma^{-1}r$. The recipe uses $\Delta\approx D^{-1}r$. It is Newton's method in which the matrix $\Sigma$ is replaced by a diagonal matrix of degrees. This is a rough replacement. Is it good enough? In each iteration the error is multiplied by the same matrix. All errors shrink to zero if every eigenvalue of this matrix lies strictly between $-1$ and $1$. The eigenvalue farthest from zero determines how fast.
+
+\begin{theorem}[Convergence of the recipe]\label{th:ch07-recipe}
+Let $\hat\theta$ be a finite solution of the UBCM with $N\ge3$ nodes. All eigenvalues of $I-D^{-1}\Sigma$ at $\hat\theta$ lie strictly between $-1$ and $1$. So the recipe converges to $\hat\theta$ if it starts close enough. In the long run each iteration reduces the size of the error by about the factor $\rho$, the largest absolute value of these eigenvalues.
+\end{theorem}
+\begin{proof}
+The matrix $D^{-1}\Sigma$ has the same eigenvalues as the symmetric matrix $D^{-1/2}\Sigma D^{-1/2}$. These are the values between the minimum and the maximum of $v^{\mathsf T} \Sigma v/v^{\mathsf T} Dv$ over all $v\neq0$. With \cref{eq:ch07-V-ubcm} and the inequality $(v_i+v_j)^2\le2v_i^2+2v_j^2$,
+\[
+  v^{\mathsf T} \Sigma v=\sum_{i<j}p_{ij}(1-p_{ij})(v_i+v_j)^2
+  \le2\sum_i v_i^2\sum_{j\neq i}p_{ij}(1-p_{ij})
+  <2\sum_iv_i^2\,\obs{k}_i=2\,v^{\mathsf T} Dv.
+\]
+The last step uses $1-p_{ij}<1$ and $\sum_{j\neq i}p_{ij}=\obs{k}_i$. In the other direction, $v^{\mathsf T} \Sigma v=0$ requires $v_i+v_j=0$ for all pairs, because $0<p_{ij}<1$. With three or more nodes this is only possible for $v=0$. So the eigenvalues of $D^{-1}\Sigma$ lie strictly between 0 and 2, and those of $I-D^{-1}\Sigma$ between $-1$ and $1$.
+\end{proof}
+
+For the DBCM and the BiCM the same argument gives the same limits, with one exception: they have an eigenvalue equal to 1, which \cref{sec:gauge} explains. The RBCM has this eigenvalue as well, and in this model the limit $-1$ can also be reached. The contribution of a dyad to $v^{\mathsf T} \Sigma v$ is now the variance of a variable $Y$ with a different value in each state of the dyad, and the last step of the proof becomes $\Var[Y]\le\avg{Y^2}$. The two sides are equal if $\avg{Y}=0$. This is possible for all dyads at the same time, for example if all nodes have the same three degrees, with one-way and reciprocated links both present. The recipe then jumps between two points and does not converge. Half steps repair this (\cref{prop:ch07-half}).
+
+The theorem says that the recipe converges, not that it is fast. A network in which all nodes have the same degree shows the two slow cases. Let all probabilities be $p$ and let all parameters have the same error. Then the eigenvalue is $2p-1$ (\cref{ex:ch07-damping}).
+\begin{itemize}
+  \item \emph{Sparse networks, $p$ close to 0: the eigenvalue is close to $-1$.} If there are too many links, both ends of every pair divide their $x$ by the full excess. The product $x_ix_j$ is corrected twice, and there are too few links. The iterations jump from one side of the solution to the other.
+  \item \emph{Dense networks, $p$ close to 1: the eigenvalue is close to $1$.} A pair with a probability close to 1 hardly reacts to a change of the parameters. The recipe expects a proportional reaction, so its steps are too small.
+\end{itemize}
+In the karate club the eigenvalues range from \val{ch07:karate-eig-min} to \val{ch07:karate-eig-max}. In an artificial network with 1000 nodes, \val{ch07:sparse-links} links and some hubs, they range from \val{ch07:sparse-eig-min} to \val{ch07:sparse-eig-max}, and the recipe needs about \val{ch07:sparse-digit} iterations for each correct digit (\cref{fig:ch07-convergence}). The eigenvalue $2p-1$ belongs to equal errors. If the errors add up to zero, the eigenvalue is $1-(1-p)\frac{N-2}{N-1}$, which is about $p$. In a dense network this is even closer to 1. In a random network with 100 nodes in which 90\,\% of the links are present, the largest eigenvalue is \val{ch07:dense-eig-max}: about the average link probability of the node with the most links.
+
+\begin{figure}[ht]
+\centering
+\pgfplotsset{convergence/.style={scale only axis,width=0.37\textwidth,height=0.29\textwidth,xmin=0,xmax=60,ymin=1e-10,ymax=1,
+  xlabel={iteration},title style={font=\small},ytick={1,1e-2,1e-4,1e-6,1e-8,1e-10}}}
+\begin{tikzpicture}[baseline]
+\begin{axis}[ymode=log,convergence,title={karate club},ylabel={largest relative residual}]
+\addplot[main,very thick] table[x=t,y=r]{generated/ch07-karate-plain.dat};
+\addplot[gray,thick,densely dashed] table[x=t,y=r]{generated/ch07-karate-damped.dat};
+\addplot[alert,thick,mark=*,mark size=1.3pt] table[x=t,y=r]{generated/ch07-karate-anderson.dat};
+\addplot[black,thick,mark=square,mark size=1.8pt] table[x=t,y=r]{generated/ch07-karate-newton.dat};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}[baseline]
+\begin{axis}[ymode=log,convergence,title={sparse network with hubs},legend style={at={(1,0.66)},anchor=north east},legend cell align=left]
+\addplot[main,very thick] table[x=t,y=r]{generated/ch07-sparse-plain.dat};
+\addplot[gray,thick,densely dashed] table[x=t,y=r]{generated/ch07-sparse-damped.dat};
+\addplot[alert,thick,mark=*,mark size=1.3pt] table[x=t,y=r]{generated/ch07-sparse-anderson.dat};
+\addplot[black,thick,mark=square,mark size=1.8pt] table[x=t,y=r]{generated/ch07-sparse-newton.dat};
+\legend{recipe,half steps,Anderson,Newton}
+\end{axis}
+\end{tikzpicture}
+\caption{Convergence of four methods for the UBCM, all from the Chung-Lu guess. A straight line means that every iteration multiplies the residual by the same factor. The recipe is slow in the sparse network, where half steps help. In the karate club half steps are worse. Anderson acceleration is fast in both.}\label{fig:ch07-convergence}
+\end{figure}
+
+\subsection{Acceleration}
+The oscillation in sparse networks suggests to take \emph{half steps}: use the average of the old and the new parameters. An eigenvalue $\lambda$ then becomes $\frac12(1+\lambda)$. This turns $\val{ch07:sparse-eig-min}$ into $\val{ch07:sparse-eig-half}$, but also $\val{ch07:karate-eig-max}$ into $\val{ch07:karate-eig-half}$. It helps one network and harms the other. But half steps have a property that the full recipe does not have.
+
+\begin{proposition}[half steps never go down]\label{prop:ch07-half}
+In the UBCM, the half step $\theta_i^{\mathrm{new}}=\theta_i+\frac12\ln(\avg{k_i}/\obs{k}_i)$ never decreases the log-likelihood, from any starting point. The likelihood stays the same only at the solution.
+\end{proposition}
+\begin{proof}
+Let $\theta$ be the current point, with $x_i=e^{-\theta_i}$, probabilities $p_{ij}$ and expected degrees $\avg{k_i}$. Let $\theta'$ be another point, with $x_i'=e^{-\theta_i'}$ and $\Delta_i=\theta_i'-\theta_i$. Two inequalities separate the parameters. The logarithm lies below its tangent, $\ln(1+u')\le\ln(1+u)+(u'-u)/(1+u)$. And $ab\le\frac12(a^2+b^2)$, with $a=x_i'/x_i$ and $b=x_j'/x_j$. For $u=x_ix_j$ we have $u/(1+u)=p_{ij}$, so together they give
+\[
+  \ln(1+x_i'x_j')\le\ln(1+x_ix_j)+p_{ij}\left(\tfrac12e^{-2\Delta_i}+\tfrac12e^{-2\Delta_j}-1\right).
+\]
+Sum over all pairs:
+\[
+  \Lik(\theta')\ge\Lik(\theta)-\sum_i\left[\obs{k}_i\Delta_i+\tfrac12\avg{k_i}\left(e^{-2\Delta_i}-1\right)\right].
+\]
+The right-hand side is a sum of functions of one variable. It is largest if $\obs{k}_i=\avg{k_i}e^{-2\Delta_i}$, which is the half step. For $\Delta=0$ it is equal to $\Lik(\theta)$, so its maximum is at least $\Lik(\theta)$, and larger if the half step moves at all.
+\end{proof}
+
+This technique is called \emph{minorise-maximise}: maximise a simple function that lies below the likelihood and touches it at the current point. The same proof works for the DBCM, the RBCM and the bipartite models, because their pair terms are also logarithms of 1 plus a sum of products of two fitnesses. The half step has no eigenvalue below 0, so it cannot jump between two points.
+
+\emph{Anderson acceleration} \cite{walker2011anderson} uses the history of the iterations. Let the recipe turn the point $\theta_t$ into $g_t$, and let $f_t=g_t-\theta_t$ be the change. We look for weights $w_0,\dots,w_h$ with sum 1 for which the combined change $\sum_lw_lf_{t-l}$ is as small as possible. This is a least-squares problem with a few unknowns. The next point is $\sum_lw_lg_{t-l}$. If the recipe were exactly linear, then the change at a combination of points would be the same combination of the changes. So we search, among all combinations of recent points, for the one that comes closest to a fixed point. With one unknown parameter and $h=1$, this draws a straight line through the last two changes and takes the point where the line is zero. For the sparse network, the number of iterations until the largest relative residual is $10^{-10}$ falls from \val{ch07:its-sparse-plain} to \val{ch07:its-sparse-anderson}. For the karate club it falls from \val{ch07:its-karate-plain} to \val{ch07:its-karate-anderson}. The cost per iteration is almost the same as for the recipe alone.
+
+Acceleration can fail. If the recent changes are almost linearly dependent, the least-squares problem has no stable solution. The remedy is to keep a shorter history. If that does not help either, half steps without acceleration are a slow but safe last resort. The package tries these options automatically, in this order.
+
+\begin{injulia}[the recipe in a few lines]
+\begin{jl}
+using MaxEntropyGraphs, Graphs, LinearAlgebra
+model = UBCM(smallgraph(:karate))
+k, n = model.dᵣ, model.f              # degree and number of nodes of each class
+p(θ) = [1 / (1 + exp(a + b)) for a in θ, b in θ]
+degrees(θ) = vec(sum(p(θ) .* (n' .- I(length(n))), dims=2))
+
+θ = -log.(k ./ sqrt(sum(n .* k)))     # Chung-Lu guess
+for t in 1:100
+    global θ = θ .+ log.(degrees(θ) ./ k)
+end
+maximum(abs, degrees(θ) .- k)         # below 1e-13
+solve_model!(model)                   # the package: Anderson acceleration
+maximum(abs, θ .- model.θᵣ)           # about 1e-8
+\end{jl}
+\end{injulia}
+
+\section{Integer weights: one block at a time}\label{sec:ch07-ascent}
+
+The proof of \cref{th:ch07-recipe} uses that the variance of a link, $p(1-p)$, is smaller than its mean $p$. An integer weight does not have this property. Consider the simplest case: only the strengths are constrained and all pairs have the same expected weight $w$. The weights are geometric with $w=y^2/(1-y^2)$ and variance $w(1+w)$, larger than the mean. If all parameters have the same error, the eigenvalue is $-1-2w$ (\cref{ex:ch07-geometric}). This is below $-1$ for every $w>0$, so the recipe moves away from the solution even if it starts next to it. It can also leave the \emph{domain} of the model, the set of parameters for which the partition function is finite. Take a target of $w=9$ and start from $y=0.5$, where the expected weight is $\frac13$. The recipe multiplies $y$ by $9/\frac13=27$ and gives $y=13.5$. But the model only exists for $y<1$.
+
+The same happens in the UECM. For the undirected weights of the rhesus macaques, all $\beta_i$ of the starting point are positive. After one iteration they lie between \val{ch07:uecm-first-min} and \val{ch07:uecm-first-max}. All sums $\beta_i+\beta_j$ must be positive, so this point has no meaning.
+
+The method that works changes one parameter at a time. All other parameters are kept fixed, and the parameter is chosen such that its own constraint holds \emph{exactly}. Take the strength of node $i$. As a function of $\beta_i$, the expected strength $\avg{s_i}$ goes from $\infty$, at the edge of the domain, down to $0$. Its derivative is $-\Var[s_i]<0$, so it decreases all the way. There is exactly one value of $\beta_i$ that gives $\obs{s}_i$, and it lies inside the domain. The expected degree falls from $N-1$ to $0$ when $\alpha_i$ increases, so for $0<\obs{k}_i<N-1$ there is also exactly one solution. An equation with one unknown and one solution is easy to solve numerically.
+
+By \cref{eq:ch07-gradient}, a parameter whose constraint holds is the one that maximises $\Lik$ for fixed values of the others. So each update increases the likelihood or leaves it unchanged. When we update the next node, the constraint of the first is disturbed, and we go through all nodes again. These \emph{sweeps} never decrease $\Lik$ and never leave the domain, and they converge if there is a unique finite maximum. The method is called \emph{coordinate ascent}, or \emph{block coordinate ascent} if several parameters are updated together. Parameters that do not appear in each other's equations can always be updated together, such as all out-rates of the DCReM.
+
+In the package, \code{method=:fixedpoint} is this method for the UECM and the DECM. For the two-step models it is used if a faster first attempt fails. The number of sweeps depends on the data. For the rhesus macaques, the UECM needs \val{ch07:uecm-its-1} sweeps. If we multiply all weights by 10 or 100, it needs \val{ch07:uecm-its-10} and \val{ch07:uecm-its-100}. A model for integer weights depends on the unit of the weights (\cref{ch:integer-weights}), and so does the work to solve it.
+
+\section{Shifts that change nothing}\label{sec:gauge}
+
+\subsection{The freedom and its origin}
+Three nodes form a directed cycle $1\to2\to3\to1$. All out-degrees and in-degrees are 1. By symmetry the DBCM gives every link the probability $\frac12$, so $\alpha_i+\beta_j=0$ for all pairs. The parameters $\alpha_i=0$, $\beta_i=0$ satisfy this. So do $\alpha_i=5$, $\beta_i=-5$, and $\alpha_i=c$, $\beta_i=-c$ for every other number $c$. The model is unique, but its parameters are not.
+
+This is not special to the example. In the DBCM all probabilities depend on the sums $\alpha_i+\beta_j$ (\cref{eq:dbcm-p}). If we replace
+\begin{equation}\label{eq:ch07-shift}
+  \alpha_i\to\alpha_i+c,\qquad \beta_i\to\beta_i-c\qquad\text{for all nodes,}
+\end{equation}
+then every sum remains the same. The likelihood does not change either. Its first part changes by $-c\sum_ik^{\mathrm{out},*}_i+c\sum_ik^{\mathrm{in},*}_i$, and this is zero, because every link leaves one node and enters another. Physicists call such a freedom a \emph{gauge freedom}. It is comparable to the voltage in an electrical circuit: only differences matter, and we may choose where the voltage is zero.
+
+The argument has an important part that holds for every model: the shift exists because two constraints say something about the same total.
+
+\begin{proposition}[Origin of the shifts]\label{prop:ch07-gauge}
+Let all networks of the ensemble have a positive probability, and let $v$ be a vector with one component per constraint. The following are equivalent.
+\begin{enumerate}[label=(\alph*)]
+  \item The model does not change if $\theta$ is replaced by $\theta+cv$, for any number $c$.
+  \item $\Sigma v=0$.
+  \item The sum $\sum_av_aC_a(G)$ has the same value for all networks $G$ of the ensemble.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(c)$\,\Rightarrow\,$(a): the shift adds $c\sum_av_aC_a(G)$ to the Hamiltonian. If this number is the same for all networks, it cancels in $P(G)=e^{-H(G)}/Z$. (a)$\,\Rightarrow\,$(b): if the model does not change, the expected constraints do not change, so their derivative in the direction $v$ is zero. By \cref{eq:ch07-hessian} this derivative is $-\Sigma v$. (b)$\,\Rightarrow\,$(c): $0=v^{\mathsf T} \Sigma v=\Var\bigl[\sum_av_aC_a\bigr]$. A quantity with variance zero is constant on all networks with positive probability.
+\end{proof}
+
+\begin{figure}[ht]
+\centering
+\pgfplotsset{shape/.style={scale only axis,width=0.225\textwidth,height=0.225\textwidth,title style={font=\small},unbounded coords=jump,ylabel style={yshift=-4pt}},
+  level line/.style={main,semithick,no marks}}
+\begin{tikzpicture}[baseline]
+\begin{axis}[shape,title={(a) one maximum},xlabel={$\theta$ (degree 1)},ylabel={$\theta$ (degree 2)},xmin=-2,xmax=5,ymin=-4,ymax=3]
+\addplot[level line] table[x=a,y=b]{generated/ch07-shape-one.dat};
+\addplot[only marks,mark=*,mark size=2pt,alert] coordinates {(1.223,-0.408)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}[baseline]
+\begin{axis}[shape,title={(b) a ridge},xlabel={$\alpha$},ylabel={$\beta$},xmin=-4,xmax=4,ymin=-4,ymax=4]
+\addplot[level line] table[x=a,y=b]{generated/ch07-shape-ridge.dat};
+\addplot[alert,very thick] coordinates {(-4,4) (4,-4)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}[baseline]
+\begin{axis}[shape,title={(c) maximum at infinity},xlabel={$\theta$ (rim)},ylabel={$\theta$ (hub)},xmin=-1,xmax=3,ymin=-10,ymax=2]
+\addplot[level line] table[x=a,y=b]{generated/ch07-shape-infinite.dat};
+\addplot[alert,very thick,-{Stealth}] coordinates {(0.549,-5.5) (0.549,-9.7)};
+\end{axis}
+\end{tikzpicture}
+\caption{Contour lines of the log-likelihood for three small networks. (a) The path of five nodes (UBCM): there is one maximum, the dot. (b) The directed cycle of three nodes (DBCM), with equal $\alpha$ and equal $\beta$ for all nodes: all points of the thick line are maxima, and they describe the same model. (c) The wheel of \cref{ex:ch07-wheel} (UBCM): the likelihood keeps increasing in the direction of the arrow and has no maximum.}\label{fig:ch07-shapes}
+\end{figure}
+
+In terms of \cref{fig:ch07-shapes}, the likelihood has a ridge instead of a summit. To count the ridges of a model, we list the sums of constraints that are equal in every network. For the DBCM there is one: the out-degrees and the in-degrees have the same sum. There is no other. A shift must leave $\alpha_i+\beta_j$ unchanged for all $i\neq j$, so $\alpha_i$ must change by the opposite of the change of $\beta_j$. If there are at least three nodes, any two nodes $i$ and $l$ have a third node $j$ in common, so all $\alpha$ change by the same amount. \Cref{tab:ch07-gauge} gives the result for all models. We checked every number in it with the rank of $\Sigma$.
+
+\begin{table}[ht]
+\centering\small
+\caption{Shifts that change nothing, for $N\ge3$ nodes (or at least one node in each layer) when all pairs of nodes can be linked. ``Determined'' is the number of independent parameters.}\label{tab:ch07-gauge}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Model & Equal sums in every network & Parameters & Shifts & Determined \\ \midrule
+UBCM & none & $N$ & 0 & $N$ \\
+DBCM & $\sum_i\kout_i=\sum_i\kin_i$ & $2N$ & 1 & $2N-1$ \\
+RBCM & $\sum_ik^{\ro}_i=\sum_ik^{\ri}_i$ & $3N$ & 1 & $3N-1$ \\
+BiCM & $\sum_ik_i=\sum_\alpha d_\alpha$ & $N_\bot+N_\top$ & 1 & $N_\bot+N_\top-1$ \\
+DBiCM & as BiCM, for each direction & $2(N_\bot+N_\top)$ & 2 & $2(N_\bot+N_\top)-2$ \\
+UECM & none & $2N$ & 0 & $2N$ \\
+DECM & out and in: degrees, strengths & $4N$ & 2 & $4N-2$ \\
+CReM & none & $N$ & 0 & $N$ \\
+DCReM & $\sum_i\sout_i=\sum_i\sIn_i$ & $2N$ & 1 & $2N-1$ \\
+CRWCM & out and in: one-way, reciprocated & $4N$ & 2 & $4N-2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The undirected models have no such freedom. Their probabilities depend on $\theta_i+\theta_j$, with both parameters from the same block, and adding $c$ to all $\theta_i$ changes every sum by $2c$. The same holds for the third block of the RBCM, the $\gamma_i$. A shift changes all nodes of a block by the same amount. So nodes with equal constraints have equal parameters in every maximum, also in the models with shifts (compare \cref{prop:ch07-classes}).
+
+\subsection{Consequences}
+\emph{Single parameters have no meaning.} \Cref{tab:ch07-food} shows two solutions of the DBCM for the food web, computed with two methods. All $\alpha$ differ by \val{ch07:food-shift}, all $\beta$ by the opposite amount. What can be compared are quantities that no shift can change: probabilities, expected values, the sum $\alpha_i+\beta_j$ of an out- and an in-parameter, and the difference $\alpha_i-\alpha_j$ within one block. The largest difference between the probabilities of the two solutions is $\val{ch07:food-dP}$.
+
+\begin{table}[ht]
+\centering\small
+\caption{The DBCM of the food web, solved with two methods. Node 1 has 10 outgoing links, node 36 has 2 outgoing and 29 incoming links. The parameters differ, the last three columns do not.}\label{tab:ch07-food}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & $\alpha_1$ & $\alpha_{36}$ & $\beta_{36}$ & $\alpha_1+\beta_{36}$ & $\alpha_{36}-\alpha_1$ & $p_{1,36}$ \\ \midrule
+fixed point & \val{ch07:food-alpha1-fp} & \val{ch07:food-alpha36-fp} & \val{ch07:food-beta36-fp} & \val{ch07:food-sum-fp} & \val{ch07:food-diff-fp} & \val{ch07:food-p-fp} \\
+BFGS & \val{ch07:food-alpha1-bfgs} & \val{ch07:food-alpha36-bfgs} & \val{ch07:food-beta36-bfgs} & \val{ch07:food-sum-bfgs} & \val{ch07:food-diff-bfgs} & \val{ch07:food-p-bfgs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Solvers.} The matrix $\Sigma$ has no inverse, so Newton's equation $\Sigma\Delta=r$ has no unique solution. But solutions exist, because the out-degrees and the in-degrees of the model have equal sums too, which means that $r$ has no component along the shift: $v^{\mathsf T} r=0$. A simple remedy is to add a small multiple $\lambda vv^{\mathsf T}$ to $\Sigma$. If $(\Sigma+\lambda vv^{\mathsf T})\Delta=r$, then multiplying from the left by $v^{\mathsf T}$ gives $\lambda\,(v^{\mathsf T} v)(v^{\mathsf T}\Delta)=0$, so $v^{\mathsf T}\Delta=0$ and $\Sigma\Delta=r$. The addition selects one of the solutions and changes nothing else. BFGS needs no remedy. Every residual vector is orthogonal to the shift, so the method never moves along the ridge. The recipe has the eigenvalue 1 in the direction of the shift, and between $-1$ and $1$ in the others (in the RBCM, $-1$ itself is possible). An error along the ridge does not disappear, but it does no harm.
+
+\emph{Standard errors.} The usual theory of maximum likelihood gives $\Sigma^{-1}$ as the approximate covariance matrix of the estimated parameters \cite{vandervaart1998asymptotic}. Here it does not exist. A standard error for a single $\alpha_i$ has no meaning, while one for $\alpha_i+\beta_j$ can be defined. Also remember that this theory assumes many independent observations and a fixed number of parameters. A network is one observation, and the number of parameters grows with the number of nodes.
+
+\emph{Counting parameters.} To compare models we need the number of parameters that the data determine (\cref{sec:identifiable}). The DBCM of the food web has $2\cdot39=78$ parameters. Of the constraints, \val{ch07:food-zeros} are zero: \val{ch07:food-out0} nodes have no outgoing links and \val{ch07:food-in0} node has no incoming links. Their parameters are $+\infty$ and are not estimated. Of the other \val{ch07:food-live} parameters, one is a free shift. This leaves \val{ch07:food-count}. The eigenvalues of $\Sigma$ confirm it: the smallest is $\val{ch07:food-ev1}$, which is zero up to rounding, and the others lie between \val{ch07:food-ev2} and \val{ch07:food-evmax}.
+
+\section{Networks without a finite solution}\label{sec:no-finite-optimum}
+
+\Cref{sec:finite-optimum} gives the condition for a finite solution: the observed constraints must lie strictly inside the set of values that averages over networks can have. Many real networks violate it, for example because one node is linked to all others. What does a solver do then?
+
+\begin{example}[A wheel, by hand]\label{ex:ch07-wheel}
+A hub is linked to nine nodes, and these nine form a ring, the rim. The hub has degree $9=N-1$ and the rim nodes have degree 3. The expected degree of the hub is a sum of nine probabilities. It can only be 9 if all of them are equal to 1, so $\theta_{\mathrm{hub}}\to-\infty$. The rest of the model is an ordinary problem. Each rim node has one certain link and needs two more from the eight other rim nodes, so $p=\frac14$. With $p=1/(1+e^{2\theta})$ this gives $e^{2\theta}=3$ and $\theta_{\mathrm{rim}}=\frac12\ln3=\val{ch07:wheel-rim}$. The limit is a well-defined model: nine certain links, and 36 pairs with probability $\frac14$. Its log-likelihood is $36\left(\frac14\ln\frac14+\frac34\ln\frac34\right)=\val{ch07:wheel-L}$.
+
+Now apply the recipe to the hub. We keep the rim fixed at $x_r=1/\sqrt3$. The expected degree is $9x_hx_r/(1+x_hx_r)$, so
+\[
+  x_h^{\mathrm{new}}=x_h\,\frac{9}{\avg{k_h}}=x_h\,\frac{1+x_hx_r}{x_hx_r}=x_h+\frac{1}{x_r}.
+\]
+The product $x_hx_r$ grows by 1 in each iteration. The relative residual of the hub is $1-p=1/(1+x_hx_r)$, so after $t$ iterations it is about $1/t$. To reach a residual of $10^{-8}$, the recipe needs $10^8$ iterations. Acceleration and Newton's method go faster, but they cannot arrive either. \Cref{tab:ch07-wheel} shows what the package returns.
+\end{example}
+
+\begin{table}[ht]
+\centering\small
+\caption{The UBCM of the wheel, solved with \code{method=:fixedpoint} and different tolerances (keyword \code{ftol}). The last row is the exact limit.}\label{tab:ch07-wheel}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Tolerance & $\theta_{\mathrm{hub}}$ & $\theta_{\mathrm{rim}}$ & $p$ (two rim nodes) & relative residual & $\Lik$ \\ \midrule
+$10^{-2}$ & \val{ch07:wheel-hub-2} & \val{ch07:wheel-rim-2} & \val{ch07:wheel-p-2} & \val{ch07:wheel-res-2} & \val{ch07:wheel-L-2} \\
+$10^{-4}$ & \val{ch07:wheel-hub-4} & \val{ch07:wheel-rim-4} & \val{ch07:wheel-p-4} & \val{ch07:wheel-res-4} & \val{ch07:wheel-L-4} \\
+$10^{-6}$ & \val{ch07:wheel-hub-6} & \val{ch07:wheel-rim-6} & \val{ch07:wheel-p-6} & \val{ch07:wheel-res-6} & \val{ch07:wheel-L-6} \\
+$10^{-8}$ & \val{ch07:wheel-hub-8} & \val{ch07:wheel-rim-8} & \val{ch07:wheel-p-8} & \val{ch07:wheel-res-8} & \val{ch07:wheel-L-8} \\
+$10^{-10}$ & \val{ch07:wheel-hub-10} & \val{ch07:wheel-rim-10} & \val{ch07:wheel-p-10} & \val{ch07:wheel-res-10} & \val{ch07:wheel-L-10} \\ \midrule
+limit & $-\infty$ & \val{ch07:wheel-rim} & 0.2500 & 0 & \val{ch07:wheel-L} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A solver can also give up. Take 40 nodes and link $i$ and $j$ if $i+j>40$. This network is \emph{nested}: the neighbours of a node are also neighbours of every node with a larger degree. All links are certain and all other pairs are impossible, so all parameters are infinite. \code{:fixedpoint} ends with an error, and a warning names a node that is linked to all others. BFGS reports success, but its solution does not reproduce the degrees, so the package rejects it. With the tolerance \code{ftol=1e-3}, \code{:fixedpoint} returns a solution with a relative residual of $\val{ch07:nested-res}$.
+
+The parameter of the hub only tells us when the solver stopped. Everything else converges: the other parameters, the probabilities and the likelihood. This is the general pattern. The cases that occur in practice are the following.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Observed & Parameters & Limit of the model \\ \midrule
+$\obs{k}_i=0$ & $\theta_i\to+\infty$ & all links of $i$ have probability 0 \\
+$\obs{k}_i=N-1$ & $\theta_i\to-\infty$ & all links of $i$ have probability 1 \\
+$\obs{s}_i=\obs{k}_i$ (UECM, DECM) & $\beta_i\to+\infty$, $\alpha_i\to-\infty$ & all links of $i$ have weight 1 \\
+a group of nodes at its limit & several diverge together & some links certain, others impossible \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The first case is harmless. Most models set the parameter to \code{Inf} and leave it out of the calculation. The UBCM and the CReM do not do this, and their solvers stop with an error: remove the isolated nodes first. A BiCM cannot be built from a graph with isolated nodes (\cref{sec:ch04-isolated}). In the other cases the package returns large numbers, except that the BiCM refuses a node that is linked to all nodes of the other layer. The expected values, the metrics and the likelihood can be used, if the residual is small. Three things cannot be used: the value of the diverging parameter, the inverse of $\Sigma$, and the number of parameters without a correction. If you want clean numbers, do as in the example. Remove the pairs whose links are certain or impossible, subtract the certain links from the degrees, and solve the rest.
+
+We can now answer the question of the introduction. Monkey 4 has one outgoing link, and its weight is 1. So $s^{\mathrm{out},*}_4=k^{\mathrm{out},*}_4=1$, and the true value of $\beta^{\mathrm{out}}_4$ is infinite. In addition, all $\beta^{\mathrm{out}}$ can be shifted. \Cref{tab:ch07-rhesus} separates the two effects. The parameters of monkey 2 differ by a shift only, so the sum with an in-parameter is the same for all methods. The difference between monkeys 4 and 2 is free of shifts, but it still depends on the method, because it is infinite. The Hessian confirms both effects. Relative to the largest eigenvalue, three eigenvalues are at most $\val{ch07:rhesus-ev3}$: two for the shifts and one for monkey 4. The next one is $\val{ch07:rhesus-ev4}$.
+
+\begin{table}[ht]
+\centering\small
+\caption{The DECM of the rhesus macaques, solved with three methods. All expected weights agree.}\label{tab:ch07-rhesus}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Method & $\beta^{\mathrm{out}}_4$ & $\beta^{\mathrm{out}}_2$ & $\beta^{\mathrm{out}}_2+\beta^{\mathrm{in}}_1$ & $\beta^{\mathrm{out}}_4-\beta^{\mathrm{out}}_2$ & relative residual \\ \midrule
+BFGS & \val{ch07:rhesus-beta4-BFGS} & \val{ch07:rhesus-beta2-BFGS} & \val{ch07:rhesus-inv-BFGS} & \val{ch07:rhesus-diff-BFGS} & \val{ch07:rhesus-res-BFGS} \\
+Newton & \val{ch07:rhesus-beta4-Newton} & \val{ch07:rhesus-beta2-Newton} & \val{ch07:rhesus-inv-Newton} & \val{ch07:rhesus-diff-Newton} & \val{ch07:rhesus-res-Newton} \\
+coordinate ascent & \val{ch07:rhesus-beta4-fixedpoint} & \val{ch07:rhesus-beta2-fixedpoint} & \val{ch07:rhesus-inv-fixedpoint} & \val{ch07:rhesus-diff-fixedpoint} & \val{ch07:rhesus-res-fixedpoint} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{pitfall}[a check of single nodes is not enough]
+It is tempting to test the first three cases of the list for each node, and to conclude that all other networks have a finite solution. An earlier version of the package documentation did this. The fourth case escapes such a test. Take a triangle and attach one extra node to each corner. The degrees are $3,3,3,1,1,1$, so no node has degree 0 or $N-1=5$. Still, the parameters diverge (\cref{ex:ch07-corner}). The three corners have degrees with the sum 9, and this is the largest possible sum: they can have three links among themselves, which count twice, and at most one link to each of the three outer nodes, because these have degree 1.
+\end{pitfall}
+
+A last case is different. If we supply sequences that no network can have, such as out-degrees with a sum of 100 and in-degrees with a sum of 101, then the likelihood grows without bound along the shift of \cref{eq:ch07-shift}, and there is no limiting model. No solver can repair this. The data must be corrected.
+
+\section{When is a solution good enough?}\label{sec:ch07-tolerance}
+
+An iteration stops when some number falls below a \emph{tolerance}. It matters which number this is. The number that measures the quality of a solution is the \emph{constraint residual}: the largest difference $|\avg{C_a}-\obs{C}_a|$ over all constraints, or the largest \emph{relative} difference, divided by $\obs{C}_a$.
+
+\Cref{tab:ch07-tolerance} shows how the tolerance affects a result for the karate club. For the recipe, the step of a parameter is the logarithm of the relative error (\cref{eq:ch07-recipe}), so its tolerance is a bound on the relative residual. With a tolerance of $10^{-1}$ the expected number of triangles is visibly wrong. From $10^{-6}$ on, four decimals are stable. For comparison: in the ensemble, the degree of the member with 17 friends fluctuates with a standard deviation of \val{ch07:karate-sd-hub}. A relative residual of $10^{-6}$ is far below anything that could change a conclusion. The default of the package is $10^{-8}$ (keyword \code{ftol}). For the UECM and the DECM, the tolerance of \code{:fixedpoint} bounds the absolute residual.
+
+\begin{table}[ht]
+\centering\small
+\caption{Karate club, UBCM: the tolerance of the fixed-point method, the residuals that were reached, and the expected number of triangles.}\label{tab:ch07-tolerance}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Tolerance & Iterations & Largest residual & Largest relative residual & Expected triangles \\ \midrule
+$10^{-1}$ & \val{ch07:tol1-its} & \val{ch07:tol1-abs} & \val{ch07:tol1-rel} & \val{ch07:tol1-T} \\
+$10^{-2}$ & \val{ch07:tol2-its} & \val{ch07:tol2-abs} & \val{ch07:tol2-rel} & \val{ch07:tol2-T} \\
+$10^{-4}$ & \val{ch07:tol4-its} & \val{ch07:tol4-abs} & \val{ch07:tol4-rel} & \val{ch07:tol4-T} \\
+$10^{-6}$ & \val{ch07:tol6-its} & \val{ch07:tol6-abs} & \val{ch07:tol6-rel} & \val{ch07:tol6-T} \\
+$10^{-8}$ & \val{ch07:tol8-its} & \val{ch07:tol8-abs} & \val{ch07:tol8-rel} & \val{ch07:tol8-T} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The gradient-based methods (BFGS, L-BFGS, Newton) can also stop because the \emph{likelihood} hardly changes. This is a weak criterion. The likelihood is flat at its maximum. If the residuals are $r$, a second-order expansion around the solution $\hat\theta$ gives
+\begin{equation}\label{eq:ch07-flat}
+  \Lik(\hat\theta)-\Lik(\theta)\approx\tfrac12\,r^{\mathsf T} \Sigma^{-1}r .
+\end{equation}
+The likelihood depends on the \emph{square} of the residuals. For the karate club, BFGS with a relative tolerance of $10^{-4}$ on the likelihood stops when $\Lik$ is $\val{ch07:rel4-dL}$ below its maximum. The largest error of a degree is then $\val{ch07:rel4-res}$. There is also a limit to what the likelihood can show. A computer stores numbers with about 16 digits, so $\Lik=\val{ch07:karate-L}$ is known up to a few times $10^{-14}$. By \cref{eq:ch07-flat}, residuals below about $10^{-7}$ do not change it visibly. To do better, a solver must look at the residuals themselves. In the package, the keyword \code{g\_tol} sets a tolerance on them for the gradient-based methods.
+
+\begin{pitfall}[``converged'' does not mean ``correct'']
+Multiply the weights of the rhesus macaques by $10^7$, as if grooming were recorded in a much smaller unit, and let BFGS maximise the likelihood of the UECM. The optimiser reports success. The largest relative residual is \val{ch07:uecm-wrong}: some expected value is wrong by several times its observed value. The method stopped because its last steps did not change anything any more, although the residuals were still large. It is far from the maximum: its log-likelihood is $\val{ch07:uecm-L-bfgs}$, and Newton's method reaches $\val{ch07:uecm-L-newton}$ with a relative residual of $\val{ch07:uecm-newton}$. The message of a solver tells you why it stopped. Only the residual tells you whether the solution is correct. Compute it after every solve.
+
+The cause is a matter of units. The parameters $\beta$ are of the order of one over the mean weight, here $10^7$ times smaller than before, while the derivatives with respect to $\beta$ are as large as the strengths. Once the $\beta$ are small, a step in the direction of the gradient is far too long and leaves the domain of the model. The optimiser halves the step again and again, gives up before it is short enough, sees no change and takes this for convergence. The cure has two parts: measure $\beta$ in units of one over the mean weight, and start from values of that size, for example $\beta_i=\obs{k}_i/(2\obs{s}_i)$. All parameters are then of order 1, at the start and at the solution. For all models, the package computes the residual of a solution found with BFGS or Newton's method. If it is too large for the UECM or the DECM, the package solves the model again in these units and from this starting point, which gives a relative residual of $\val{ch07:uecm-scaled}$ here. If the residual is still too large, you get a warning or an error.
+\end{pitfall}
+
+\begin{injulia}[solve and check]
+\begin{jl}
+W = rhesus_macaques()
+model = DECM(W)
+solve_model!(model, method=:BFGS, analytical_gradient=true)
+constraint_residual(model)                   # in units of the degrees and strengths
+constraint_residual(model, relative=true)    # relative: below 1e-6 is fine
+
+other = DECM(W)                              # a second method as an independent check
+solve_model!(other, method=:fixedpoint)
+maximum(abs, Ŵ(model) - Ŵ(other))            # compare expected values, not parameters
+\end{jl}
+\end{injulia}
+
+\section{Large networks and the choice of a method}\label{sec:ch07-large}
+
+One evaluation of all expected degrees is a sum over pairs of classes, so it takes a time proportional to $U^2$ and not to $N^2$. \Cref{tab:ch07-large} shows the consequence for the UBCM. A network with a million nodes has $5\cdot10^{11}$ pairs of nodes, but only \val{ch07:big6-U} classes, and is solved within a fraction of a second. For the binary models, solving is almost never the bottleneck. The matrix of all link probabilities is a bigger problem, because it has $N^2$ elements. \Cref{ch:motifs} shows how to avoid it.
+
+\begin{table}[ht]
+\centering\small
+\caption{The UBCM, solved with the default method, for random networks that grow: each new node makes 5 links and prefers nodes that already have many links (the Barab\'asi-Albert model), so a few nodes get a very high degree. The times are for one processor core of a recent computer and show the order of magnitude.}\label{tab:ch07-large}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$N$ & $L$ & Classes $U$ & Iterations & Time (ms) & Relative residual \\ \midrule
+$10^3$ & \val{ch07:big3-L} & \val{ch07:big3-U} & \val{ch07:big3-its} & \val{ch07:big3-ms} & \val{ch07:big3-res} \\
+$10^4$ & \val{ch07:big4-L} & \val{ch07:big4-U} & \val{ch07:big4-its} & \val{ch07:big4-ms} & \val{ch07:big4-res} \\
+$10^5$ & \val{ch07:big5-L} & \val{ch07:big5-U} & \val{ch07:big5-its} & \val{ch07:big5-ms} & \val{ch07:big5-res} \\
+$10^6$ & \val{ch07:big6-L} & \val{ch07:big6-U} & \val{ch07:big6-its} & \val{ch07:big6-ms} & \val{ch07:big6-res} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With strengths as constraints there is little or no reduction. A UECM with $10\,000$ nodes that all have a different strength has $20\,000$ parameters. The recipe and coordinate ascent only store these parameters. Newton's method and BFGS store a matrix of $20\,000\times20\,000$ numbers, which takes 3.2 GB.
+
+This leads to the following procedure.
+\begin{enumerate}
+  \item Start with the default method: \code{:fixedpoint} for the binary, bipartite and two-step models, and \code{:BFGS} for the UECM and the DECM.
+  \item Compute \code{constraint\_residual(m, relative=true)}. Below $10^{-6}$ the solution is good.
+  \item If the UECM or the DECM is slow or not accurate enough, use \code{:fixedpoint}. It is usually faster and more accurate, except if the weights are very large or if parameters diverge.
+  \item If a method fails, look at the data first: nodes linked to all others, strengths equal to degrees, sums that do not agree, very large weights. Then try another method. \code{:Newton} is the most precise one for small networks.
+  \item Compare solutions by their expected values, never by single parameters.
+\end{enumerate}
+
+\begin{keypoints}
+\begin{itemize}
+  \item The derivatives of $\Lik$ are the residuals $\avg{C_a}-\obs{C}_a$, and its Hessian is $-\Sigma$, minus the covariance matrix of the constraints. $\Lik$ is concave, so there is one model, whatever the starting point.
+  \item Nodes with equal constraints have equal parameters. The number of equations is the number of classes, for the UBCM less than $2\sqrt L$.
+  \item Newton's method solves $\Sigma\Delta=r$. The recipe $\theta_i\to\theta_i+\ln(\avg{k_i}/\obs{k}_i)$ needs no matrix. For the UBCM, the DBCM and the BiCM it converges, slowly if the network is very sparse or very dense, and Anderson acceleration repairs this. For the RBCM it can oscillate in very regular networks, which half steps repair. For integer weights it fails, and coordinate ascent takes its place.
+  \item A shift of the parameters changes nothing if and only if the corresponding weighted sum of the constraints is the same in all networks. There is one such shift in the DBCM, RBCM, BiCM and DCReM, two in the DBiCM, DECM and CRWCM, and none in the UBCM, UECM and CReM.
+  \item If the constraints lie on the edge of what is possible, some parameters diverge. The probabilities converge, the diverging parameters have no meaning.
+  \item Judge every solution by its constraint residual.
+\end{itemize}
+\end{keypoints}
+
+\section*{Exercises}
+
+\begin{exercise}\label{ex:ch07-regular}
+All nodes of a network with $N$ nodes have degree $k$, with $0<k<N-1$.
+(a) How many equations does the UBCM have after grouping the nodes? Solve them.
+(b) What are $\theta$ and $p$ for $N=11$ and $k=2$? And for $N=11$ and $k=8$? Compare the two parameters.
+(c) What happens to $\theta$ for $k=0$ and for $k=N-1$?
+\end{exercise}
+
+\begin{exercise}[Interpretation]\label{ex:ch07-interpret}
+Two colleagues fit the DBCM to the same network. Anna finds $\alpha=(0.2,\,1.0,\,1.5)$ and $\beta=(0.3,\,0.4,\,0.9)$ for the first three nodes. Ben finds $\alpha=(0.7,\,1.5,\,2.0)$ and $\beta=(-0.2,\,-0.1,\,0.4)$.
+(a) Can both be right? Which number describes the difference?
+(b) Anna writes: ``Node 1 has $\alpha_1<\beta_1$, so it is better at sending links than at receiving them.'' Comment.
+(c) Ben writes: ``Node 1 has a smaller $\alpha$ than node 2, so it is expected to have more outgoing links.'' Is this justified?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch07-shifts}
+(a) In the UECM the Hamiltonian contains $(\alpha_i+\alpha_j)a_{ij}+(\beta_i+\beta_j)w_{ij}$. Show with \cref{prop:ch07-gauge} that the UECM has no shift that changes nothing, for $N\ge3$.
+(b) A directed network has $N$ nodes. Two of them have no outgoing links. All other constraints are positive and no parameter diverges for another reason. How many parameters does the DBCM determine?
+(c) (Harder.) The CReM is applied to a \emph{given} topology: $f_{ij}=1$ for the observed links and $f_{ij}=0$ otherwise. The topology is a square, 1--2--3--4--1. Show that there is now one shift that changes nothing. For which connected topologies does this happen?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch07-corner}
+Take the network of the pitfall box: a triangle of nodes 1, 2, 3 and the extra links 1--4, 2--5, 3--6.
+(a) Compute the largest possible value of $k_1+k_2+k_3-k_4-k_5-k_6$ over all networks with six nodes. Compare it with the observed value.
+(b) Conclude which links are certain and which are impossible in the UBCM. Compute the other probabilities and the limit of $\Lik$.
+(c) What happens to the two parameters?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch07-damping}
+In a network all nodes have degree $k$, so all probabilities are $p=k/(N-1)$.
+(a) Show that the vector $(1,1,\dots,1)$ is an eigenvector of $I-D^{-1}\Sigma$ with eigenvalue $2p-1$.
+(b) With half steps, $\theta^{\mathrm{new}}=\theta+\frac12\ln(\avg{k}/\obs{k})$, what does the eigenvalue become?
+(c) All parameters start with the same error. For which $p$ is the ordinary recipe better, and for which are half steps better?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch07-geometric}
+Only the strengths are constrained, and all nodes have the same strength $s=(N-1)w$. The weights are geometric with $\avg{w_{ij}}=y^2/(1-y^2)$, where $y=e^{-\beta}$, and $\Var[w_{ij}]=\avg{w_{ij}}(1+\avg{w_{ij}})$.
+(a) Write the recipe as a map from $y$ to $y^{\mathrm{new}}$ and find its fixed point.
+(b) Show that an error is multiplied by $-(1+2w)$ close to the fixed point. What does this mean?
+(c) Why does coordinate ascent not have this problem?
+\end{exercise}
+
+\begin{exercise}\label{ex:ch07-negative}
+Take the triangle of \cref{ex:ch06-negative}, with $f_{12}=f_{13}=f_{23}=1$ and strengths $(8,5,5)$.
+(a) Check that $\theta=(-\frac14,\frac12,\frac12)$ solves $\obs{s}_i=\sum_{j\neq i}1/(\theta_i+\theta_j)$. Explain why there is no other solution.
+(b) For rates, the recipe is $\theta_i^{\mathrm{new}}=\theta_i\avg{s_i}/\obs{s}_i$. Explain why it cannot find this solution from positive starting values.
+(c) Fix $\theta_2=\theta_3=\frac12$ and carry out the coordinate-ascent update of $\theta_1$.
+\end{exercise}
+
+\begin{exercise}\label{ex:ch07-flat}
+A solver stops when the likelihood is within $10^{-6}$ of its maximum.
+(a) Suppose that only one constraint still has a residual $r$, that it is a degree with observed value 17, and that $\Sigma^{-1}$ has the element $0.15$ for this node. How large is $r$?
+(b) The standard deviation of this degree in the ensemble is about \val{ch07:karate-sd-hub}. Does the residual matter for a statement about significance?
+(c) A colleague reports: ``The solver converged and the log-likelihood is $-168.7$.'' Which number do you ask for, and why?
+\end{exercise}
+
+\begin{exercise}[Julia]\label{ex:ch07-julia}
+Use \code{chesapeakebay()} and the DBCM. The constructor removes a self-loop and gives a warning.
+(a) Solve the model with \code{:fixedpoint} and with \code{:BFGS}. Compare \code{model.θᵣ} of both solutions. Is the difference what \cref{sec:gauge} predicts?
+(b) Compare \code{Ĝ} of both solutions and \code{L\_DBCM\_reduced}.
+(c) Build the matrix $\Sigma$ of the 78 constraints from \code{Ĝ} and compute its eigenvalues. How many are zero? Explain the number.
+\end{exercise}

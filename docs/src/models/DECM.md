@@ -37,9 +37,9 @@ solve_model!(model)
 
 !!! note
 
-    The classical Picard fixed-point recipe for the DECM is unusable [[1]](#1), and measurably so: from a cold start it converged on **none** of 150 random weighted digraphs. Since v0.8.0 `:fixedpoint` is not that recipe but block coordinate ascent, which solves each block exactly and is unconditionally well posed. On 71 well-posed digraphs it converges on all of them, as does `BFGS`, but to a median constraint residual of ``1.5\cdot10^{-9}`` against ``3.1\cdot10^{-8}`` and at a fraction of the cost: on a 150-vertex weighted digraph, ``9.9\cdot10^{-9}`` in 0.19 s against ``1.7\cdot10^{-6}`` in 593 s.
+    The classical Picard fixed-point recipe for the DECM is unusable [[1]](#1), and measurably so: from a cold start it converged on **none** of 150 random weighted digraphs. Since v0.8.0 `:fixedpoint` is not that recipe but block coordinate ascent, which solves each block exactly and each step is well posed. On 71 well-posed digraphs it converges on all of them, as does `BFGS`, but to a median constraint residual of ``1.5\cdot10^{-9}`` against ``3.1\cdot10^{-8}`` and at a fraction of the cost: on a 150-vertex weighted digraph, ``9.9\cdot10^{-9}`` in 0.19 s against ``1.7\cdot10^{-6}`` in 593 s.
 
-    The default is still `BFGS`, because it degrades more gracefully on the inputs the fixed point cannot solve. When a **runaway** constraint is present (``k = 0``, ``k = N-1`` or ``s_i = k_i``) the optimum sits at an infinite parameter and no solver can settle at a finite tolerance; there `BFGS` reaches 78 of 79 against the fixed point's 22. On a well-posed network, prefer `method = :fixedpoint`.
+    The default is still `BFGS`, because it degrades more gracefully on the inputs the fixed point cannot solve. When a **runaway** constraint is present (``k = 0``, ``k = N-1`` or ``s_i = k_i`` for a single node, or a group of nodes whose degrees attain the bound of the directed version of the Erdős–Gallai inequality) the optimum sits at an infinite parameter and no solver can settle at a finite tolerance; there `BFGS` reaches 78 of 79 against the fixed point's 22. On a well-posed network with moderate weights, prefer `method = :fixedpoint`. The number of iterations grows with the scale of the weights, so check `constraint_residual` if the strengths are much larger than the degrees.
 
     `Newton` is also available (and typically the fastest, cf. [[1]](#1)) but is more sensitive to the initial guess, and it is the only method that receives the gauge-fixing term the DECM's singular Hessian requires. `LBFGS` is not recommended: it needs on the order of 7 000 iterations from `:strengths` and up to 16 000 from `:uniform`, which is why this model's `maxiters` defaults to 10 000. Because the likelihood is only defined on the feasible region ``e^{-\beta^{out}_i - \beta^{in}_j} < 1``, the DECM uses a `BackTracking` line search that keeps the iterates inside that region (as does the UECM).
 
@@ -103,16 +103,26 @@ round(σₓ(model, X, layer=:weighted), digits=4)
 ```jldoctest DECM_variance; output = false
 # metric: the sum of the squared weights (not a constrained quantity)
 X = W -> sum(W .^ 2)
-# expected value, standard deviation, observed value and z-score
-X_expected = X(model.Ŵ)
-X_std = σₓ(model, X, layer=:weighted)
+# the plug-in estimate Σ⟨w⟩² is not the expected value of this metric, because ⟨w²⟩ = ⟨w⟩² + σ²[w]
+X_plugin = X(model.Ŵ)
+X_expected = X_plugin + sum(abs2, model.σʷ)
 X_observed = X(Graphs.weights(G))
-z_X = (X_observed - X_expected) / X_std
+round.((X_observed, X_plugin, X_expected), digits=1)
 
 # output
 
-1.4593199696859283
+(10289.0, 5314.9, 13289.9)
 ```
+
+The plug-in estimate `X(model.Ŵ)` and `σₓ` are meant for metrics in which every weight occurs to the first power. The square of a weight is the simplest counterexample. Its expectation contains the variance, which here contributes more than the square of the mean, and the first-order standard deviation is much too small: 3,408, against 8,884 in a sample of 20,000 networks. Estimate the standard deviation from a sample instead:
+
+```julia
+using Statistics
+samples = [X(MaxEntropyGraphs.Graphs.weights(g)) for g in rand(model, 1000)]
+z_X = (X_observed - X_expected) / std(samples)     # about -0.3
+```
+
+The observed value is slightly below its expectation. The plug-in estimate combined with `σₓ` would have suggested ``z = +1.5``, with the wrong sign.
 
 !!! note "No within-dyad covariance"
 
@@ -120,7 +130,7 @@ z_X = (X_observed - X_expected) / X_std
 
 !!! warning "Memory footprint"
 
-    `Ĝ`/`σˣ` and `Ŵ`/`σʷ` (with their `set_Ĝ!`/`set_σ!`/`set_Ŵ!`/`set_σʷ!` variants) materialize dense ``N \times N`` matrices, and `σₓ` requires them. This is ``O(N^2)`` memory, intended for small networks; for large networks, prefer sampling to estimate variances (see [Performance and scalability](../performance.md)).
+    `Ĝ`/`σˣ` and `Ŵ`/`σʷ` (with their `set_Ĝ!`/`set_σ!`/`set_Ŵ!`/`set_σʷ!` variants) materialize dense ``N \times N`` matrices, and `σₓ` requires them. This is ``O(N^2)`` memory, intended for small networks. [`metric_sigma`](@ref) needs no matrices for the strengths, the degrees, `ANND_in`, `ANND_out`, the reciprocity and the motifs, see [Without matrices](@ref matrix_free). For other metrics on large networks, use [sampling](../simulated.md).
 
 ## Sampling the ensemble
 ```julia

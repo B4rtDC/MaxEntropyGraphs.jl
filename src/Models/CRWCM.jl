@@ -51,9 +51,9 @@ mutable struct CRWCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstra
     const dᵣ_rec::Vector{Int}
     "Frequency of each (k→, k←, k↔) triple in the graph"
     const f::Vector{Int}
-    "Indices to reconstruct the degree sequences from the reduced degree sequences"
+    "Index of the first node of each class of the reduced sequence (gives the reduced sequence from the full one)"
     const d_ind::Vector{Int}
-    "Indices to reconstruct the reduced degree sequences from the degree sequences"
+    "Class of each node (gives the full sequence from the reduced one)"
     const dᵣ_ind::Vector{Int}
     "Non-reciprocated out-strength sequence of the graph (s→, continuous, positive)"
     const s_out::Vector{N}
@@ -71,13 +71,13 @@ mutable struct CRWCM{T<:Union{Graphs.AbstractGraph, Nothing}, N<:Real} <: Abstra
     const s_rec_nz::Vector{Int}
     "Expected (binary) adjacency matrix" # not always computed/required
     Ĝ::Union{Nothing, Matrix{N}}
-    "Variance of the expected (binary) adjacency matrix" # not always computed/required
+    "Entry-wise standard deviation of the (binary) adjacency matrix" # not always computed/required
     σ::Union{Nothing, Matrix{N}}
     "Expected weighted adjacency matrix" # not always computed/required
     Ŵ::Union{Nothing, Matrix{N}}
     "Standard deviation of the weighted adjacency matrix" # not always computed/required
     σʷ::Union{Nothing, Matrix{N}}
-    "Status indicators: parameters computed, expected adjacency matrix computed, variance computed, etc."
+    "Status indicators: parameters computed, expected adjacency matrix computed, standard deviation computed, etc."
     const status::Dict{Symbol, Any}
 end
 
@@ -111,13 +111,13 @@ CRWCM{SimpleWeightedGraphs.SimpleWeightedDiGraph{Int64, Float64}, Float64} (16 v
 
 ```
 """
-function CRWCM(G::T;    d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outdegree(G) : zeros(Int, Graphs.nv(G)),
-                        d_in::Vector=Graphs.is_directed(G)  ? nonreciprocated_indegree(G)  : zeros(Int, Graphs.nv(G)),
-                        d_rec::Vector=Graphs.is_directed(G) ? reciprocated_degree(G)       : Graphs.degree(G),
-                        s_out::Vector=Graphs.is_directed(G) ? nonreciprocated_outstrength(G) : zeros(Graphs.nv(G)),
-                        s_in::Vector=Graphs.is_directed(G)  ? nonreciprocated_instrength(G)  : zeros(Graphs.nv(G)),
-                        s_rec_out::Vector=Graphs.is_directed(G) ? reciprocated_outstrength(G) : strength(G),
-                        s_rec_in::Vector=Graphs.is_directed(G)  ? reciprocated_instrength(G)  : strength(G),
+function CRWCM(G::T;    d_out::Union{Nothing, Vector}=nothing,
+                        d_in::Union{Nothing, Vector}=nothing,
+                        d_rec::Union{Nothing, Vector}=nothing,
+                        s_out::Union{Nothing, Vector}=nothing,
+                        s_in::Union{Nothing, Vector}=nothing,
+                        s_rec_out::Union{Nothing, Vector}=nothing,
+                        s_rec_in::Union{Nothing, Vector}=nothing,
                         precision::Type{<:AbstractFloat}=Float64, kwargs...) where {T}
     T <: Union{Graphs.AbstractGraph, Nothing} ? nothing : throw(TypeError(:CRWCM, "G must be a subtype of AbstractGraph or Nothing", Union{Graphs.AbstractGraph, Nothing}, T))
     # coherence checks
@@ -128,9 +128,20 @@ function CRWCM(G::T;    d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_ou
 
         Graphs.nv(G) == 0 ? throw(ArgumentError("The graph is empty")) : nothing
         Graphs.nv(G) == 1 ? throw(ArgumentError("The graph has only one vertex")) : nothing
+
+        # no model can represent a self-loop, so drop them BEFORE deriving the constraints
+        G = _strip_self_loops(G, :CRWCM, any(!isnothing, (d_out, d_in, d_rec, s_out, s_in, s_rec_out, s_rec_in)))
+        d_out     = isnothing(d_out)     ? (Graphs.is_directed(G) ? nonreciprocated_outdegree(G)   : zeros(Int, Graphs.nv(G))) : d_out
+        d_in      = isnothing(d_in)      ? (Graphs.is_directed(G) ? nonreciprocated_indegree(G)    : zeros(Int, Graphs.nv(G))) : d_in
+        d_rec     = isnothing(d_rec)     ? (Graphs.is_directed(G) ? reciprocated_degree(G)         : Graphs.degree(G)) : d_rec
+        s_out     = isnothing(s_out)     ? (Graphs.is_directed(G) ? nonreciprocated_outstrength(G) : zeros(Graphs.nv(G))) : s_out
+        s_in      = isnothing(s_in)      ? (Graphs.is_directed(G) ? nonreciprocated_instrength(G)  : zeros(Graphs.nv(G))) : s_in
+        s_rec_out = isnothing(s_rec_out) ? (Graphs.is_directed(G) ? reciprocated_outstrength(G)    : strength(G)) : s_rec_out
+        s_rec_in  = isnothing(s_rec_in)  ? (Graphs.is_directed(G) ? reciprocated_instrength(G)     : strength(G)) : s_rec_in
         Graphs.nv(G) != length(d_out) ? throw(DimensionMismatch("The number of vertices in the graph ($(Graphs.nv(G))) and the length of the degree sequences ($(length(d_out))) do not match")) : nothing
     end
 
+    any(isnothing, (d_out, d_in, d_rec, s_out, s_in, s_rec_out, s_rec_in)) && throw(_missing_sequence_error(:CRWCM, "`d_out`, `d_in`, `d_rec`, `s_out`, `s_in`, `s_rec_out` and `s_rec_in`"))
     # coherence checks specific to the degree/strength sequences
     all(length(d_out) .== (length(d_in), length(d_rec), length(s_out), length(s_in), length(s_rec_out), length(s_rec_in))) ? nothing : throw(DimensionMismatch("The degree and strength sequences must all have the same length"))
     length(d_out) == 0 ? throw(ArgumentError("The degree sequences are empty")) : nothing
@@ -145,7 +156,7 @@ function CRWCM(G::T;    d_out::Vector=Graphs.is_directed(G) ? nonreciprocated_ou
     all((s_in .> 0) .== (d_in .> 0)) ? nothing : throw(DomainError("Inconsistent sequences: with positive weights, s←ᵢ > 0 ⟺ k←ᵢ > 0 must hold for every node"))
     all((s_rec_out .> 0) .== (d_rec .> 0)) && all((s_rec_in .> 0) .== (d_rec .> 0)) ? nothing : throw(DomainError("Inconsistent sequences: with positive weights, s↔ᵢ > 0 ⟺ k↔ᵢ > 0 must hold for every node (in both directions)"))
     if iszero(sum(d_rec))
-        @warn "The reciprocated degree sequence is all zeros: the CRWCM degenerates to a DCReM. Consider using the DCReM instead."
+        @warn "The reciprocated degree sequence is all zeros: every graph of the CRWCM ensemble is free of reciprocated links and the reciprocated parameters are not identified. This is not the same model as the DCReM, which does allow reciprocated links."
     elseif iszero(sum(d_out)) && iszero(sum(d_in))
         @warn "The non-reciprocated degree sequences are all zeros (fully reciprocal network): only the reciprocated parameters are identified."
     end
@@ -848,35 +859,20 @@ method of Squartini & Garlaschelli (2011), Eq. B.16, including the within-dyad c
       `set_Ĝ!` and `set_σ!`).
     - `:weighted`: `X` is a function of the weight matrix; the gradient is evaluated at `m.Ŵ`, weighted by
       `m.σʷ`, plus the weighted within-dyad covariance `Cov(wᵢⱼ, wⱼᵢ)` cross-term (requires `set_Ŵ!` and
-      `set_σʷ!`). This is the layer to use for weighted metrics such as the triadic fluxes.
+      `set_σʷ!`). Do not use it for the triadic fluxes or for
+      [`weighted_reciprocity`](@ref): these depend on which weights are zero, and the entries of `m.Ŵ` are
+      positive also where links are absent, so their gradient there is meaningless. Use sampling instead ([`flux_zscores`](@ref),
+      [`ensemble_zscores`](@ref)).
 - `gradient_method::Symbol`: `:ForwardDiff`, `:ReverseDiff` (default) or `:Zygote`.
+
+!!! warning "Metrics that contain ``a_{ij}a_{ji}``"
+    On the binary layer, `σₓ` expands `X` around the entries of ``⟨A⟩``, where the product ``a_{ij}a_{ji}`` takes the value
+    ``⟨a_{ij}⟩⟨a_{ji}⟩`` instead of its expectation ``p^{↔}_{ij}``. For the number of reciprocated links, the
+    reciprocated degrees and the motifs, the result can therefore be several times too small **or** too large,
+    also when the covariance term is included. For these metrics, use [`metric_sigma`](@ref) with `method=:exact`, or sampling (see
+    [`ensemble_zscores`](@ref) and [`motif_zscores`](@ref)).
 """
-function σₓ(m::CRWCM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff)
-    if layer == :binary
-        m.status[:G_computed] ? nothing : throw(ArgumentError("The expected values (m.Ĝ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ĝ!`"))
-        m.status[:σ_computed] ? nothing : throw(ArgumentError("The standard deviations (m.σ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σ!`"))
-        M, S, C = m.Ĝ, m.σ, _cov_dyads(m)
-    elseif layer == :weighted
-        m.status[:W_computed] ? nothing : throw(ArgumentError("The expected weights (m.Ŵ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_Ŵ!`"))
-        m.status[:σʷ_computed] ? nothing : throw(ArgumentError("The weight standard deviations (m.σʷ) must be computed for `m` before computing the standard deviation of metric `X`, see `set_σʷ!`"))
-        M, S, C = m.Ŵ, m.σʷ, _covʷ(m)
-    else
-        throw(ArgumentError("Invalid layer, only :binary and :weighted are accepted"))
-    end
-
-    if gradient_method == :ForwardDiff
-        ∇X = ForwardDiff.gradient(X, M)
-    elseif gradient_method == :ReverseDiff
-        ∇X = ReverseDiff.gradient(X, M)
-    elseif gradient_method == :Zygote
-        ∇X = Zygote.gradient(X, M)[1]
-    else
-        throw(ArgumentError("Invalid gradient method, only :ForwardDiff, :ReverseDiff and :Zygote are accepted"))
-    end
-
-    # variance term + within-dyad covariance cross-term (both sums run over ordered pairs)
-    return sqrt( sum((S .* ∇X) .^ 2) + sum(C .* ∇X .* transpose(∇X)) )
-end
+σₓ(m::CRWCM, X::Function; layer::Symbol=:binary, gradient_method::Symbol=:ReverseDiff) = _first_order_sigma(_expansion(m, layer), X, gradient_method)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -1042,61 +1038,63 @@ instrength(m::CRWCM, i::Int; method::Symbol=:full) = nonreciprocated_instrength(
 instrength(m::CRWCM, v::Vector{Int}=collect(1:m.status[:N]); method::Symbol=:full) = [instrength(m, i, method=method) for i in v]
 
 
+# number of parameters, number of observations (node pairs) and log-likelihood for the information criteria
+function _ic_inputs(m::CRWCM, identifiable::Bool)
+    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
+    N = m.status[:N]::Int
+    # gauge: one shift within each block that carries weight
+    k = _n_parameters(4 * N, (m.s_out, m.s_in, m.s_rec_out, m.s_rec_in), (iszero(sum(m.s_out)) ? 0 : 1) + (iszero(sum(m.s_rec_out)) ? 0 : 1), identifiable)
+    return k, N * (N - 1), L_CRWCM(m)
+end
+
 """
-    AIC(m::CRWCM)
+    AIC(m::CRWCM; identifiable::Bool=false)
 
 Compute the Akaike Information Criterion (AIC) for the CRWCM model `m`. The parameters of the model must
 be computed beforehand. The (conditional) CRWCM has `4N` parameters (four rate parameters ``θ`` per node;
 the binary layer's dyadic probabilities are fixed inputs of the conditional likelihood).
 
+The likelihood used here is the generalised likelihood of the weighted layer, in which every possible link counts with
+its probability ``f_{ij}`` rather than with its presence ``a_{ij}`` in the observed network. The binary layer is **not**
+included, so two conditional models with different binary layers cannot be compared through this value alone: add the
+criterion of the binary model. The number of observations is the number of node pairs. In a sparse network far fewer
+weights are observed, so the small-sample correction of `AICc` is then too weak.
+
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AICc`](@ref MaxEntropyGraphs.AICc), [`L_CRWCM`](@ref MaxEntropyGraphs.L_CRWCM).
 """
-function AIC(m::CRWCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 4 * m.status[:N] # number of parameters (four θ per node)
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations (ordered node pairs)
-    L = L_CRWCM(m) # log-likelihood
-
-    if n/k < 40
-        @warn """The number of observations is small with respect to the number of parameters (n/k < 40). Consider using the corrected AIC (AICc) instead."""
-    end
-
-    return 2*k - 2*L
-end
+AIC(m::CRWCM; identifiable::Bool=false) = _aic(_ic_inputs(m, identifiable)...)
 
 
 """
-    AICc(m::CRWCM)
+    AICc(m::CRWCM; identifiable::Bool=false)
 
 Compute the corrected Akaike Information Criterion (AICc) for the CRWCM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_CRWCM`](@ref MaxEntropyGraphs.L_CRWCM).
 """
-function AICc(m::CRWCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 4 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations
-    L = L_CRWCM(m) # log-likelihood
-
-    return 2*k - 2*L + (2*k*(k+1)) / (n - k - 1)
-end
+AICc(m::CRWCM; identifiable::Bool=false) = _aicc(_ic_inputs(m, identifiable)...)
 
 
 """
-    BIC(m::CRWCM)
+    BIC(m::CRWCM; identifiable::Bool=false)
 
 Compute the Bayesian Information Criterion (BIC) for the CRWCM model `m`.
 
+With `identifiable=true`, parameters that the data do not determine are left out: one for every constraint
+that is zero, and one for every gauge direction. Parameters that diverge for another reason, such as a node
+that is linked to all others, are still counted. The default counts them all.
+
 See also [`AIC`](@ref MaxEntropyGraphs.AIC), [`L_CRWCM`](@ref MaxEntropyGraphs.L_CRWCM).
 """
-function BIC(m::CRWCM)
-    m.status[:params_computed] ? nothing : throw(ArgumentError("The parameters have not been computed yet"))
-    k = 4 * m.status[:N] # number of parameters
-    n = (m.status[:N] - 1) * m.status[:N] # number of observations
-    L = L_CRWCM(m) # log-likelihood
-
-    return k * log(n) - 2*L
-end
+BIC(m::CRWCM; identifiable::Bool=false) = _bic(_ic_inputs(m, identifiable)...)
 
 
 """
@@ -1206,7 +1204,11 @@ Compute the likelihood maximising parameters of the CRWCM model `m`. This is a *
 first the binary (conditional) RBCM layer is solved on the reciprocal degree sequences, then the weighted
 CRWCM layer is solved on the four reciprocal strength sequences.
 
-By default both layers are computed with the fixed-point method. Channels whose strength constraint is
+By default both layers are computed with the fixed-point method. For the weighted layer, this method first
+iterates on `log(θ)`, which can only find positive rates. If that fails, it continues with a block coordinate
+ascent, which also finds negative rates. The returned `sol` is then a `NamedTuple` with the fields `zero` (the rates `θ`),
+`iterations`, `residual` and `converged`, instead of the result of `NLsolve` (in which `zero` contains `log(θ)` of the
+live channels). Channels whose strength constraint is
 zero have an undetermined parameter; after the solve those entries of `θ` are pinned to `+Inf` (an
 infinite rate, i.e. an exactly zero weight — consistent with the dyadic probability being zero).
 
@@ -1226,18 +1228,19 @@ infinite rate, i.e. an exactly zero weight — consistent with the dyadic probab
 # Common settings
 - `maxiters::Int`: maximum number of iterations (defaults to 1000).
 - `verbose::Bool`: show log messages (defaults to false).
-- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it bounds the fixed-point increment in parameter space.
+- `ftol::Union{Real, Nothing}`: tolerance for the fixedpoint method (defaults to `nothing`, i.e. 1e-8), applied to the weighted layer and to the binary layer when either is solved with `:fixedpoint` (passing it when *neither* layer uses it warns). On the weighted layer it is a **relative** strength tolerance (see below); on the binary layer it is, to first order, a relative tolerance on the degrees.
 - `abstol`, `reltol`: absolute/relative tolerances for the optimisation methods (default `nothing`).
 - `g_tol::Union{Number, Nothing}`: gradient tolerance for the gradient-based methods (maps to Optim's `g_abstol`, default `nothing`). The gradient of the weighted layer *is* its constraint residual in strength units, but `g_abstol` is a stopping criterion rather than a guarantee: Optim can also stop on its function or parameter convergence checks and report success without the gradient ever reaching `g_tol`. Verify what was actually achieved with [`constraint_residual`](@ref).
 
 !!! note "`ftol` is a relative strength tolerance on the weighted layer"
-    The weighted layer is solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`),
+    The weighted layer is first solved in **log-parameter** space (see `MaxEntropyGraphs._logspace_fixedpoint`),
     over the live channels only. The fixed-point map obeys ``G_i = θ_i⟨s_i⟩/s_i`` exactly, so the
     log-space increment is exactly ``\\log(⟨s_i⟩/s_i)``, and `ftol` therefore bounds the **relative**
     strength residual ``|⟨s_i⟩/s_i - 1|`` on each of the four channels. That makes it invariant under a
     rescaling of the weights: `ftol=1e-8` means eight significant digits on every strength whatever the
     units. (Solving in `θ` directly would instead bound ``|G_i - θ_i| = (θ_i/s_i)|⟨s_i⟩ - s_i|``, whose
-    conversion factor ``s_i/θ_i`` grows as the *square* of the weight scale.) Use
+    conversion factor ``s_i/θ_i`` grows as the *square* of the weight scale.) The block coordinate ascent, if
+    it is needed, bounds the same quantity. Use
     [`constraint_residual`](@ref) to measure the achieved residual in either absolute or relative form.
 
 # Examples
@@ -1278,7 +1281,7 @@ function solve_model!(m::CRWCM; # weighted (CRWCM) layer settings
     ## Part 1 - conditional binary layer (RBCM on the reciprocal degree sequences)
     cond_model = RBCM(d_out = m.d_out, d_in = m.d_in, d_rec = m.d_rec, precision = N)
     # only hand `ftol` down when the binary layer can act on it, so that it never warns on our behalf
-    solve_model!(cond_model, method=method_conditional, initial=initial_conditional,
+    _solve_binary_layer!(cond_model; method=method_conditional, initial=initial_conditional,
                              AD_method=AD_method_conditional, analytical_gradient=analytical_gradient_conditional,
                              maxiters=maxiters, ftol=(method_conditional == :fixedpoint ? ftol : nothing),
                              abstol=abstol, reltol=reltol, verbose=verbose)
@@ -1308,9 +1311,17 @@ function solve_model!(m::CRWCM; # weighted (CRWCM) layer settings
         # a dead channel has no finite θ (`log(0) = -Inf`), and since its dyadic probabilities vanish
         # identically it never enters a live row, so holding it at its zero θ₀ leaves them untouched.
         ind_live = vcat(m.s_out_nz, n .+ m.s_in_nz, 2*n .+ m.s_rec_nz, 3*n .+ m.s_rec_nz)
-        θ_sol, sol = _logspace_fixedpoint(FP_model!, θ₀, ind_live, ftol, maxiters)
-        if NLsolve.converged(sol)
-            verbose && @info "Fixed point iteration converged after $(sol.iterations) iterations"
+        # The likelihood is a sum of two independent parts, so the exact block updates treat them one after the other.
+        ascent! = function (θ)
+            one_way = _rate_ascent!(view(θ, 1:n), view(θ, n+1:2*n), m.s_out, m.s_in,
+                                    (i, j) -> i == j ? zero(N) : _CRWCM_f⭢(x, y, z, i, j), ftol, maxiters)
+            one_way[1] || return one_way
+            mutual  = _rate_ascent!(view(θ, 2*n+1:3*n), view(θ, 3*n+1:4*n), m.s_rec_out, m.s_rec_in,
+                                    (i, j) -> i == j ? zero(N) : _CRWCM_f⭤(x, y, z, i, j), ftol, maxiters)
+            return mutual[1], max(one_way[2], mutual[2]), max(one_way[3], mutual[3])
+        end
+        θ_sol, sol, converged = _solve_rates(FP_model!, ascent!, θ₀, ind_live, ftol, maxiters, verbose)
+        if converged
             m.θ .= θ_sol
             m.θ[ind_dead] .= Inf
             m.status[:params_computed] = true
@@ -1332,13 +1343,9 @@ function solve_model!(m::CRWCM; # weighted (CRWCM) layer settings
         solve_kwargs = isnothing(g_tol) ? (; maxiters = maxiters, abstol = abstol, reltol = reltol) :
                                           (; maxiters = maxiters, abstol = abstol, reltol = reltol, g_abstol = g_tol)
         sol = Optimization.solve(prob, opt; solve_kwargs...)
-        if Optimization.SciMLBase.successful_retcode(sol.retcode)
-            verbose && @info """$(method) optimisation converged after $(@sprintf("%1.2e", sol.stats.time)) seconds (Optimization.jl return code: $("$(sol.retcode)"))"""
+        _store_checked!(m, m.θ, sol, method, all(isnothing, (abstol, reltol, g_tol)), verbose) do
             m.θ .= sol.u
             m.θ[ind_dead] .= Inf
-            m.status[:params_computed] = true
-        else
-            throw(ConvergenceError(method, sol.retcode))
         end
     end
 

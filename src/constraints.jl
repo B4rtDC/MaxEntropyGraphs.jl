@@ -60,15 +60,13 @@ residual instead. Constraints whose observed value is zero (dead channels, which
 admits) are masked out of the relative form, where they are not defined.
 
 !!! note "This is not `ftol`"
-    The `ftol` keyword of [`solve_model!`](@ref) bounds a fixed-point *increment*, not the constraint
-    residual, so it is a proxy rather than the measurement. On the binary models the increment lives in
-    **parameter** space and tracks the degree residual up to a modest factor. On the weighted
-    `CReM`/`DCReM`/`CRWCM` layers, which are solved in log-parameter space, it is the **relative**
-    strength residual, so it is comparable to `constraint_residual(m, relative=true)` but says nothing
-    directly about the absolute one (that carries the units of the weights). Either way
-    `constraint_residual` measures the thing you actually care about, and is the recommended way to check
-    a solve. For the gradient-based methods, `g_tol` bounds the gradient, which for these models *is* the
-    constraint residual.
+    The meaning of the `ftol` keyword of [`solve_model!`](@ref) depends on the model. For the binary models
+    and the weighted `CReM`/`DCReM`/`CRWCM` layers it bounds the fixed-point increment, which is to first
+    order the **relative** residual, so it compares to `constraint_residual(m, relative=true)`. The absolute
+    residual is larger by up to the largest constraint value. For the `UECM` and the `DECM`, `ftol` bounds the
+    **absolute** residual itself. Whatever the model, `constraint_residual` measures the mismatch you actually
+    care about and is the recommended way to check a solve. For the gradient-based methods, `g_tol` bounds
+    the gradient, which for these models *is* the constraint residual.
 
 The residual is read off the model's analytical gradient (which, by the stationarity of these
 exponential-family models, equals the expected-minus-observed sequence), so it costs a single gradient
